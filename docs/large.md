@@ -1111,9 +1111,9 @@ crate groups were reused. Five actual focused tests passed in 16.91 s,
 zero failures, zero ignored, 279 filtered. They cover provider refusal,
 quotas, catalog and the existing UDA/deferred behavior. The raw log
 SHA-256 is `de5b0ee20ef7550216d6b7f0a8954e259fecdc20d1bf536441178c2ff805d0e1`
-(receipt 993f29ad). The full updated translated library/CLI and combined
-main compiler remain unverified. The results are neither an independent
-DP proof nor general SQL or production privacy-budget guarantee.
+(receipt 993f29ad). At these focused-run milestones the updated complete translated library/CLI and combined compiler were not yet verified. The results are neither an independent DP proof nor general SQL or production privacy-budget guarantee.
+
+Later independent Hosted runs completed the [full default-feature generated library and CLI](large-workloads-hosted-evidence.json) (280 passing, 0 failed, four ignored, separately gated timings/CLI), and the [full explicit opt-in OpenDP generated library and CLI](googlesql-opendp-full-hosted-evidence.json) at cc461dcc, run 53005180013/job 164120947070. The latter used Rust1.101.0, OpenSSL3.5.5 (no vendor), the pinned registry lock and two jobs; 286 library tests comprised 282 passes, zero failures, four ignored (1,040.50s). Two downstream timing tests passed separately (3.66s / 4.29s). The exact fail-closed script CLI checks passed before the observed timings and terminal success; detailed raw CLI stdout was not emitted. This separate opt-in proof is not default behavior, does not certify privacy, and does not count the ignored or disabled parser timing cases.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

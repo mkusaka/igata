@@ -1,0 +1,178 @@
+{
+  "status": "bounded_model_check_passed",
+  "workflow_run_id": 53010606784,
+  "checkout_sha": "0cb4430086a91b199726846963e55ed528d6d1489a0f636f015b9baed31ef4ac",
+  "matrix": {
+    "32": {
+      "job_id": 164139203412,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "a0c4bd6e0ff50eedfcbaef4e49f22662706222f44d77f643b8e45e304ad54753",
+      "decoded_log_chars": 29988,
+      "report": {
+        "status": "bounded_model_check_passed",
+        "width": 32,
+        "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+        "literal_match_sha256": "1f9be24a7975671d27045da4da0e77985d5705eb54369f6d677100560b981e80",
+        "ordinary_cases": 15360,
+        "ordinary_rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+        "kani_version": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+        "aggregate_sha256": "f92f87d37c9c70345a83cb7e3d849edfd4154dbcfd466b94e180f4b23eea14f7",
+        "runs": {
+          "positive": {
+            "exit": 0,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [],
+            "candidate_sha256": "a0ef83140482002034086a9db7c0ea9f7be1496ec4ff130edcc6012919f739f1",
+            "raw_log_sha256": "63f37e920c02b65e0307458396d84269166d1e944e3f92c10c14585ffd2bc325"
+          },
+          "left_subzero": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "ee4ace4f870f094fabf2d67b22c8b5408459adce875982d6a6bd1cfa802c0636",
+            "raw_log_sha256": "a328476306a77bb446fb6eff1fabd6f2322a0a1f312eab6ed5860dc8df553272"
+          },
+          "signed_div_minus1": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "33eef86d2b020de04f93a61298603e322fb86cbb83220bed198bf59f7b46b55f",
+            "raw_log_sha256": "b222fa5979d75a98226b755a28e61b30aaa39647c781857dab7f0061e4e6f19a"
+          },
+          "unsigned_rem_mask": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "1afc7f8a7acc42d27bcf3d524a21eead2cdee2db9fa1d4d770b58d5ade1a321d",
+            "raw_log_sha256": "40c4a988f4a3bfef167604f208ec63d9d6bb27ad539442d6d3b0a9a6598c2b7b"
+          },
+          "wrong_shift_mask": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "75169c8c38270df1b70159f279a79ec88ceb4277c2b75cfdd2740aa92f8ac0a1",
+            "raw_log_sha256": "f3bf2438cbff64a8857a822bca1f6c60c2c891acd107f4fc4a5a78a1bb0b6f9a"
+          },
+          "multiply_one_wrong_side": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "997ef1cb33aaa50b46f61605f1b023a792bd769e753bd84f53c779b0b8323996",
+            "raw_log_sha256": "943b70ae73fc4b06671d84c7791a4273de9a7d4c30c7f2214b3358a26e6fae8f"
+          }
+        }
+      },
+      "raw_artifact": {
+        "id": 18349395160,
+        "bytes": 58569,
+        "sha256": "af112dff0746aecf7da4d3e1d750800ca79584cce3d688433d7c5b2bf6026cfa",
+        "downloaded": false
+      }
+    },
+    "64": {
+      "job_id": 164139203344,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "a509c6a16e2416919560911706a17fcbb1195ffee77b2f005c884bae486015ac",
+      "decoded_log_chars": 29988,
+      "report": {
+        "status": "bounded_model_check_passed",
+        "width": 64,
+        "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+        "literal_match_sha256": "1f9be24a7975671d27045da4da0e77985d5705eb54369f6d677100560b981e80",
+        "ordinary_cases": 15360,
+        "ordinary_rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+        "kani_version": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+        "aggregate_sha256": "3b8a76f98e87f3657f5b164d317fe2085dc9d39227b0ed64d92ba1eb4fc79368",
+        "runs": {
+          "positive": {
+            "exit": 0,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [],
+            "candidate_sha256": "a0ef83140482002034086a9db7c0ea9f7be1496ec4ff130edcc6012919f739f1",
+            "raw_log_sha256": "9727109317ac63472f4496eeb9099c9de73dbe4173559138a094604437ba0bd2"
+          },
+          "left_subzero": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "ee4ace4f870f094fabf2d67b22c8b5408459adce875982d6a6bd1cfa802c0636",
+            "raw_log_sha256": "606315fdad088b3b8e2a8e819f1fef56a512b8edc6f835a3d7d7f15de4a398f9"
+          },
+          "signed_div_minus1": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "33eef86d2b020de04f93a61298603e322fb86cbb83220bed198bf59f7b46b55f",
+            "raw_log_sha256": "0dab6f24f60d553b940eaa98072158f0f6b5959b96e387b0d450191843880467"
+          },
+          "unsigned_rem_mask": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "1afc7f8a7acc42d27bcf3d524a21eead2cdee2db9fa1d4d770b58d5ade1a321d",
+            "raw_log_sha256": "479cc76460b3697022f92cc05be2a2175ee6fa2993daca95083913792070ee9f"
+          },
+          "wrong_shift_mask": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "75169c8c38270df1b70159f279a79ec88ceb4277c2b75cfdd2740aa92f8ac0a1",
+            "raw_log_sha256": "d5506087b706d13e8719eb41722bef8200a318474f64d48ea8fee053eed32c9f"
+          },
+          "multiply_one_wrong_side": {
+            "exit": 1,
+            "properties": 267,
+            "covers_satisfied": 12,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "candidate_sha256": "997ef1cb33aaa50b46f61605f1b023a792bd769e753bd84f53c779b0b8323996",
+            "raw_log_sha256": "119270fd9c353816d90f1d57517a08cf70469c5e03b90121c9229a2ad0acd14b"
+          }
+        }
+      },
+      "raw_artifact": {
+        "id": 18347938443,
+        "bytes": 58586,
+        "sha256": "b0b192b0bbccb0c12ee285d2a34460dc8ed48f40ee66137f8280522d5375e6da",
+        "downloaded": false
+      }
+    }
+  },
+  "scope": "Exact extracted terminal literal selection body, width-specific bounded symbolic harnesses. Not complete optimizer pending state/effect or compiler refinement.",
+  "local_preparation_sha256": "1182b569ee3ceff4d33e45d80ac070b1ab1fd166841d1d93eac1603ad777dd00",
+  "all_12_hosted_candidate_hashes_match_local": true,
+  "positive_properties": 534,
+  "positive_covers": 24,
+  "intended_single_label_negative_cases": 10,
+  "ordinary_cases": 30720
+}

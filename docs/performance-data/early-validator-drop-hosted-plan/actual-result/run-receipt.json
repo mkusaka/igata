@@ -1,0 +1,142 @@
+{
+  "run_id": 53008844734,
+  "job_id": 164133288070,
+  "head_sha": "3442eb5bc10f026ed2f158a65f8a71470f6d561bfbb887e9b73ccd44353c368c",
+  "status": "completed",
+  "conclusion": "success",
+  "candidate_adopted": false,
+  "both_candidate_gates_pass": false,
+  "counts": [
+    640,
+    320,
+    40,
+    64,
+    80,
+    31,
+    4,
+    1
+  ],
+  "count_fields": [
+    "rows",
+    "pairs",
+    "warmups",
+    "strict_report_sets",
+    "tree_checks",
+    "ordinary_tests",
+    "baseline_exports",
+    "mutant_wrong_value_rejected"
+  ],
+  "actual_step_statuses": [
+    [
+      "Set up job",
+      "completed",
+      "success"
+    ],
+    [
+      "Checkout experiment materials",
+      "completed",
+      "success"
+    ],
+    [
+      "Checkout immutable comparison base",
+      "completed",
+      "success"
+    ],
+    [
+      "Verify official pinned tools",
+      "completed",
+      "success"
+    ],
+    [
+      "Actual reference and candidate, two fixed-seed paired windows, ordinary positives and intentional negative",
+      "completed",
+      "success"
+    ],
+    [
+      "Check bounded artifact size",
+      "completed",
+      "success"
+    ],
+    [
+      "Preserve bounded experiment evidence even on failure",
+      "completed",
+      "success"
+    ],
+    [
+      "Print compact numeric experiment receipts after complete uploaded evidence",
+      "completed",
+      "success"
+    ],
+    [
+      "Post Checkout immutable comparison base",
+      "completed",
+      "success"
+    ],
+    [
+      "Post Checkout experiment materials",
+      "completed",
+      "success"
+    ],
+    [
+      "Complete job",
+      "completed",
+      "success"
+    ]
+  ],
+  "observed_exit_lines": [
+    "2026-12-31T17:33:51.3108088Z reference exit 0 guard False",
+    "2026-12-31T17:35:44.5848251Z candidate exit 0 guard False",
+    "2026-12-31T17:36:10.2350055Z seed-20270112 exit 0 guard False",
+    "2026-12-31T17:36:35.4688393Z seed-20270113 exit 0 guard False",
+    "2026-12-31T17:37:27.2849140Z test-partition exit 0 guard False",
+    "2026-12-31T17:38:08.6617743Z test-output exit 0 guard False",
+    "2026-12-31T17:38:20.7149042Z test-runtime exit 0 guard False",
+    "2026-12-31T17:39:06.1102447Z test-entry-local exit 0 guard False",
+    "2026-12-31T17:39:07.7243378Z test-fuel exit 0 guard False",
+    "2026-12-31T17:39:09.3382406Z test-deadline exit 0 guard False",
+    "2026-12-31T17:39:14.5544559Z baseline-witness exit 0 guard False",
+    "2026-12-31T17:41:09.4342264Z negative exit 0 guard False",
+    "2026-12-31T17:41:11.0704695Z negative-witness exit 0 guard False"
+  ],
+  "artifact": {
+    "id": 18348547599,
+    "size_in_bytes": 112284,
+    "digest": "sha256:ebb0b18cc4c7c5ae6910d98aa0a18ba9cb555180dac904a010c0bd922cf140a2",
+    "expires_at": "2027-01-07T17:41:11Z",
+    "downloaded": false
+  },
+  "exact_raw_artifact_manifest_sha256": "5672b5c757d7ad7e23943aa6070e0e945e164697adf0ba18066567192b894ba4",
+  "seed_aggregate": [
+    {
+      "seed": 20270112,
+      "all_gate": false,
+      "full_initial_median_pass": 3,
+      "paired_time_gate_pass": 10,
+      "aa_outside_5pct": 1,
+      "full_individual_counts": [
+        32,
+        32,
+        40
+      ],
+      "full_long_speed_median_pass": 0,
+      "full_long_rss_median_pass": 0,
+      "full_long_source_median_pass": 2
+    },
+    {
+      "seed": 20270113,
+      "all_gate": false,
+      "full_initial_median_pass": 3,
+      "paired_time_gate_pass": 10,
+      "aa_outside_5pct": 1,
+      "full_individual_counts": [
+        32,
+        32,
+        40
+      ],
+      "full_long_speed_median_pass": 0,
+      "full_long_rss_median_pass": 0,
+      "full_long_source_median_pass": 2
+    }
+  ],
+  "raw_artifact_content_retrieved": false
+}

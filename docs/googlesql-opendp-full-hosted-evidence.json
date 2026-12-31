@@ -1,0 +1,21 @@
+{
+  "workflow_run_id": 53005180013,
+  "job_id": 164120947070,
+  "job_name": "large (googlesql-opendp)",
+  "checkout_sha": "cc461dcc667589a59f6c1d150e81f26accab175ed83af5adf60f5d9aa635ecc3",
+  "observed_status": "completed",
+  "conclusion": "success",
+  "decoded_job_log_sha256": "6818f230a0e27bb7ac86550ffabeee70b0ff5f55a64d2f7eab4f330b79a314bd",
+  "decoded_log_chars": 43428,
+  "job_command": "bash scripts/googlesql.sh",
+  "script_sha256": "73ceb794a65f8364e19f56821954eddbb9ca1758b487967d6815830d4cd93265",
+  "registry_seed_lock_sha256": "da23858825601d62f7dcbd42515e2943bc15f8abefa3c2bfe4458a7cc379673f",
+  "environment": {"IGATA_SQL_OPENDP": "1", "OPENSSL_NO_VENDOR": "1", "IGATA_LARGE_JOBS": "2", "IGATA_SQL_TIMINGS": "1", "IGATA_SQL_PARSER_TIMINGS": "0", "RUSTUP_TOOLCHAIN": "1.101.0"},
+  "toolchain": {"rustc": "1.101.0 (4fe83d837 2026-12-22)", "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25", "host": "x86_64-unknown-linux-gnu", "llvm": "23.1.8", "system_openssl_pkg_config": "3.5.5", "openssl_version": "OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)"},
+  "fixture_hashes_checked_by_exact_script": {"googlesql.wasm": "f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c", "tzdata.whl": "1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8", "Los_Angeles": "200d05754f6d83a371cf408d7085125797657b3b0bebeba1e508cffe86a3e5c8"},
+  "actual_generated_guest": {"split_crates": 256, "split": 24, "generator_jobs": 2, "generation_and_registry_checksum_gate": "passed in exact fail-closed script before observed test result"},
+  "actual_library_suite": {"command_scope": "cargo test --quiet --locked --offline -j2 --features opendp --lib -- --test-threads=2", "tests": 286, "passed": 282, "failed": 0, "ignored": 4, "measured": 0, "filtered_out": 0, "elapsed_s": 1040.50, "observed_end_utc": "2026-12-31T17:33:32.9144908Z"},
+  "actual_cli": {"status": "all fail-closed exact script comparisons and rejection checks completed before the subsequent observed timing tests", "evidence": "exact script SHA matches the bytes independently read from the current checkout; set -euo pipefail, cargo locked offline build with opendp enabled, CLI stdout compared to expected files, last x86_64 boundary VARIANT_QUERY test expects 8 and true, then both timing tests logged success and entire job succeeded", "raw_cli_stdout_printed": false},
+  "timings": [{"name": "time_prepared_plans", "passed": 1, "failed": 0, "ignored": 0, "filtered_out": 285, "elapsed_s": 3.66, "left_join_us": 7964, "window_sum_us": 4697}, {"name": "time_native_projections", "passed": 1, "failed": 0, "ignored": 0, "filtered_out": 285, "elapsed_s": 4.29, "projection_median_ns": {"bind": 5969046, "filter": 13620087, "includes": 10164789, "flatten": 9474267}, "projection_range_ns": {"bind": [5946936, 5971090], "filter": [13546970, 13849395], "includes": [10074711, 11337450], "flatten": [9358331, 9524231]}}],
+  "limits": "This is the actual full opt-in generated OpenDP library + CLI workflow at the exact checkout, not a default-off run and not a claim that the four ignored library tests or separately disabled raw parser timings all passed. CLI detailed outputs are not printed in the job log; script gates and terminal success establish their acceptance. No raw artifact download or generated artifact digest inferred."
+}

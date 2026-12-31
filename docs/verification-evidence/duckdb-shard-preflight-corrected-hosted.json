@@ -1,0 +1,164 @@
+{
+  "status": "completed_representative_preflight_only",
+  "workflow_run_id": 53010036580,
+  "job_id": 164137279552,
+  "checkout_sha": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "conclusion": "success",
+  "decoded_job_log_sha256": "737cc28d75a8d44d8c319a3febd47f95a4a29c3af57f5cc32d27252948354a04",
+  "decoded_log_chars": 35066,
+  "compact_report": {
+    "status": "completed_representative_preflight_only",
+    "scope": "representative three actual DuckDB emitted group libraries + support opt0/1/s, and tiny actual native oracle; no giant constructor root execution",
+    "selected_groups": [
+      0,
+      240,
+      23
+    ],
+    "profile_results": {
+      "0": {
+        "compile": {
+          "exit": 0,
+          "status": "accepted",
+          "elapsed_s": 30.924,
+          "max_child_rss_kib": 1167452
+        },
+        "archives": {
+          "igata-group0": {
+            "executable_text": 8519237,
+            "allocated_filebacked": 10527972
+          },
+          "igata-group23": {
+            "executable_text": 9951441,
+            "allocated_filebacked": 12218593
+          },
+          "igata-group240": {
+            "executable_text": 10043800,
+            "allocated_filebacked": 12250029
+          },
+          "igata-support": {
+            "executable_text": 861839,
+            "allocated_filebacked": 1514812
+          }
+        },
+        "tiny_oracle": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0,
+          "required_case": "generated_guest_calls_only_known_constructor_hooks",
+          "binary_sha256": "8e081cb0f0f07922f82d5091a5a7eebd49247394fff36949f6b0ab07a7aa304d",
+          "test_log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+        },
+        "sample_size_ratios": null
+      },
+      "1": {
+        "compile": {
+          "exit": 0,
+          "status": "accepted",
+          "elapsed_s": 88.086,
+          "max_child_rss_kib": 1072956
+        },
+        "archives": {
+          "igata-group0": {
+            "executable_text": 1672090,
+            "allocated_filebacked": 2098263
+          },
+          "igata-group23": {
+            "executable_text": 2053283,
+            "allocated_filebacked": 2471695
+          },
+          "igata-group240": {
+            "executable_text": 2190189,
+            "allocated_filebacked": 2624914
+          },
+          "igata-support": {
+            "executable_text": 447223,
+            "allocated_filebacked": 1069156
+          }
+        },
+        "tiny_oracle": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0,
+          "required_case": "generated_guest_calls_only_known_constructor_hooks",
+          "binary_sha256": "e34843194cce0393d5f7f1cd93ab3a9dc0dd3e5ab889a75997116022ded9b20b",
+          "test_log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+        },
+        "sample_size_ratios": {
+          "igata-group0": {
+            "executable_text": 0.19627227180086668,
+            "allocated_filebacked": 0.1993036265673959
+          },
+          "igata-group240": {
+            "executable_text": 0.21806378064079332,
+            "allocated_filebacked": 0.21427818660674192
+          },
+          "igata-group23": {
+            "executable_text": 0.20633021891000508,
+            "allocated_filebacked": 0.20228965806455784
+          }
+        }
+      },
+      "s": {
+        "compile": {
+          "exit": 0,
+          "status": "accepted",
+          "elapsed_s": 80.664,
+          "max_child_rss_kib": 1026836
+        },
+        "archives": {
+          "igata-group0": {
+            "executable_text": 1240461,
+            "allocated_filebacked": 1437668
+          },
+          "igata-group23": {
+            "executable_text": 1608865,
+            "allocated_filebacked": 1729253
+          },
+          "igata-group240": {
+            "executable_text": 1662634,
+            "allocated_filebacked": 1789809
+          },
+          "igata-support": {
+            "executable_text": 255873,
+            "allocated_filebacked": 859541
+          }
+        },
+        "tiny_oracle": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0,
+          "required_case": "generated_guest_calls_only_known_constructor_hooks",
+          "binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+          "test_log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+        },
+        "sample_size_ratios": {
+          "igata-group0": {
+            "executable_text": 0.14560705377723382,
+            "allocated_filebacked": 0.13655697412569107
+          },
+          "igata-group240": {
+            "executable_text": 0.16553834206176946,
+            "allocated_filebacked": 0.146106511258055
+          },
+          "igata-group23": {
+            "executable_text": 0.16167156093273327,
+            "allocated_filebacked": 0.14152636068653732
+          }
+        }
+      }
+    },
+    "preliminary_margin_candidates": [
+      "1",
+      "s"
+    ],
+    "candidate_margin_not_a_link_proof": true,
+    "final_receipt_sha256": "c9e51a1cf598ec88cf16099af9bcd937aa9e37600a645d265a656cb6dce671a1"
+  },
+  "raw_artifact": {
+    "id": 18348726695,
+    "bytes": 14650531,
+    "sha256": "af0ee14c1dd31f92ab6ad81b4d5497362a653003567b97a27b8926279b880933",
+    "downloaded": false
+  },
+  "scope": "Exact corrected representative-only run: three actual generated groups plus support, three profiles, small actual native oracle. Compact report is direct raw log. No whole giant link/execution or PC32 guarantee. No artifact scope bypass, no default optimization change. Original parser-failure run preserved separately."
+}

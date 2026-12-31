@@ -1,0 +1,86 @@
+{
+  "status": "verified_independent_simd_extending_memory_load",
+  "scope": "v128.load8x8_s/u, load16x4_s/u, load32x2_s/u; source exact 8-byte span, signed/unsigned widening per lane with exact little-endian output, checked memory32/64 address and OOB whole store, typed step. Native actual emission/compiler/shared memory separately.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_memory.rs": {
+      "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    },
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 191,
+  "base_historical_receipt": "verification/wasm_simd_memory_evidence.json",
+  "new_verified_obligations": 11,
+  "execution_note": "actual isolated tmpfs source and exact dependencies; canonical repo and actual path-relative commands",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_extended_load.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_extended_load.rs"
+    ],
+    "sha256": "30169b682173af15f99945fad12f7f4094d379b74fa74a01278d3f5db1de997d",
+    "verified": 202,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated diagnostics excluding abort, no timeout/unknown",
+  "negative_intended_rejections_total": 10,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_extended_load_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_extended_load_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_extended_load_negative.rs"
+      ],
+      "sha256": "4b12736bdffa84f406fbdd0c5aa66ebdc25f25c743c71b7ecacea2589aa7fad8",
+      "verified": 204,
+      "extra_fixture_or_witness_checks": 2,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

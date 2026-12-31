@@ -1,0 +1,116 @@
+{
+  "status": "verified_independent_scalar_float_arithmetic_totality_and_conditional_uniqueness",
+  "scope": "same-format f32/f64 add/sub/mul/div for all bit patterns; exact rational finite arithmetic, signed zeros/inf, ordinary permitted NaN sets, deterministic NaN, state projection. Witness admissibility under both profiles; uniqueness except ordinary NaN. No native float implementation equivalence, compiler refinement or relaxed SIMD/sqrt.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    }
+  },
+  "base_verified_obligations": 394,
+  "base_historical_receipt": "verification/wasm_float_rounding_total_evidence.json",
+  "composition": {
+    "recomposed_source": "verification/wasm_float_arithmetic.rs",
+    "sha256": "dd2c21617c8a740d5ec67784b7a0a54662ff93be447c01fb083167a568b68a04",
+    "header_retargeted": "shared exact round-total type",
+    "erasure_check": "PASS; deleting exact appended new extension and reversing only the module header yields the prior independently verified arithmetic source byte for byte.",
+    "round_total_base_checks": 383,
+    "prior_arithmetic_checks_reverified": 11,
+    "prior_arithmetic_receipt": "verification/wasm_float_arithmetic_evidence.json"
+  },
+  "new_verified_obligations": 4,
+  "execution_note": "Actual isolated tmpfs one-thread checker with exact source symlinks. All imported source SHA256s checked. Solver verifies source mathematical relation, not executable floating implementation.",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_float_arithmetic_total.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_float_arithmetic_total.rs"
+    ],
+    "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2",
+    "verified": 398,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1; exactly 7 postconditions not satisfied; zero unrelated error diagnostics; no timeout/unknown",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_float_arithmetic_total_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_arithmetic_total_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_float_arithmetic_total_negative.rs"
+      ],
+      "sha256": "71555cc655dc068df9544276557abce52e0785556c0565afc0965ea6252e8ee0",
+      "verified": 399,
+      "errors": 7,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 1,
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

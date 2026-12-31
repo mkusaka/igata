@@ -1,0 +1,81 @@
+{
+  "status": "verified_actual_generated_typed_callback_fixture",
+  "scope": "Exact existing tests/guests/table_callbacks.wat plus tests/fixtures/table_callbacks.in, original split3 and forwarded invoke_i/ii into genuine actual generated Rust. Existing assertions all passed: declared/private table shape, callback preinstall/occupied/OOB/signature gates, host effects/fuel, stale identity and snapshot/fork/restore, definition quota, imported table sizing/growth. Other signatures and full callback authority/lifetime proof remain open.",
+  "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+  "fixture_sha256": "9825d63dc7b4961c7a424490e63c45fa96f58d80e1f1a667143d2f9125926fee",
+  "ordinary_driver_sha256": "080aebe75685c3cb3cd7f0d7e86df6710ed0c99befc796735d30f6d560b28ce4",
+  "test_entry_sha256": "25c4903b0bd463f744df40732ebdb60fede933dda43795ceaa24330094bf5652",
+  "flags": [
+    "--forward-invoke",
+    "invoke_i",
+    "--forward-invoke",
+    "invoke_ii",
+    "--split-crates",
+    "3"
+  ],
+  "packages": [
+    "igata-group0",
+    "igata-group1",
+    "igata-group2",
+    "igata-guest",
+    "igata-support"
+  ],
+  "ordinary_result_exit": 0,
+  "generated_tree": {
+    ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "Cargo.lock": "999c30733cfcde03d9b7044845202340296e332667e4364df049860071e509dc",
+    "Cargo.toml": "d95841f8c734aad84629a14c778434929f2d56558b10132d8081fec86aa3850a",
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "src/group0/Cargo.toml": "7b9b68dd39d9d8334ede651e14a977b8df43367cb94b4143b05d961742e1d406",
+    "src/group0.rs": "e230e8ddbf5e72ac143d541d7e66353dac81f556e9abe8995929f75358e31092",
+    "src/group1/Cargo.toml": "2852bbc4e75d993cf53ebcb94fcf9d37b43be686f1723b9f0666c6488bfbea55",
+    "src/group1.rs": "f4ba14f7b58fb0b5f435f6f41200be44831a744f788e780834db738b7e190d66",
+    "src/group2/Cargo.toml": "4740c5d0ebc36696a16017471b24215c9e6c07327f1b7b9d1c21a65858e0c6a1",
+    "src/group2.rs": "9b2d0b528f1a5513b0cda187655a859f1908b807a6dc0a7a5e08f70450e89e39",
+    "src/lib.rs": "ec1def66084bb63edf19c0a02df61641ac762423f27008f695691594b753d9c0",
+    "src/main.rs": "080aebe75685c3cb3cd7f0d7e86df6710ed0c99befc796735d30f6d560b28ce4",
+    "src/part0.rs": "49974e2b20841a2c08188d557626751322a3f54d7b1559565636bc06bc085125",
+    "src/part1.rs": "4b942098cfff0180dd5ae77b41e6a99c14159483c4448eaeb524de6110e461bb",
+    "src/part2.rs": "d76b52e42242b4aa7c2342b8546e65d4fd30d1277bb5ead952a8170d869bcb93",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/support/Cargo.toml": "0fdfc7ae7dfe4b90ae7961850da447a22d93c8ffda799899726319602305c5d3",
+    "src/support.rs": "61dde27428246b3797a2a050baf39b1286a7f99f3f653e0aee4aa96fcc84f085",
+    "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+  },
+  "logs": {
+    "ordinary.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "metadata.stdout": "205a19265abf34a4560c2cd1780791c86421b4bb53f3c45dd9ea699fd9de43ce",
+    "lock.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "generation.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "stderr_logs": {
+    "ordinary.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "metadata.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "lock.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "generation.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "observed_source_remote_sha": "0cb4430086a91b199726846963e55ed528d6d1489a0f636f015b9baed31ef4ac",
+  "observed_source_tree": "0c88ac68a5abd3d6c042c5a8a635ec3891b823f7b2821081e7c356dbc3913d58",
+  "compiler_source_candidate_sha": "074f26c4",
+  "compiler_source_inputs_ls_tree_sha256": "1773d8dbac5cb4cac403d6887b057355f038895c24200f46fe84842f32bc1b98",
+  "compiler_identity_note": "Current production bytes identical to recorded W01 compiler inputs; later src/build/bindings.rs test-only assertion spelling differs. No claim of a fresh whole-repo compiler build.",
+  "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+  "cargo": "1.101.0 (6b5fa4792 2026-12-16)",
+  "resource": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 3.0202642519980145,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4396924928,
+    "min_ram_available": 8350834688,
+    "max_scratch_bytes": 8187904
+  },
+  "replay_sha256": "96bd5056ef33b33e4e7021c2c39f9f3c1897fb58a58f74d4675640b50dc55d4e",
+  "raw_job_log_sha256": "c558403a43e4b961a29d6e10dd4cb0de908629c5f5069206d3cc5011c7ec9e57",
+  "ordinary_actual": true
+}

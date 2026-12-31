@@ -58,6 +58,8 @@ jobs:
           python3 -B verification/test_typed_store_wasm.py
           python3 -B verification/test_typed_float_wasm.py
           python3 -B verification/test_typed_float_demo.py
+          python3 -B verification/test_typed_bitcount_wasm.py
+          python3 -B verification/test_typed_bitcount_demo.py
       - name: Install isolated pinned Verus toolchain
         id: setup
         env:
