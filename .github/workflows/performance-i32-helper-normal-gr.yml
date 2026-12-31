@@ -66,3 +66,4 @@ jobs:
           set -euo pipefail
           material="$GITHUB_WORKSPACE/experiment/docs/performance-data/i32-helper-normal-gr-plan"
           python3 -B "$material/success-report.py" "$RUNNER_TEMP/igata-i32-helper-gr-evidence" "$material"
+# Single approved retry: exact filtered-check import and gate-passed observation only; prior run 53032747891 retained.

@@ -3,7 +3,8 @@
 import argparse,base64,hashlib,json,os,shutil
 from pathlib import Path
 from guard import Runner,sha,put,command,git,LOCK_SHA,MOLD_SHA,MOLD_VERSION,RUST,CARGO,MIN_FREE,MIN_RAM,MAX_FS_GROWTH,MAX_TARGET,MAX_ARTIFACT
-from gr_gate import check_generation,check_runtime,check_ordinary
+from gr_gate import check_generation,check_runtime,check_ordinary,check_filtered
+import stage_report
 def read(p):return json.loads(p.read_text())
 
 def apply_and_commit(runner,src,stage,patch,tree,parent,delta):
@@ -39,7 +40,7 @@ def tools(runner,scratch,out,pins):
     put(out/'toolchain.json',{'rustc_verbose':command(['rustc','-Vv'],env=env),'cargo':CARGO,'mold':MOLD_VERSION,'mold_binary_sha256':MOLD_SHA,'flags':flags,'runner_os':os.environ.get('RUNNER_OS'),'runner_arch':os.environ.get('RUNNER_ARCH'),'run_id':os.environ.get('GITHUB_RUN_ID'),'run_attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
     return env,flags
 
-MATERIALS={'candidate.patch.b64','source-pins.json','ghost-source-prep-receipt.json','actual-ghost-bridge-success-receipt.json','actual-residual-8-6-success-receipt.json','i32-helper-normal-performance-source-pins.json','i32-helper-normal-performance-scope-plan.md','normalize.py','normalize-workloads.py','ordinary-oracle.py','ordinary-positive.py','input-pins.jsonl','guard.py','run.py','generation.py','runtime.py','filtered.py','helper-heavy.wat','helper-heavy.rs','gr_gate.py','synthetic-gr.py','synthetic-gr-receipt.json','success-report.py','workflow.yml'}
+MATERIALS={'candidate.patch.b64','source-pins.json','ghost-source-prep-receipt.json','actual-ghost-bridge-success-receipt.json','actual-residual-8-6-success-receipt.json','i32-helper-normal-performance-source-pins.json','i32-helper-normal-performance-scope-plan.md','normalize.py','normalize-workloads.py','ordinary-oracle.py','ordinary-positive.py','input-pins.jsonl','guard.py','run.py','generation.py','runtime.py','filtered.py','helper-heavy.wat','helper-heavy.rs','gr_gate.py','synthetic-gr.py','synthetic-gr-receipt.json','success-report.py','workflow.yml','stage_report.py','synthetic-driver.py'}
 def compact(prefix,obj):
     s=prefix+json.dumps(obj,sort_keys=True,separators=(',',':'));assert len(s.encode())<=4096;print(s,flush=True)
 def main():
@@ -86,15 +87,18 @@ def main():
         B,br,bb=runner.build('candidate',cand,scratch/'target-candidate',rev,pins['candidate_tree'],env,flags)
         identity={'A':sha(A),'B':sha(B)};assert len(set(identity.values()))==2
         put(out/'identity.json',{'compiler_sha256':identity,'baseline_commit':pins['remote_baseline'],'baseline_tree':pins['baseline_tree'],'candidate_commit':rev,'candidate_tree':pins['candidate_tree'],'lock_sha256':LOCK_SHA,'candidate_adopted':False})
+        stage_report.compilers(identity,out/'identity.json',(aa,bb))
         off={**env,'CARGO_NET_OFFLINE':'true'}
         stage='structural-preflight';sn=scratch/'structural-scratch';sn.mkdir()
         runner.run(stage,['python3','-B',materials/'normalize-workloads.py','--reference',A,'--candidate',B,'--inputs',inputs,'--receipt',materials/'input-pins.jsonl','--scratch',sn,'--out',out/'structural'],env=off,timeout=900)
         pre=read(out/'structural/summary.json');assert pre['reference_sha256']==identity['A'] and pre['candidate_sha256']==identity['B'] and pre['pair_count']==10 and pre['full_scope_count']==5 and pre['all_equivalent'] is True
         assert pre['raw_pair_sha256']==sha(out/'structural/pairs.jsonl')
         completed.append(stage)
+        stage_report.structural(pre,out/'structural/summary.json')
         stage='ordinary-positive'
         runner.run(stage,['python3','-B',materials/'ordinary-positive.py','--reference',A,'--candidate',B,'--fixtures',cand/'tests/fixtures','--normalizer-dir',materials,'--scratch',scratch/'ordinary-scratch','--out',out/'ordinary'],env=off,timeout=900)
         ordinary=check_ordinary(out/'ordinary',identity);put(out/'ordinary-gate.json',ordinary);completed.append(stage)
+        stage_report.ordinary(ordinary,out/'ordinary-gate.json')
         # Job-owned fresh disposable test build outputs only; strict semantic receipt and logs already durable.
         shutil.rmtree(scratch/'ordinary-scratch')
         gens=[];tmp=scratch/'generation-scratch';tmp.mkdir()
@@ -102,12 +106,15 @@ def main():
             stage='generation-'+str(seed);dest=out/str(seed)
             runner.run(stage,['python3','-B',materials/'generation.py','--seed',str(seed),'--source',cand,'--baseline-rev',pins['remote_baseline'],'--baseline-build-receipt',ar,'--candidate-build-receipt',br,'--baseline',A,'--candidate',B,'--inputs',inputs,'--receipt',materials/'input-pins.jsonl','--out',dest,'--tmp',tmp],env=off,timeout=1200)
             gate=check_generation(dest,seed,inputrows,identity);gens.append(gate);put(dest/'strict-gate.json',gate);completed.append(stage)
+            stage_report.generation(gate,dest/'strict-gate.json')
         stage='guest-runtime-build'
         runner.run(stage,[vp,'-B',materials/'runtime.py','--base',base,'--materials',materials,'--reference',A,'--candidate',B,'--scratch',scratch/'runtime-scratch','--out',out/'runtime'],env=off,timeout=2400)
         runtime=check_runtime(out/'runtime',identity);put(out/'runtime-gate.json',runtime);completed.append(stage)
+        stage_report.runtime(runtime,out/'runtime-gate.json',out/'runtime')
         stage='filtered-ordinary-build'
         runner.run(stage,['python3','-B',materials/'filtered.py','--base',base,'--materials',materials,'--reference',A,'--candidate',B,'--inputs',inputs,'--scratch',scratch/'filtered-scratch','--out',out/'filtered'],env=off,timeout=1200)
         filtered=check_filtered(out/'filtered',identity,inputrows);put(out/'filtered-gate.json',filtered);completed.append(stage)
+        stage_report.filtered(filtered,out/'filtered-gate.json',out/'filtered')
         stage='completion'
         assert not git(base,'status','--porcelain') and not git(cand,'status','--porcelain')
         assert identity=={'A':sha(A),'B':sha(B)} and runner.allowed(runner.observe())
@@ -116,7 +123,7 @@ def main():
         put(out/'GR-completion.json',summary)
     except Exception as exc:
         failure=True
-        record={'stage':stage,'error_class':type(exc).__name__ if type(exc).__name__ in ('AssertionError','RuntimeError','FileNotFoundError','ValueError','TimeoutExpired','CalledProcessError','FileExistsError','KeyError','JSONDecodeError') else 'other','completed':completed,'candidate_adopted':False,'status':'actual_GR_scope_unverified_or_partial'}
+        record={'stage':stage,**stage_report.failure_fields(exc,materials),'completed':completed,'candidate_adopted':False,'status':'actual_GR_scope_unverified_or_partial'}
         if runner.steps:
             record['last_process']={k:runner.steps[-1].get(k) for k in ('name','exit','raw_log_sha256')}
             record['guard']=bool(runner.steps[-1].get('guard'))

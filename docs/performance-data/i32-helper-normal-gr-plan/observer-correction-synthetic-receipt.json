@@ -1,0 +1,260 @@
+{
+  "actual_rerun_authorized_in_this_receipt": false,
+  "actual_synthetic_process_exit": 0,
+  "actual_synthetic_stdout": {
+    "bytes": 3476,
+    "sha256": "67d20889265b8d6fc4b7786dba1cbce508acab941d34e3ddeb8d4b692bfafbf6"
+  },
+  "candidate_adopted": false,
+  "material_identity": {
+    "changed_existing_files": [
+      "run.py"
+    ],
+    "corrected_manifest_sha256": "2e6cdbe6bb8f316da46e66ea8d4d2f9c885a3860c1c6082e29f85554a13d4042",
+    "files": {
+      "gr_gate.py": {
+        "bytes": 18427,
+        "sha256": "646fbf8e8bee522ce89eedbb17158650041b2cff6aa3bd08ea73063b628f5119"
+      },
+      "guard.py": {
+        "bytes": 13341,
+        "sha256": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f"
+      },
+      "materials-sha256.json": {
+        "bytes": 2441,
+        "sha256": "2e6cdbe6bb8f316da46e66ea8d4d2f9c885a3860c1c6082e29f85554a13d4042"
+      },
+      "observer-correction-scope.md": {
+        "bytes": 3030,
+        "sha256": "5ae2e6301a7ef9aa50e65177ba5473dac784a490613f6c07015c0c6518950c08"
+      },
+      "run.py": {
+        "bytes": 14028,
+        "sha256": "9591733f0fd5abe460b8186d7fe6e14b0f3073734718655761617a2f73066f80"
+      },
+      "stage_report.py": {
+        "bytes": 6643,
+        "sha256": "9d44ad0f887bb40feb6f06a3f94e259f2ccc230708d35dcdd8088a54497f5273"
+      },
+      "success-report.py": {
+        "bytes": 2490,
+        "sha256": "76ceab479ff5f07df4ea83184189e2af760f8d171029b296a0644c4c1955a892"
+      },
+      "synthetic-driver.py": {
+        "bytes": 18194,
+        "sha256": "d483b24b36cd6ce851438cf56f3b133d3f73cbb00e284857e9545f4b7ab72ae1"
+      },
+      "workflow.yml": {
+        "bytes": 2768,
+        "sha256": "d8d4d94cd4b2492af796d5a5a092657dfd14af665324f76a175da571a8ce5dbd"
+      }
+    },
+    "new_material_files": [
+      "stage_report.py",
+      "synthetic-driver.py"
+    ],
+    "original_manifest_sha256": "967c4c963c0834cf7f368ae62c3963dd47906010df5707658678fdd87beaf806",
+    "unchanged_existing_material_count": 23,
+    "unchanged_original_gate_driver_and_pin_bytes": true,
+    "unchanged_original_run_non_main_functions_AST": true
+  },
+  "observed": {
+    "actual_compiler_runtime_or_ci_executed": false,
+    "observer_rejection_controls": 4,
+    "original_controls": {
+      "actual_compiler_runtime_benchmark_or_workflow_executed": false,
+      "actual_standard_JSON_validator_sets_on_synthetic_rows": 64,
+      "compact_report_lines": 57,
+      "external_series": 2,
+      "filtered_workloads": 5,
+      "generation_pairs": 320,
+      "generation_rows": 640,
+      "guest_builds": 12,
+      "legacy_runner_sha256": "6e4ec8ff45f308658525c4d8450940ad867464adf37b672516eba78de6f3d6c6",
+      "legacy_wat_sha256": "a2b7f87f64240b1ee1153ea7bdbf5db4f57fc5ca6fd59dfe17cc8b8a57c3b127",
+      "rejected_controls": 15,
+      "runtime_pairs": 32,
+      "startup_windows": 2,
+      "status": "synthetic_only_full_GR_postprocessing_PASS",
+      "structural_cells": 32,
+      "synthetic_summary_sha256": "c19638e267411592582999d8c695c6233fba2bba2f74d8588ebc2568ace27320"
+    },
+    "pins_and_external_process_boundaries_mocked": true,
+    "real_parent_gates_and_final_reporter": true,
+    "scenarios": [
+      {
+        "final_lines": 57,
+        "mode": "complete",
+        "physical_bytes_end": 2625536,
+        "scratch_max_bytes": 2625536,
+        "stdout_sha256": "549b00e1bd6abd83eb564555f22a269a6b02956be7041e07714e319b05a84421",
+        "verified_stage_lines": 78
+      },
+      {
+        "failure": {
+          "completed": [
+            "structural-preflight",
+            "ordinary-positive",
+            "generation-20270108",
+            "generation-20270109",
+            "guest-runtime-build"
+          ],
+          "error_class": "NameError",
+          "guard": false,
+          "location": {
+            "basename": "run.py",
+            "line": 116
+          },
+          "stage": "filtered-ordinary-build"
+        },
+        "mode": "missing-import",
+        "physical_bytes_end": 2621440,
+        "scratch_max_bytes": 2621440,
+        "stdout_sha256": "aaa6416e8b50785d0e52a1fb2a5d8a2ab53421b04fd5d07b22d5020be5f25fd2",
+        "verified_stage_lines": 72
+      },
+      {
+        "failure": {
+          "completed": [
+            "structural-preflight"
+          ],
+          "error_class": "AssertionError",
+          "guard": false,
+          "location": {
+            "basename": "gr_gate.py",
+            "line": 95
+          },
+          "stage": "ordinary-positive"
+        },
+        "mode": "ordinary-tamper",
+        "physical_bytes_end": 565248,
+        "scratch_max_bytes": 565248,
+        "stdout_sha256": "290015e79d1245cde4b36dbefd7a85092f69ec81768a76ccba7a42f2345ac50a",
+        "verified_stage_lines": 2
+      },
+      {
+        "failure": {
+          "completed": [
+            "structural-preflight",
+            "ordinary-positive"
+          ],
+          "error_class": "AssertionError",
+          "guard": false,
+          "location": {
+            "basename": "gr_gate.py",
+            "line": 43
+          },
+          "stage": "generation-20270108"
+        },
+        "mode": "generation-tamper",
+        "physical_bytes_end": 831488,
+        "scratch_max_bytes": 831488,
+        "stdout_sha256": "92f288e21b19c585a4fb8ab2fbe418932be8893531a12dec56be3116373f5338",
+        "verified_stage_lines": 3
+      },
+      {
+        "failure": {
+          "completed": [
+            "structural-preflight",
+            "ordinary-positive",
+            "generation-20270108",
+            "generation-20270109",
+            "guest-runtime-build"
+          ],
+          "error_class": "AssertionError",
+          "guard": false,
+          "location": {
+            "basename": "gr_gate.py",
+            "line": 229
+          },
+          "stage": "filtered-ordinary-build"
+        },
+        "mode": "filtered-tamper",
+        "physical_bytes_end": 2621440,
+        "scratch_max_bytes": 2621440,
+        "stdout_sha256": "5ed28193a07375481687e552c6f370fd65ca212d473dc1f42d9b37052e42bca9",
+        "verified_stage_lines": 72
+      },
+      {
+        "failure": {
+          "completed": [
+            "structural-preflight",
+            "ordinary-positive",
+            "generation-20270108",
+            "generation-20270109"
+          ],
+          "error_class": "RuntimeError",
+          "guard": true,
+          "location": {
+            "basename": "run.py",
+            "line": 111
+          },
+          "stage": "guest-runtime-build"
+        },
+        "mode": "child-failure",
+        "physical_bytes_end": 1110016,
+        "scratch_max_bytes": 1110016,
+        "stdout_sha256": "309fcae4301031d6659da3253f46e744cf0856398e91a5cc87ef359856b88ec8",
+        "verified_stage_lines": 23
+      }
+    ],
+    "source_and_artifacts_not_actual_measurements": true,
+    "status": "synthetic_actual_parent_orchestration_only_PASS",
+    "total_scratch_cap_bytes": 3145728
+  },
+  "original_actual_gr_run": {
+    "actual_underlying_exception": "unknown",
+    "job_id": 164212930313,
+    "partial_receipt_sha256": "6729c4a2ad217def22052c8f6f1798995b155b7116c7aa53a31a7e880106ad09",
+    "run_id": 53032747891,
+    "status": "failure"
+  },
+  "prior_synthetic_failures": [
+    {
+      "bytes": 633,
+      "exit": 1,
+      "name": "synthetic-driver-first.log",
+      "raw_log_local_retained": true,
+      "raw_log_publication": false,
+      "reason": "Initial parent mock rejected complete assertion, no actual process; 2MiB cap not increased without approval.",
+      "sha256": "732157d8611117763ac0a9c72b52c0f5fb148dc4b01d671607d55b386435bf4f"
+    },
+    {
+      "bytes": 1250,
+      "exit": 1,
+      "name": "synthetic-driver-diagnosis.log",
+      "raw_log_local_retained": true,
+      "raw_log_publication": false,
+      "reason": "Synthetic guest-stage fixture refused at original 2MiB cap. Compact projected runtime files 1,490,944 B + prior 729,088 B = 2,220,032 B; root separately authorized 3MiB not actual runner resource change.",
+      "sha256": "594e020743b370968f8544b85f8f52276eb4c5b39d7bf5e0218cc1f19941f55d"
+    },
+    {
+      "bytes": 1429,
+      "exit": 1,
+      "name": "synthetic-driver-full.log",
+      "raw_log_local_retained": true,
+      "raw_log_publication": false,
+      "reason": "Six parent scenarios reached legacy controls, before a synthetic-only exclusive writer incorrectly rejected the legacy tamper fixture overwrite; corrected to original mock writer replacement semantics.",
+      "sha256": "e57fc310076672cc72134aa6c8a8e7e6f90d934460297323f442bc142545320c"
+    }
+  ],
+  "resource": {
+    "guards_pass": true,
+    "mem_available_kib_after": 7983592,
+    "mem_available_kib_before": 8038692,
+    "scenario_peak_bytes": 2625536,
+    "synthetic_total_cap_bytes": 3145728,
+    "tmp_free_after": 4312981504,
+    "tmp_free_before": 4312985600,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Synthetic-only existing exact G/R orchestration, existing strict parent gates, new stage observer and old final reporter; no real compiler, generated guest runtime, benchmark, workflow or network.",
+  "source_defect": {
+    "definition_line": 221,
+    "missing_import_line": 7,
+    "original_run_sha256": "94cad9c25a56e43fbb439d5811582d295c566a25cac485e3eae5012a84fc4c33",
+    "synthetic_missing_binding_reproduced": "NameError; exact corrected run.py line116 at unbound-call stimulus. The old actual exception was not separately observed.",
+    "unbound_call_line": 110
+  }
+}
