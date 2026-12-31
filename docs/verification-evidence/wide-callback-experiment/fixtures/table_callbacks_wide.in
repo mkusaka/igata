@@ -1,0 +1,201 @@
+use igata_guest::{Host, Instance, Limits, TableCallbackSignature, TableCallbackType, Trap};
+use std::cell::Cell;
+#[derive(Clone, Default)]
+struct Callbacks {
+    calls: usize,
+    validations: Cell<usize>,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+}
+impl Host for Callbacks {
+    fn validate_import(&self, m: &str, n: &str, p: &[&str], r: &[&str]) -> Result<(), Trap> {
+        self.validations.set(self.validations.get() + 1);
+        match (m, n, p, r) {
+            ("host", "zero", [], ["i32"])
+            | ("host", "one", ["i32"], ["i32"])
+            | ("host", "wide" | "badshape" | "cancel" | "trap", ["i64"], ["i64"]) => Ok(()),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+    fn call(&mut self, m: &str, n: &str, args: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        assert_eq!(m, "host");
+        self.calls += 1;
+        match (n, args) {
+            ("zero", []) => Ok(vec![41]),
+            ("one", [a]) => Ok(vec![a.wrapping_add(1)]),
+            ("wide", [a]) => Ok(vec![a.rotate_left(17)]),
+            ("badshape", [_]) => Ok(vec![]),
+            ("cancel", [a]) => {
+                self.cancel
+                    .as_ref()
+                    .unwrap()
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                Ok(vec![*a])
+            }
+            ("trap", [_]) => {
+                self.cancel
+                    .as_ref()
+                    .unwrap()
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                Err(Trap::Unreachable)
+            }
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
+const W: TableCallbackSignature = TableCallbackSignature::I64_TO_I64;
+fn fresh(cap: u32) -> Instance<Callbacks> {
+    let limits = Limits {
+        max_table: cap,
+        ..Limits::default()
+    };
+    let host = Callbacks {
+        cancel: Some(limits.cancel.clone()),
+        ..Callbacks::default()
+    };
+    Instance::new(host, limits).unwrap()
+}
+fn old_arity(kind: TableCallbackType) -> usize {
+    match kind {
+        TableCallbackType::I32 => 0,
+        TableCallbackType::I32ToI32 => 1,
+    }
+}
+fn main() {
+    use TableCallbackType::*;
+    assert_eq!(old_arity(I32), 0);
+    assert_eq!(old_arity(I32ToI32), 1);
+    let mut vm = fresh(8);
+    let empty = vm.snapshot();
+    assert_eq!(vm.export_wide(0, 1), Err(Trap::UninitializedElement));
+    assert_eq!(
+        vm.install_typed_table_callback(0, "host", "one", W),
+        Err(Trap::UnknownImport)
+    );
+    assert_eq!(vm.rt.table_get(0), Ok(u64::MAX));
+    vm.install_table_callback(0, "host", "zero", I32).unwrap();
+    vm.install_table_callback(1, "host", "one", I32ToI32)
+        .unwrap();
+    vm.install_typed_table_callback(2, "host", "wide", W)
+        .unwrap();
+    assert_eq!(vm.export_zero(0), Ok(41));
+    assert_eq!(vm.export_one(1, 41), Ok(42));
+    let old = vm.rt.table_get(2).unwrap();
+    assert!(vm.rt.table_callback(old as usize).is_none());
+    let installed = vm.snapshot();
+    for bits in [
+        0u64,
+        1,
+        1u64 << 32,
+        1u64 << 63,
+        u64::MAX,
+        0x0123_4567_89ab_cdef,
+    ] {
+        assert_eq!(
+            vm.export_wide(2, bits as i64),
+            Ok(bits.rotate_left(17) as i64)
+        );
+        assert_eq!(
+            vm.invoke("wide", &[2, bits]),
+            Ok(vec![bits.rotate_left(17)])
+        );
+    }
+    let n = vm.host.calls;
+    assert_eq!(vm.export_one(2, 9), Err(Trap::IndirectCallTypeMismatch));
+    assert_eq!(vm.export_wide(1, 9), Err(Trap::IndirectCallTypeMismatch));
+    assert_eq!(vm.host.calls, n);
+    assert_eq!(
+        vm.install_typed_table_callback(2, "host", "wide", W),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.install_typed_table_callback(3, "host", "wide", W),
+        Err(Trap::TableOutOfBounds)
+    );
+    // Candidate actual emitter must separately establish caller cost 3,
+    // host 1, return 1 by exact generated cut before using this oracle.
+    for fuel in 0..=6 {
+        let mut branch = Instance::from_snapshot(&installed);
+        branch.rt.limits.fuel = fuel;
+        let calls = branch.host.calls;
+        let res = branch.export_wide(2, 9);
+        if fuel < 5 {
+            assert_eq!(res, Err(Trap::FuelExhausted));
+        } else {
+            assert_eq!(res, Ok(9u64.rotate_left(17) as i64));
+        }
+        assert_eq!(branch.host.calls, calls + usize::from(fuel >= 4));
+        assert_eq!(
+            branch.rt.limits.fuel,
+            match fuel {
+                0..=2 => fuel,
+                3 | 4 => 0,
+                _ => fuel - 5,
+            }
+        );
+    }
+    vm.restore(&empty).unwrap();
+    assert_eq!(vm.export_wide(2, 1), Err(Trap::UninitializedElement));
+    vm.install_table_callback(2, "host", "one", I32ToI32)
+        .unwrap();
+    assert_ne!(vm.rt.table_get(2).unwrap(), old);
+    vm.rt.table_set(0, old).unwrap();
+    assert_eq!(vm.export_wide(0, 8), Err(Trap::IndirectCallTypeMismatch));
+    let mut branch = Instance::from_snapshot(&installed);
+    assert_eq!(branch.export_wide(2, 8), Ok(8u64.rotate_left(17) as i64));
+    branch.export_clear(2).unwrap();
+    branch
+        .install_typed_table_callback(2, "host", "badshape", W)
+        .unwrap();
+    let calls = branch.host.calls;
+    assert_eq!(branch.export_wide(2, 1), Err(Trap::InvalidArguments));
+    assert_eq!(branch.host.calls, calls + 1);
+    branch.export_clear(2).unwrap();
+    branch
+        .install_typed_table_callback(2, "host", "cancel", W)
+        .unwrap();
+    let calls = branch.host.calls;
+    assert_eq!(branch.export_wide(2, 1), Err(Trap::Cancelled));
+    assert_eq!(branch.host.calls, calls + 1);
+    branch
+        .rt
+        .limits
+        .cancel
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    branch.export_clear(2).unwrap();
+    branch
+        .install_typed_table_callback(2, "host", "trap", W)
+        .unwrap();
+    assert_eq!(branch.export_wide(2, 1), Err(Trap::Unreachable));
+    branch
+        .rt
+        .limits
+        .cancel
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    let mut q = fresh(4);
+    q.install_table_callback(0, "host", "zero", I32).unwrap();
+    q.install_typed_table_callback(1, "host", "wide", W)
+        .unwrap();
+    let smaller = q.snapshot();
+    q.export_clear(0).unwrap();
+    q.install_typed_table_callback(0, "host", "wide", W)
+        .unwrap();
+    q.export_clear(1).unwrap();
+    q.install_table_callback(1, "host", "one", I32ToI32)
+        .unwrap();
+    assert_eq!(
+        q.install_typed_table_callback(2, "host", "wide", W),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    assert_eq!(
+        q.install_table_callback(2, "host", "zero", I32),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    let oversized = q.snapshot();
+    q.restore(&smaller).unwrap();
+    q.rt.limits.max_table = 3;
+    let before = q.rt.table.clone();
+    let calls = q.host.calls;
+    assert_eq!(q.restore(&oversized), Err(Trap::ResourceLimitExceeded));
+    assert_eq!(q.rt.table, before);
+    assert_eq!(q.host.calls, calls);
+}

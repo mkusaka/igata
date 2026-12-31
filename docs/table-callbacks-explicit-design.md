@@ -1,6 +1,6 @@
 # Proposed explicit full-signature callback extension
 
-**Design only, not implemented or verified.** The existing public
+**Production extension not adopted.** An [isolated experimental candidate and measured projected runtime harness](verification-evidence/wide-callback-experiment/README.md) exists; full generated dispatch and compatibility acceptance are not yet verified. The existing public
 `TableCallbackType::{I32, I32ToI32}`, `install_table_callback` and
 `GuestFnI32`/ `GuestFnI32ToI32` remain the compatibility baseline.
 Do not infer new signatures from table slot offsets, host function

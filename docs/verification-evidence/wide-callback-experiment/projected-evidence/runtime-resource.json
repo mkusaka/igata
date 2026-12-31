@@ -1,0 +1,11 @@
+{
+  "exit": 0,
+  "expected_exit": 0,
+  "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+  "guard_reason": null,
+  "elapsed_seconds": 5.528703898002277,
+  "min_workspace_free": 4510064640,
+  "min_tmp_free": 4357926912,
+  "min_ram_available": 8099680256,
+  "max_scratch_bytes": 6238208
+}

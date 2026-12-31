@@ -1,0 +1,1 @@
+actual sliced emitter projected admission: legacy/full signature distinction, imported/shared/64/nonnullable/nonfuncref/missing/invalid type/nonunique rejections

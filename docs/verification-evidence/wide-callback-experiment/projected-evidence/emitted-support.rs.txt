@@ -1,0 +1,3 @@
+#[doc(hidden)]pub const TABLE_CALLBACK_TYPES:[Option<usize>;2]=[Some(10), Some(17)];
+#[doc(hidden)]pub const TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[Some(10), Some(17), Some(23)];
+#[inline]pub fn function_signature(rt:&Runtime,id:usize)->Option<usize>{SIGNATURES.get(id).copied().or_else(||TABLE_CALLBACK_FULL_TYPES[rt.table_callback_full(id)?.signature.index()])}

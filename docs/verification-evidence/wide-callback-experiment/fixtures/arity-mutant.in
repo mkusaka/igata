@@ -1,0 +1,13 @@
+use igata_guest::{Host,Instance,Limits,TableCallbackSignature,Trap};
+struct H;
+impl Host for H {
+    fn validate_import(&self,m:&str,n:&str,p:&[&str],r:&[&str])->Result<(),Trap>{
+        if (m,n,p,r)==("host","wide",&["i64"][..],&["i64"][..]){Ok(())}else{Err(Trap::UnknownImport)}
+    }
+    fn call(&mut self,_:&str,_:&str,p:&[u64],_:&mut[u8])->Result<Vec<u64>,Trap>{Ok(vec![p[0].rotate_left(17)])}
+}
+fn main(){
+    let mut vm=Instance::new(H,Limits::default()).unwrap();
+    vm.install_typed_table_callback(2,"host","wide",TableCallbackSignature::I64_TO_I64).unwrap();
+    assert_eq!(vm.export_wide(2,9),Ok(1179648),"wide_signature_identity");
+}

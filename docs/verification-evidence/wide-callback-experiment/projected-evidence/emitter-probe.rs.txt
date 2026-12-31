@@ -1,0 +1,73 @@
+#![forbid(unsafe_code)]
+use std::{collections::BTreeMap, error::Error};
+use wasmparser::{FuncType, RefType, ValType};
+type Res<T> = Result<T, Box<dyn Error + Send + Sync>>;
+// Projection: identical field types from Module; parser/validator-to-field
+// relation is a separate obligation. The actual callback emitter is included.
+#[derive(Clone)]
+struct Module {
+    imported_table_count: usize,
+    table_refs: Vec<RefType>,
+    table64: Vec<bool>,
+    shared_tables: Vec<usize>,
+    types: Vec<FuncType>,
+    object: Vec<bool>,
+    continuations: BTreeMap<u32,u32>,
+    shared_types: Vec<bool>,
+    signatures: Vec<usize>,
+}
+#[path="src/table_callbacks.rs"] mod table_callbacks;
+fn fixture() -> Module {
+    use ValType::*;
+    Module{imported_table_count:0,table_refs:vec![RefType::FUNCREF],table64:vec![false],
+        shared_tables:vec![],types:vec![FuncType::new([], [I32]),FuncType::new([I32],[I32]),
+        FuncType::new([I64],[I64]),FuncType::new([I64],[I32]),FuncType::new([I32],[I64])],
+        object:vec![false;5],continuations:BTreeMap::new(),shared_types:vec![false;5],
+        signatures:vec![10,17,23,31,39]}
+}
+fn emit(m:&Module)->(bool,String,String) {
+    let (mut root,mut support)=(String::new(),String::new());
+    let yes=m.emit_table_callbacks(&mut root,&mut support).unwrap();
+    (yes,root,support)
+}
+fn check(m:&Module,want:&str) {
+    let (yes,root,support)=emit(m);assert!(yes);assert!(support.contains(want),"{support}");
+    assert_eq!(root,include_str!("src/table_callbacks.in"));
+}
+fn none(m:&Module) {let (ok,r,s)=emit(m);assert!(!ok);assert!(r.is_empty() && s.is_empty());}
+fn main() {
+    use ValType::*;
+    let m=fixture();
+    assert_eq!(m.table_callback_signature(&[]),Some(10));
+    assert_eq!(m.table_callback_signature(&[I32]),Some(17));
+    assert_eq!(m.table_callback_signature(&[I64]),None); // old forward fallback unchanged
+    check(&m,"TABLE_CALLBACK_TYPES:[Option<usize>;2]=[Some(10), Some(17)]");
+    check(&m,"TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[Some(10), Some(17), Some(23)]");
+    let mut v=m.clone();v.imported_table_count=1;
+    check(&v,"TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[Some(10), Some(17), None]");
+    assert_eq!(v.table_callback_signature(&[I32]),Some(17));
+    for i in 0..4 {
+        let mut v=m.clone();
+        match i {0=>v.table64[0]=true,1=>v.table_refs[0]=RefType::EXTERNREF,
+            2=>v.table_refs[0]=RefType::FUNC,3=>v.shared_tables.push(1),_=>unreachable!()}
+        none(&v);
+    }
+    let mut v=m.clone();v.table_refs.clear();v.table64.clear();none(&v);
+    for i in 0..4 {
+        let mut v=m.clone();
+        match i {0=>v.shared_types[2]=true,1=>v.object[2]=true,
+            2=>{v.continuations.insert(2,0);},3=>v.types[2]=FuncType::new([I64],[I32]),_=>unreachable!()}
+        check(&v,"TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[Some(10), Some(17), None]");
+    }
+    let mut v=m.clone();v.types.push(FuncType::new([I64],[I64]));
+    v.object.push(false);v.shared_types.push(false);v.signatures.push(23);
+    check(&v,"TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[Some(10), Some(17), Some(23)]");
+    v.signatures[5]=24;check(&v,"TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[Some(10), Some(17), None]");
+    let mut v=m.clone();v.object[0]=true;v.object[1]=true;
+    check(&v,"TABLE_CALLBACK_FULL_TYPES:[Option<usize>;3]=[None, None, Some(23)]");
+    let (yes,r,s)=emit(&m);assert!(yes);
+    let output=std::env::args_os().nth(1).expect("output");
+    let p=std::path::PathBuf::from(output);
+    std::fs::write(p.join("emitted-root.rs"),r).unwrap();std::fs::write(p.join("emitted-support.rs"),s).unwrap();
+    println!("actual sliced emitter projected admission: legacy/full signature distinction, imported/shared/64/nonnullable/nonfuncref/missing/invalid type/nonunique rejections");
+}

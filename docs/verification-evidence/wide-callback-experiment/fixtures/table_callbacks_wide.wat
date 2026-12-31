@@ -1,0 +1,13 @@
+(module
+  (type $zero (func (result i32)))
+  (type $one (func (param i32) (result i32)))
+  (type $wide (func (param i64) (result i64)))
+  (table 3 3 funcref)
+  (func (export "clear") (param i32)
+    local.get 0 ref.null func table.set)
+  (func (export "zero") (param i32) (result i32)
+    local.get 0 call_indirect (type $zero))
+  (func (export "one") (param i32 i32) (result i32)
+    local.get 1 local.get 0 call_indirect (type $one))
+  (func (export "wide") (param i32 i64) (result i64)
+    local.get 1 local.get 0 call_indirect (type $wide)))

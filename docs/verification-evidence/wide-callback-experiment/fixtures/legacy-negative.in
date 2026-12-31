@@ -1,0 +1,22 @@
+use igata_guest::{Host,Instance,Limits,TableCallbackSignature,TableCallbackType,Trap};
+use std::cell::Cell;
+#[derive(Default)]
+struct H { validations:Cell<usize>,calls:usize }
+impl Host for H {
+    fn validate_import(&self,m:&str,n:&str,p:&[&str],r:&[&str])->Result<(),Trap>{
+        self.validations.set(self.validations.get()+1);
+        if (m,n,p,r)==("host","zero",&[][..],&["i32"][..]){Ok(())}else{Err(Trap::UnknownImport)}
+    }
+    fn call(&mut self,m:&str,n:&str,p:&[u64],_:&mut[u8])->Result<Vec<u64>,Trap>{
+        assert_eq!((m,n,p),("host","zero",&[][..]));self.calls+=1;Ok(vec![41])
+    }
+}
+fn main(){
+    let mut vm=Instance::new(H::default(),Limits::default()).unwrap();
+    assert_eq!(vm.export_probe(),Ok(3));
+    assert_eq!(vm.install_typed_table_callback(0,"host","zero",TableCallbackSignature::I64_TO_I64),Err(Trap::InvalidArguments));
+    assert_eq!(vm.host.validations.get(),0);
+    assert_eq!(vm.host.calls,0);assert_eq!(vm.rt.table_get(0),Ok(u64::MAX));
+    vm.install_table_callback(0,"host","zero",TableCallbackType::I32).unwrap();
+    assert_eq!(vm.export_legacy(0),Ok(41));assert_eq!(vm.host.calls,1);
+}

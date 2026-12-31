@@ -1,0 +1,50 @@
+{
+  "status": "verified_actual_projected_experimental_wide_callback_harness",
+  "scope": "Actual candidate callback emitter with validated-field Module projection; exact generated support/root from it; actual runtime, host API, checked_target, dispatch_target, invoke_import, core_import and snapshot; projected import sequence only, no actual Wasm-to-generated whole compiler or native full dispatcher refinement.",
+  "patch_sha256": "7b62a829f3eb99f6874aef0456470299689c41a211f27cb0521884aec0557731",
+  "emitter_projection_sha256": "9cf59713ac9b2aa4487b8b9ddaadd5eb0e7660aa8fe1ade4e690ee3a0e19d8fb",
+  "harness_sha256": "58624a9400e28a553c6a557970eca40276c3dfa160fd79f7371c26963feec85e",
+  "source_sha256": {
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/core_import.in": "5f45a057493d03db13f2de7e009f5cc16fc25ce2ced7d07394217d2f5219a5de",
+    "src/driver.in": "84d39906e73601a86b33c05fdfbfdfc9b4baed5b1045f76327dd138f82885c57",
+    "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "src/lib.rs": "fd335e5714b5e5a84cb070c027b649aadc76c5771c9f7dece75ce9062e8b7637",
+    "src/objects.rs": "b57867bc1188e0551bdd5f4869f7eecf635d0b64d8bc027472095bc80daa14d4",
+    "src/runtime.rs": "0a38c38fc4a2c3a078bd976466a36857938914e938fed2cea83fc551d13e9ec6",
+    "src/snapshot.in": "2081b74eb3ed071225f297e94bdedf94ae4d6f17c43b85da851f346f9f558c27",
+    "src/support.in": "29360ed42b978c4c08c670b0ef6791465bd02d59b3d96eeca3bc0240149ee303",
+    "src/table_callbacks.in": "f24e00a9831f626a2ad141291eaf2f1dba5da95db8c4d003ae692bd390da5994",
+    "src/table_callbacks.rs": "a6d9f59c84f872a291e3b6bc8af74fdb6a4e21577b6eeabcd45129d34e567f76",
+    "src/threads.rs": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
+    "src/threads_tests.rs": "350543bdcc641e487bdb2017a3f25ae75a2437bc6592afbb076e891f3e10ac4b"
+  },
+  "actual_generated_fragments": {
+    "emitted-support.rs": "30a0f0fd3cbdaa7b284f34f79cf9ad4c06035c5bdba3ff628a24d64094c1cb49",
+    "emitted-root.rs": "f24e00a9831f626a2ad141291eaf2f1dba5da95db8c4d003ae692bd390da5994"
+  },
+  "emitter_exit": 0,
+  "runtime_tests_passed": 5,
+  "wide_runtime_tests_passed": 4,
+  "existing_threads_test_passed": 1,
+  "runtime_tests_failed": 0,
+  "rustc_binary_sha256": "f7e796f38a878f4be6f05a8cea03f77e5eee535c0a0746589d6f93d1a534526b",
+  "binary_hashes": {
+    "emitter": "b5f796cb22614f31fc44d2ca0e27ab331fb7e012f36566a42de7ccf5368bb53f",
+    "runtime-test": "554d3d9e8fd4a59bd0343b4dd570bff6ff8cf759ee38adb586903c5e673e25aa"
+  },
+  "raw_logs": {
+    "run/runtime-build.stderr": "70f77dedd49d3f61ebe6e42a1aa6b73897786c85a8577cbaa04da2da957bf438",
+    "run/runtime-build.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run/emit-actual.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run/emit-actual.stdout": "ceec64ca44c640b9d0ebca04c8c49282de61cad3bb507b3b581f1423e7c0e771",
+    "run/emit-build.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run/emit-build.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run2/runtime-actual.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run2/runtime-actual.stdout": "c3b234b344b3bce04d1ed9b8168ae046e2b010e021e5ac7e93d714b984e93edc",
+    "run2/runtime-build.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run2/runtime-build.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "first_runtime_compile_failure": "Missing exact existing cfg(test) threads_tests.rs; added unchanged test dependency only; original emitter and candidate source patch unchanged."
+}

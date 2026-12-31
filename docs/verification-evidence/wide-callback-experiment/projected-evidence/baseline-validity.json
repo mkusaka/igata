@@ -1,0 +1,82 @@
+[
+  {
+    "name": "imported",
+    "legacy_expected": true,
+    "profile": "full",
+    "input_sha256": "757b608a6ff63ec53e4d69da85c2fb593c78614971fd26c41392ddb9f13e3c0d",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "shared",
+    "legacy_expected": false,
+    "profile": "shared-draft",
+    "input_sha256": "9be9c16bd47f08e074827ba6b6b94639e9790bee0c52586d6aa7a0955d8d95d0",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "table64",
+    "legacy_expected": false,
+    "profile": "full",
+    "input_sha256": "777ea8d86f3324f872198e1eb3e59c57c184fb898a708128820fccd3ef38ce64",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "nonnullable",
+    "legacy_expected": false,
+    "profile": "full",
+    "input_sha256": "e95c2be6faa8656b65627542ca53ce466b86d757ee8423ea80ecd93a13104e16",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "externref",
+    "legacy_expected": false,
+    "profile": "full",
+    "input_sha256": "e31fc432727c190634757294114dee5393950d724b9d18a036bca10e2e37a0a5",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "no-table",
+    "legacy_expected": false,
+    "profile": "full",
+    "input_sha256": "ade7b5d85453d1db073f6dc3c6b2e747f75bb10c53350ab3b02fdc9564455b72",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "missing-wide",
+    "legacy_expected": true,
+    "profile": "full",
+    "input_sha256": "6a5fd003803fa1426c97799dd42ff3bbf25cb0be92010a31d396191f7751828f",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "wrong-param",
+    "legacy_expected": true,
+    "profile": "full",
+    "input_sha256": "2fd6a56e5b3096a0524a358ddd974e6ec004a161048c4eb86dd96f6ba0aab1e7",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "wrong-result",
+    "legacy_expected": true,
+    "profile": "full",
+    "input_sha256": "5c5b2aed507496d4bfcb217606e07972adfe2c98bf759dac463dc9c816a994d9",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "ambiguous",
+    "legacy_expected": true,
+    "profile": "full",
+    "input_sha256": "226eeac545adc330e12e9e5ba9355bcd4fbd27836bf59362bebce7e1924968ec",
+    "exit": 0,
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+]

@@ -1,0 +1,61 @@
+# Inert template. The sole integrator may activate the approved one-run path.
+name: Wide callback experimental actual gate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/wide-table-callback-experiment.yml']
+permissions:
+  contents: read
+concurrency:
+  group: wide-table-callback-experiment-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  wide-callback:
+    name: Actual wide callback and legacy ABI gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout exact experiment materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout immutable callback comparison base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: '48f860fd5d02727d11d75dd12374f394921181eb0f3f74aaec540aed90820d05'
+          path: source
+      - name: Synthetic control gate and actual isolated source experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/control/docs/verification-evidence/wide-callback-experiment"
+          python3 -B "$material/test-run.py"
+          python3 -B "$material/run.py" \
+            --source "$GITHUB_WORKSPACE/source" --materials "$material" \
+            --scratch "$RUNNER_TEMP/igata-wide-callback-scratch" \
+            --out "$RUNNER_TEMP/igata-wide-callback-evidence"
+      - name: Check bounded evidence
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/igata-wide-callback-evidence"
+          test -d "$directory"
+          bytes="$(find "$directory" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$bytes" -le 26214400
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve bounded actual evidence even on failure
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wide-table-callback-experimental-evidence
+          path: ${{ runner.temp }}/igata-wide-callback-evidence/
+          if-no-files-found: error
+          retention-days: 7

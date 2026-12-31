@@ -1,0 +1,5 @@
+use igata_guest::{Instance,Limits};
+fn main(){
+    let mut vm=Instance::new((),Limits::default()).unwrap();
+    assert_eq!(vm.export_probe(),Ok(3));
+}

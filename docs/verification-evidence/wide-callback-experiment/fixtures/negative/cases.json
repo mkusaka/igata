@@ -1,0 +1,52 @@
+[
+  {
+    "name": "imported",
+    "legacy_expected": true,
+    "profile": "full"
+  },
+  {
+    "name": "shared",
+    "legacy_expected": false,
+    "profile": "shared-draft"
+  },
+  {
+    "name": "table64",
+    "legacy_expected": false,
+    "profile": "full"
+  },
+  {
+    "name": "nonnullable",
+    "legacy_expected": false,
+    "profile": "full"
+  },
+  {
+    "name": "externref",
+    "legacy_expected": false,
+    "profile": "full"
+  },
+  {
+    "name": "no-table",
+    "legacy_expected": false,
+    "profile": "full"
+  },
+  {
+    "name": "missing-wide",
+    "legacy_expected": true,
+    "profile": "full"
+  },
+  {
+    "name": "wrong-param",
+    "legacy_expected": true,
+    "profile": "full"
+  },
+  {
+    "name": "wrong-result",
+    "legacy_expected": true,
+    "profile": "full"
+  },
+  {
+    "name": "ambiguous",
+    "legacy_expected": true,
+    "profile": "full"
+  }
+]
