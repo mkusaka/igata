@@ -66,6 +66,21 @@ pub ghost enum Instr {
     I32ShrU,
     I32ShrS,
     I32Rotr,
+    I64Add,
+    I64Sub,
+    I64And,
+    I64Mul,
+    I64Rotl,
+    I64DivU,
+    I64DivS,
+    I64RemU,
+    I64RemS,
+    I64Or,
+    I64Xor,
+    I64Shl,
+    I64ShrU,
+    I64ShrS,
+    I64Rotr,
     I32Load(MemArg),
     I32Store(MemArg),
     GlobalGet(nat),
@@ -177,6 +192,14 @@ pub open spec fn binary(frame: Frame, op: Instr) -> Transition {
                     I32NumericResult::Value(value) => advance(frame, prefix.push(Value::I32(value))),
                     I32NumericResult::Trap(kind) => Transition::Trap(kind, frame.store),
                     I32NumericResult::Invalid => Transition::Invalid,
+                }
+            },
+            (Value::I64(left), Value::I64(right)) => {
+                let prefix = frame.stack.subrange(0, (len - 2) as int);
+                match i64_numeric_result(op, left, right) {
+                    I64NumericResult::Value(value) => advance(frame, prefix.push(Value::I64(value))),
+                    I64NumericResult::Trap(kind) => Transition::Trap(kind, frame.store),
+                    I64NumericResult::Invalid => Transition::Invalid,
                 }
             },
             _ => Transition::Invalid,
@@ -358,7 +381,10 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             },
             Instr::I32Add | Instr::I32Sub | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU
             | Instr::I32DivS | Instr::I32RemU | Instr::I32RemS | Instr::I32Or | Instr::I32Xor
-            | Instr::I32Shl | Instr::I32ShrU | Instr::I32ShrS | Instr::I32Rotr =>
+            | Instr::I32Shl | Instr::I32ShrU | Instr::I32ShrS | Instr::I32Rotr
+            | Instr::I64Add | Instr::I64Sub | Instr::I64And | Instr::I64Mul | Instr::I64Rotl | Instr::I64DivU
+            | Instr::I64DivS | Instr::I64RemU | Instr::I64RemS | Instr::I64Or | Instr::I64Xor
+            | Instr::I64Shl | Instr::I64ShrU | Instr::I64ShrS | Instr::I64Rotr =>
                 binary(frame, function.code[frame.pc as int]),
             Instr::I32Load(arg) => execute_load(frame, arg),
             Instr::I32Store(arg) => execute_store(frame, arg),
@@ -1768,6 +1794,292 @@ pub proof fn lemma_i32_shift_examples()
     assert(1u32 << 0u32 == 1u32) by (bit_vector);
     assert(i32_rotr(1u32, 1u32) == (1u32 >> 1u32) | (1u32 << 31u32));
     assert(i32_shl(1u32, 32u32) == 1u32 << 0u32);
+}
+
+
+// i64 uses full 64-bit Wasm bit patterns, rather than narrowing the ABI
+// slot to i32. Unsigned arithmetic modulo 2^64 remains mathematical.
+pub open spec fn i64_add(left: u64, right: u64) -> u64 {
+    (((left as int) + (right as int)) % 18446744073709551616) as u64
+}
+pub open spec fn i64_sub(left: u64, right: u64) -> u64 {
+    (((left as int) - (right as int)) % 18446744073709551616) as u64
+}
+pub open spec fn i64_mul(left: u64, right: u64) -> u64 {
+    (((left as int) * (right as int)) % 18446744073709551616) as u64
+}
+pub open spec fn i64_and(left: u64, right: u64) -> u64 {
+    left & right
+}
+pub open spec fn i64_rotl(left: u64, right: u64) -> u64 {
+    let shift = right & 63u64;
+    if shift == 0u64 {
+        left
+    } else {
+        (left << shift) | (left >> ((64 - shift as int) as u64))
+    }
+}
+pub ghost enum I64NumericResult {
+    Value(u64),
+    Trap(TrapKind),
+    Invalid,
+}
+
+pub open spec fn signed_i64(value: u64) -> int {
+    if value < 0x8000_0000_0000_0000u64 { value as int } else { (value as int) - 18446744073709551616 }
+}
+
+pub open spec fn i64_signed_div(left: u64, right: u64) -> I64NumericResult {
+    if left == 0x8000_0000_0000_0000u64 && right == 0xffff_ffff_ffff_ffffu64 {
+        I64NumericResult::Trap(TrapKind::IntegerOverflow)
+    } else {
+        match trunc_quotient(signed_i64(left), signed_i64(right)) {
+            None => I64NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+            Some(q) => I64NumericResult::Value((q % 18446744073709551616) as u64),
+        }
+    }
+}
+
+pub open spec fn i64_signed_rem(left: u64, right: u64) -> I64NumericResult {
+    let a = signed_i64(left);
+    let b = signed_i64(right);
+    match trunc_quotient(a, b) {
+        None => I64NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        Some(q) => I64NumericResult::Value(((a - q * b) % 18446744073709551616) as u64),
+    }
+}
+
+pub open spec fn i64_unsigned_rem(left: u64, right: u64) -> I64NumericResult {
+    if right == 0u64 {
+        I64NumericResult::Trap(TrapKind::IntegerDivisionByZero)
+    } else {
+        I64NumericResult::Value(((left as int) % (right as int)) as u64)
+    }
+}
+
+pub open spec fn i64_shl(left: u64, right: u64) -> u64 {
+    left << (right & 63u64)
+}
+pub open spec fn i64_shr_u(left: u64, right: u64) -> u64 {
+    left >> (right & 63u64)
+}
+pub open spec fn i64_shr_s(left: u64, right: u64) -> u64 {
+    let n = right & 63u64;
+    if n == 0u64 || left < 0x8000_0000_0000_0000u64 {
+        left >> n
+    } else {
+        (left >> n) | (0xffff_ffff_ffff_ffffu64 << ((64 - n as int) as u64))
+    }
+}
+pub open spec fn i64_rotr(left: u64, right: u64) -> u64 {
+    let n = right & 63u64;
+    if n == 0u64 {
+        left
+    } else {
+        (left >> n) | (left << ((64 - n as int) as u64))
+    }
+}
+
+pub open spec fn admitted_i64_numeric(op: Instr) -> bool {
+    match op {
+        Instr::I64Add | Instr::I64Sub | Instr::I64Mul | Instr::I64DivU
+        | Instr::I64DivS | Instr::I64RemU | Instr::I64RemS | Instr::I64And
+        | Instr::I64Or | Instr::I64Xor | Instr::I64Shl | Instr::I64ShrU
+        | Instr::I64ShrS | Instr::I64Rotl | Instr::I64Rotr => true,
+        _ => false,
+    }
+}
+
+pub open spec fn i64_numeric_result(op: Instr, left: u64, right: u64) -> I64NumericResult {
+    match op {
+        Instr::I64Add => I64NumericResult::Value(i64_add(left, right)),
+        Instr::I64Sub => I64NumericResult::Value(i64_sub(left, right)),
+        Instr::I64Mul => I64NumericResult::Value(i64_mul(left, right)),
+        Instr::I64DivU => if right == 0u64 {
+            I64NumericResult::Trap(TrapKind::IntegerDivisionByZero)
+        } else {
+            I64NumericResult::Value(((left as int) / (right as int)) as u64)
+        },
+        Instr::I64DivS => i64_signed_div(left, right),
+        Instr::I64RemU => i64_unsigned_rem(left, right),
+        Instr::I64RemS => i64_signed_rem(left, right),
+        Instr::I64And => I64NumericResult::Value(i64_and(left, right)),
+        Instr::I64Or => I64NumericResult::Value(left | right),
+        Instr::I64Xor => I64NumericResult::Value(left ^ right),
+        Instr::I64Shl => I64NumericResult::Value(i64_shl(left, right)),
+        Instr::I64ShrU => I64NumericResult::Value(i64_shr_u(left, right)),
+        Instr::I64ShrS => I64NumericResult::Value(i64_shr_s(left, right)),
+        Instr::I64Rotl => I64NumericResult::Value(i64_rotl(left, right)),
+        Instr::I64Rotr => I64NumericResult::Value(i64_rotr(left, right)),
+        _ => I64NumericResult::Invalid,
+    }
+}
+
+pub open spec fn i64_binary_function(op: Instr) -> Function {
+    Function {
+        local_types: seq![ValueType::I64, ValueType::I64],
+        results: seq![ValueType::I64],
+        code: seq![Instr::LocalGet(0), Instr::LocalGet(1), op, Instr::End],
+    }
+}
+
+pub open spec fn i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store) -> Transition {
+    if !admitted_i64_numeric(op) {
+        Transition::Invalid
+    } else {
+        eval_steps(
+            i64_binary_function(op),
+            Frame {
+                pc: 0,
+                locals: seq![Value::I64(left), Value::I64(right)],
+                stack: Seq::empty(),
+                store,
+            },
+            4,
+        )
+    }
+}
+
+pub open spec fn wasm_i64_numeric(op: Instr, left: u64, right: u64) -> I64NumericResult {
+    match i64_numeric_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 {
+            match values[0] {
+                Value::I64(v) => I64NumericResult::Value(v),
+                _ => I64NumericResult::Invalid,
+            }
+        } else { I64NumericResult::Invalid },
+        Transition::Trap(kind, _) => I64NumericResult::Trap(kind),
+        _ => I64NumericResult::Invalid,
+    }
+}
+
+pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)
+    requires admitted_i64_numeric(op),
+    ensures match i64_numeric_result(op, left, right) {
+        I64NumericResult::Value(value) => i64_numeric_transition(op, left, right, store)
+            == Transition::Return(seq![Value::I64(value)], store),
+        I64NumericResult::Trap(kind) => i64_numeric_transition(op, left, right, store)
+            == Transition::Trap(kind, store),
+        I64NumericResult::Invalid => i64_numeric_transition(op, left, right, store) == Transition::Invalid,
+    },
+{
+    let f = i64_binary_function(op);
+    let l = Value::I64(left);
+    let r = Value::I64(right);
+    let s0 = Frame { pc: 0, locals: seq![l, r], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![l], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![l, r], ..s1 };
+    assert(f.code.len() == 4);
+    assert(s0.locals[0] == l && s0.locals[1] == r);
+    assert(f.local_types[0] == ValueType::I64 && f.local_types[1] == ValueType::I64);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(r) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack[0] == l && s2.stack[1] == r);
+    assert(s2.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    match i64_numeric_result(op, left, right) {
+        I64NumericResult::Value(value) => {
+            let result = seq![Value::I64(value)];
+            let s3 = Frame { pc: 3, stack: result, ..s2 };
+            assert(wasm_step(f, s2) == Transition::Next(s3));
+            assert(typed_values(s3.stack, f.results));
+            assert(wasm_step(f, s3) == Transition::Return(result, store));
+            assert(eval_steps(f, s3, 1) == Transition::Return(result, store));
+            assert(eval_steps(f, s2, 2) == eval_steps(f, s3, 1));
+        },
+        I64NumericResult::Trap(kind) => {
+            assert(wasm_step(f, s2) == Transition::Trap(kind, store));
+            assert(eval_steps(f, s2, 2) == Transition::Trap(kind, store));
+        },
+        I64NumericResult::Invalid => {
+            assert(wasm_step(f, s2) == Transition::Invalid);
+            assert(eval_steps(f, s2, 2) == Transition::Invalid);
+        },
+    }
+    assert(eval_steps(f, s1, 3) == eval_steps(f, s2, 2));
+    assert(eval_steps(f, s0, 4) == eval_steps(f, s1, 3));
+}
+
+pub proof fn lemma_wasm_i64_numeric(op: Instr, left: u64, right: u64)
+    requires admitted_i64_numeric(op),
+    ensures wasm_i64_numeric(op, left, right) == i64_numeric_result(op, left, right),
+{
+    lemma_i64_numeric_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_i64_div_rem_traps(left: u64)
+    ensures
+        i64_signed_div(left, 0u64) == I64NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        i64_signed_rem(left, 0u64) == I64NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        i64_unsigned_rem(left, 0u64) == I64NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        i64_signed_div(0x8000_0000_0000_0000u64, 0xffff_ffff_ffff_ffffu64)
+            == I64NumericResult::Trap(TrapKind::IntegerOverflow),
+        i64_signed_rem(0x8000_0000_0000_0000u64, 0xffff_ffff_ffff_ffffu64)
+            == I64NumericResult::Value(0u64),
+{
+    assert(signed_i64(0x8000_0000_0000_0000u64) == -9223372036854775808);
+    assert(signed_i64(0xffff_ffff_ffff_ffffu64) == -1);
+    assert(trunc_quotient(-9223372036854775808, -1) == Some(9223372036854775808));
+}
+
+pub proof fn lemma_i64_signed_examples()
+    ensures
+        i64_signed_div(0xffff_ffff_ffff_fff9u64, 3u64) == I64NumericResult::Value(0xffff_ffff_ffff_fffeu64),
+        i64_signed_rem(0xffff_ffff_ffff_fff9u64, 3u64) == I64NumericResult::Value(0xffff_ffff_ffff_ffffu64),
+        i64_signed_div(7u64, 0xffff_ffff_ffff_fffdu64) == I64NumericResult::Value(0xffff_ffff_ffff_fffeu64),
+        i64_signed_rem(7u64, 0xffff_ffff_ffff_fffdu64) == I64NumericResult::Value(1u64),
+{
+    assert(signed_i64(0xffff_ffff_ffff_fff9u64) == -7);
+    assert(signed_i64(0xffff_ffff_ffff_fffdu64) == -3);
+    assert(trunc_quotient(-7, 3) == Some(-2));
+    assert(trunc_quotient(7, -3) == Some(-2));
+}
+
+pub proof fn lemma_i64_shift_count_mask(left: u64, right: u64)
+    ensures
+        i64_shl(left, right) == i64_shl(left, right & 63u64),
+        i64_shr_u(left, right) == i64_shr_u(left, right & 63u64),
+        i64_shr_s(left, right) == i64_shr_s(left, right & 63u64),
+        i64_rotl(left, right) == i64_rotl(left, right & 63u64),
+        i64_rotr(left, right) == i64_rotr(left, right & 63u64),
+{
+    assert((right & 63u64) & 63u64 == right & 63u64) by (bit_vector);
+}
+
+pub proof fn lemma_i64_shift_examples()
+    ensures
+        i64_shr_u(0x8000_0000_0000_0000u64, 1u64) == 0x4000_0000_0000_0000u64,
+        i64_shr_s(0x8000_0000_0000_0000u64, 1u64) == 0xc000_0000_0000_0000u64,
+        i64_rotr(1u64, 1u64) == 0x8000_0000_0000_0000u64,
+        i64_shl(1u64, 64u64) == 1u64,
+{
+    assert(1u64 & 63u64 == 1u64) by (bit_vector);
+    assert(64u64 & 63u64 == 0u64) by (bit_vector);
+    assert(0x8000_0000_0000_0000u64 >> 1u64 == 0x4000_0000_0000_0000u64) by (bit_vector);
+    assert(0xffff_ffff_ffff_ffffu64 << 63u64 == 0x8000_0000_0000_0000u64) by (bit_vector);
+    assert(0x4000_0000_0000_0000u64 | 0x8000_0000_0000_0000u64 == 0xc000_0000_0000_0000u64) by (bit_vector);
+    assert(1u64 >> 1u64 == 0u64 && 1u64 << 63u64 == 0x8000_0000_0000_0000u64) by (bit_vector);
+    assert(0u64 | 0x8000_0000_0000_0000u64 == 0x8000_0000_0000_0000u64) by (bit_vector);
+    assert(1u64 << 0u64 == 1u64) by (bit_vector);
+    assert(i64_rotr(1u64, 1u64) == (1u64 >> 1u64) | (1u64 << 63u64));
+    assert(i64_shl(1u64, 64u64) == 1u64 << 0u64);
+}
+
+pub proof fn lemma_i64_wraps_and_div_zero()
+    ensures
+        i64_add(0xffff_ffff_ffff_ffffu64, 1u64) == 0u64,
+        i64_sub(0u64, 1u64) == 0xffff_ffff_ffff_ffffu64,
+        i64_mul(0x8000_0000_0000_0000u64, 2u64) == 0u64,
+        i64_numeric_result(Instr::I64DivU, 1u64, 0u64)
+            == I64NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+{
+}
+
+pub proof fn lemma_i64_div_u_zero(left: u64, store: Store)
+    ensures i64_numeric_transition(Instr::I64DivU, left, 0u64, store)
+        == Transition::Trap(TrapKind::IntegerDivisionByZero, store),
+{
+    lemma_i64_numeric_transition(Instr::I64DivU, left, 0u64, store);
 }
 
 }

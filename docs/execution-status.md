@@ -385,6 +385,15 @@ contracts all rejected their intended postconditions. Normal Cargo and
 existing independent API are unchanged. Actual lowering and emitted
 artifact obligations for these additional operations remain open.
 
+The seventh source slice at c8e8d231 extends the independent 64-bit
+integer semantics to fifteen binary operations, full-width signed and
+unsigned division and remainder with distinct traps, six-bit masked
+shifts and rotations, and preservation of the arbitrary source store.
+Verus `--no-cheating` returned 86 verified, zero errors, exit 0, and all
+twenty-seven negative postconditions (eight new) were rejected as
+intended. These are source theorems, not evidence of a general selector
+or actual emitted i64 verification. Normal Cargo remains unchanged.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision
