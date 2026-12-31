@@ -439,6 +439,20 @@ fn parse_with_bindings<'a>(
                 let mut literals_run = Vec::new();
                 for (ordinal, g) in s.into_iter().enumerate() {
                     let g = g?;
+                    if profile == "shared-draft" && g.ty.shared {
+                        for op in g.init_expr.get_operators_reader() {
+                            if let Operator::GlobalGet { global_index } = op?
+                                && !m
+                                    .global_types
+                                    .get(global_index as usize)
+                                    .is_some_and(|g| g.shared)
+                            {
+                                return Err(
+                                    "shared global initializer requires shared global".into()
+                                );
+                            }
+                        }
+                    }
                     m.global_types.push(g.ty);
                     m.wide |= g.ty.content_type == ValType::V128;
                     let val = if let Some(lit) = literals.get(&ordinal) {

@@ -31,7 +31,7 @@ dependencies, and failures individually. Do not overwrite newer main changes.
 | Outstanding work | State | Evidence and next action |
 |---|---|---|
 | Dynamic linking and per-agent TLS | INTEGRATED | Reconciled 3b6b601 and 3cb0d17, local dylink tests (5 normal and 1 opt-in Clang test), fmt and Clippy passed. [f6849762](https://github.com/mkusaka/igata/commit/f6849762ef21840d58003e680eed50b039040f8bdf1a02b44119f381c070df8b) has the tested tree. See [dylink](dylink.md). |
-| Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. A subsequent independent prefix run passed 10 of the 13 additional inputs (135 invocations, 151 negative cases, zero unsupported on those ten). The shared-i31 assertion was subsequently fixed and its 65 invocations passed, with no unsupported directives. The passing manifest is now 328 scripts. Two failed inputs remain open; rerun the expanded whole cohort. |
+| Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. A subsequent independent prefix run passed 10 of the 13 additional inputs (135 invocations, 151 negative cases, zero unsupported on those ten). The shared-i31 assertion was subsequently fixed and its 65 invocations passed, with no unsupported directives. The shared-global initializer fix then passed all 26 negative cases in that declaration/validation fixture, with zero unsupported. The passing manifest is now 329 scripts. The historical shared-builtins fixture remains open; rerun the expanded whole cohort. |
 | GoogleSQL collation and grouped threshold | INTEGRATED | Reconciled 40a3128 and e97d983 in e3e44d6 and 1b8ec12. Actual generated 256-shard Rust library: 277 passed, zero failed, four ignored (854.14 seconds); CLI built and every assertion in the script passed. See [workload evidence](large.md). The integrated SQL files match the tested local source, while the newer combined compiler tree and full CI still need verification. |
 | GoogleSQL deferred aggregate evaluation and opt-in private releases | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. Preserve the working API; fix and retest conditional aggregation, dependency locks, feature-off and feature-on results before adoption. |
 | Other historical candidate branches | DETAIL_DEFERRED | Source commits were compared through patch identity, new paths, and added declarations. Earlier named core linking, direct GC waits, numeric stream copies, bounds reuse, tag identity and provider binding have newer implementations. Do not reapply obsolete versions; evaluate any remaining behavioral gaps with their acceptance rows. Temporary CI-only branches are not product changes. |
@@ -80,7 +80,7 @@ and the [proposal inventory](proposals.md).
 |---|---|---|---|
 | C01 | P0 | VERIFIED | Load pinned binary Wasm modules; baseline core and upstream CI executed binary guests. |
 | C02 | P0 | VERIFIED | WAT input and generated execution; baseline verify includes WAT recipe and integration fixtures. |
-| C03 | P0 | INTEGRATED | Validate all input, including eliminated instructions. Fixed 317-script [run](https://github.com/mkusaka/igata/actions/runs/52777552571) had 59,960 calls and 6,218 negative cases. Eleven separate new inputs passed; 328-script manifest full run not yet done and two draft cases remain failed. Maintain exact proposal/profile inventory and reject unsupported encodings. |
+| C03 | P0 | INTEGRATED | Validate all input, including eliminated instructions. Fixed 317-script [run](https://github.com/mkusaka/igata/actions/runs/52777552571) had 59,960 calls and 6,218 negative cases. Twelve separate new inputs passed; 329-script manifest full run not yet done and one historical draft fixture remains failed. Maintain exact proposal/profile inventory and reject unsupported encodings. |
 | C04 | P0 | VERIFIED | Emit executable Rust source rather than embedding an engine; baseline generated workload jobs pass. |
 | C05 | P0 | VERIFIED | Generate a usable Cargo project; baseline core/large jobs build and execute generated projects. |
 | C06 | P0 | VERIFIED | Typed Rust export surface on core fixtures; extend API coverage for additional proposal value types with C03. |
@@ -219,6 +219,43 @@ The baseline paired measurement and upload steps were skipped. See
 [performance](performance.md#full-module-generation) and
 [output storage](output.md#peak-memory-on-the-pinned-lua-module).
 
+## Formal verification acceptance
+
+Formal proof is an additional first-class requirement with the same
+priority as executed regression tests, not a replacement for them. Separate the independent Wasm specification,
+compiler lowering/optimization preservation, and actual emitted Rust
+verification. A proof about a separately hand-written example cannot
+establish equivalence of the generated artifact.
+
+| ID | State | Acceptance evidence / next action |
+|---|---|---|
+| F01 | READY | Build an independent formal Wasm operation, type, control-flow and state specification. Include observable results, memories, globals, trap and remaining fuel. Specify supported and excluded operations explicitly, independent of Igata lowering. |
+| F02 | READY | Use Verus to prove that lowering and optimization preserve the independent specification; account for typed transitions, branches, traps, resource checks and fuel. Record theorem revision, exact assumptions, proof scope and verifier result. |
+| F03 | READY | Generate verification conditions (requires, ensures, loop invariants, lemmas) from Wasm operations, types and CFG. Verify the actual emitted Rust artifact against the corresponding original Wasm, not another manually translated function. Track this per generated artifact separately from compiler-wide proofs. |
+| F04 | READY | Users of generated crates can reuse verified Rust interfaces and contracts. Keep ordinary Cargo compilation separate from opt-in Verus verification, with no execution-time proof overhead; demonstrate that normal build/behavior and runtime cost are unaffected. |
+| F05 | READY | Start with the optimizer integer chain fixture and independent specification, then expand to branches, memories and loops. Verify generated output, and deliberately introduce an incorrect translation in an isolated test to confirm that the specified equivalence obligation rejects it. A syntax or unrelated build error, a timeout or an unproved assumption is not a passing negative proof test. |
+| F06 | READY | Inventory Verus features and use every applicable capability; inventory verus-tla and other extensions, Loom and Kani, then build missing Igata-specific verification extensions when needed. Record justified exclusions. Overlapping proof or bounded-check coverage is welcome; distinguish each model, its assumptions and its scope. |
+| F07 | READY | Maintain a proof coverage matrix and reusable theorem/artifact ledger alongside the test suite. A successful test, verifier invocation without proof, skipped proof or bounded check outside its established scope never satisfies an unproved equivalence obligation. |
+
+Use separate proof states READY, IN_PROGRESS, PARTIAL, UNSUPPORTED,
+TIMEOUT, ASSUMPTION_DEPENDENT, BLOCKED, and VERIFIED. Only discharged
+obligations with justified assumptions count as VERIFIED. Record compiler
+proof and each generated-artifact proof separately, with property, input
+Wasm digest, exact emitted Rust digest, compiler and independent-spec
+revisions, verifier version, positive proof result, negative-obligation
+result, explicit assumptions/trusted boundary, timeout, and local or CI
+receipt. The capability inventory records tool/version, feature,
+applicability with reasons, bounds/scope, evidence, and status.
+Test ordinary/proof-enabled builds for equal runtime behavior, ordinary
+output and dependency boundary, and no added runtime instructions,
+allocation or cost from proof code.
+
+No formal proof coverage is claimed by current regression or benchmark
+results. Establish initial proof tooling and acceptance commands, then
+incrementally expand coverage. At completion, all in-scope formal
+obligations must be discharged (or an explicitly approved scope revision
+recorded), in addition to the existing test, workload and performance gates.
+
 ## Roadmap gates
 
 The [engineering roadmap](roadmap.md) contains phases 0-12. Baseline and
@@ -235,16 +272,17 @@ by the rows above rather than inferred from a phase label or CI status.
 | f6849762 | C03, C06, S01, E09 | Tested identical local tree: fmt, clippy with components/all targets, 5 normal dylink + 1 Clang integration test passed | [CI](https://github.com/mkusaka/igata/actions/runs/52965857675) queued at check | Complete DuckDB loader/SQL, shared feature combinations |
 | 1c14edfe (source tested at f02f40a) | C03, S05-S06, W03 | fmt, Clippy with wit/all targets; generated component 3, continuations 2, core_link 4, spec harness 2 passed | [CI](https://github.com/mkusaka/igata/actions/runs/52966335308) pending at check | Additional 13: ten isolated runs passed, three failed |
 | 00c42dab (manifest tested at 5927712) | C03, T01 | 10 additional pinned scripts individually passed; manifest requires 327, >=60,095 calls, >=6,369 negative cases | [CI](https://github.com/mkusaka/igata/actions/runs/52967117780) queued at check | Fix remaining failed fixtures |
-| 37b6a46 (local follow-up) | C03, T01 | shared-i31 expected assertion supported; 65 invocations, zero negative and unsupported, passed | Expanded full run not yet confirmed | New manifest 328, >=60,160 calls, >=6,369 negative; shared-builtins and shared-globals remain open |
+| 37b6a46 (local follow-up) | C03, T01 | shared-i31 expected assertion supported; 65 invocations, zero negative and unsupported, passed | Expanded full run not yet confirmed | New manifest 328, >=60,160 calls, >=6,369 negative; remaining tests tracked below |
+| fb198f9 (local shared draft verification) | C03, T01 | shared-globals fixed with profile-specific rejection of non-shared initializer references; 26 negative cases, zero invocations/unsupported, passed | Expanded full run not yet confirmed | New manifest 329, >=60,160 calls, >=6,395 negative; shared-builtins remains open |
 | 1b8ec12 (local tested SQL source) | E10, O01, T01 | Rust 1.101.0 Linux x86-64; generated 256 shards, root compiler and library, 277 passed, 0 failed, 4 ignored, full CLI assertions passed, script exit 0 | Integrated SQL files identical; combined compiler full run not yet confirmed | Conditional/deferred aggregation and opt-in provider remain separate |
 
 Before a row is VERIFIED, record revision, input, build/profile/environment,
 test command, expected and actual result, and independent hosted CI status
 when available. For a local-only verified slice, distinguish local tests
 from queued/skipped hosted jobs. Never treat an unrelated run or thread
-completion as acceptance. Final acceptance requires every original in-scope
-requirement, platform and workload check, and performance target on agreed
-evidence with no unresolved blocker or deferred detail; any revised target
+completion as acceptance. Final acceptance requires every accepted in-scope
+requirement, platform and workload check, performance target and formal
+verification obligation on agreed evidence with no unresolved blocker or deferred detail; any revised target
 must be explicit.
 
 ### Superseding obsolete automatic CI runs
