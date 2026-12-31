@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "classification": "Verified relation between one historical exact WAT source segment and identically emitted 213-byte Rust assignments at two sites in one generated package, not whole optimizer or complete native runtime.",
+  "source_sha256": {
+    "w03_realloc_slots.rs": "3e06df93676e3d6b9bf93508e43e4f496746bdfaa9a76e1ae9e10d84b3b617c2",
+    "w03_realloc_slots_negative.rs": "fc0f287d4e5ce0e5c7a58944af49a5199afd1218e3d4f23cbf1f07e239fbb703",
+    "w03_realloc_slots_witness.rs": "5f420e411e0927d329aa41fde1d138c431ac35dda5777412a97f287b8e28620e",
+    "check_w03_realloc_slots.py": "4243ffcd5a58f63d6bb0ca773d5631d616614f877af3a3200e50e70f06b611de",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "w03_realloc_slots.rs",
+    "source_sha256": "3e06df93676e3d6b9bf93508e43e4f496746bdfaa9a76e1ae9e10d84b3b617c2",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_slots.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4317982720,
+    "min_ram_available": 7887151104,
+    "max_lane_bytes": 1900544,
+    "elapsed_s": 16.659,
+    "raw_sha256": "6842d08718be225802ebbeb36b80662f004351a4e2fb3ed54540da2d8d6122a4",
+    "summary": [
+      "verification results:: 182 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 182 verified, 0 errors\n"
+  },
+  "canonical_positive_control": {
+    "source": "w03_realloc_slots_witness.rs",
+    "source_sha256": "5f420e411e0927d329aa41fde1d138c431ac35dda5777412a97f287b8e28620e",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_slots_witness.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4316766208,
+    "min_ram_available": 7881146368,
+    "max_lane_bytes": 1970176,
+    "elapsed_s": 18.21,
+    "raw_sha256": "5948a6e631f7d5abda4845ada86769c96267248d77f7224a33386eb9c6b928e9",
+    "summary": [
+      "verification results:: 187 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 187 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_realloc_slots_negative.rs",
+    "source_sha256": "fc0f287d4e5ce0e5c7a58944af49a5199afd1218e3d4f23cbf1f07e239fbb703",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_slots_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4316680192,
+    "min_ram_available": 7861874688,
+    "max_lane_bytes": 1978368,
+    "elapsed_s": 17.17,
+    "raw_sha256": "4a2dafb8d0e8df03b66994f73ec1267d0d956eab87821a4917518e540e3c4f8d",
+    "summary": [
+      "verification results:: 187 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:10:13\n   |\n 7 | fn incorrect_alignment_operand(x:&mut [u64])\n   | -------------------------------------------- at the end of the function body\n...\n10 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:28:13\n   |\n25 | fn incorrect_mask_union(x:&mut [u64])\n   | ------------------------------------- at the end of the function body\n...\n28 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:46:13\n   |\n43 | fn incorrect_next_slot(x:&mut [u64])\n   | ------------------------------------ at the end of the function body\n...\n46 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 187 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "unbounded_negative_not_strict": {
+    "source": "w03_realloc_slots_negative.rs",
+    "source_sha256": "95c9f47f94930994faa95a22aac67ea64f3b92e466e594e80e35b32f4086a75d",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_slots_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4313890816,
+    "min_ram_available": 7874105344,
+    "max_lane_bytes": 1921024,
+    "elapsed_s": 15.751,
+    "raw_sha256": "b26e681ea77376374be9b2061144f05c56a76220497839f468b12afe2b6886e5",
+    "summary": [
+      "verification results:: 182 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_realloc_slots_negative.rs:8:13\n  |\n6 | fn incorrect_alignment_operand(x:&mut [u64])\n  | -------------------------------------------- at the end of the function body\n7 |     requires old(x)@.len()>5,\n8 |     ensures slots(old(x)@,final(x)@),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:10:23\n   |\n10 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                       ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:10:35\n   |\n10 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                                   ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:10:47\n   |\n10 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                                               ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:11:15\n   |\n11 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |               ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:11:42\n   |\n11 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |                                          ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:11:90\n   |\n11 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |                                                                                          ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:13:9\n   |\n13 | x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u...\n   |         ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:13:36\n   |\n13 | x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u...\n   |                                    ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:13:124\n   |\n13 | x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u...\n   |                                                                                                                            ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:13:7\n   |\n13 | x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as...\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:20:13\n   |\n18 | fn incorrect_mask_union(x:&mut [u64])\n   | ------------------------------------- at the end of the function body\n19 |     requires old(x)@.len()>5,\n20 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:22:23\n   |\n22 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                       ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:22:35\n   |\n22 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                                   ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:22:47\n   |\n22 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                                               ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:23:15\n   |\n23 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |               ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:23:42\n   |\n23 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |                                          ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:23:90\n   |\n23 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |                                                                                          ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:25:9\n   |\n25 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u...\n   |         ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:25:36\n   |\n25 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u...\n   |                                    ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:25:124\n   |\n25 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u...\n   |                                                                                                                            ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:25:7\n   |\n25 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as...\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:32:13\n   |\n30 | fn incorrect_next_slot(x:&mut [u64])\n   | ------------------------------------ at the end of the function body\n31 |     requires old(x)@.len()>5,\n32 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:34:23\n   |\n34 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                       ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:34:35\n   |\n34 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                                   ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:34:47\n   |\n34 |     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n   |                                               ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:35:15\n   |\n35 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |               ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:37:9\n   |\n37 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u...\n   |         ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:38:33\n   |\n38 | x[4]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n   |                                 ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:35:42\n   |\n35 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |                                          ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:35:90\n   |\n35 |       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n   |                                                                                          ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:37:36\n   |\n37 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u...\n   |                                    ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:37:124\n   |\n37 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u...\n   |                                                                                                                            ^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 182 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n",
+    "status": "All three target failures plus 30 unsigned-narrowing recommendations on failed functions. Not accepted as the strict negative test. Full u64 positive remains separately verified.",
+    "accepted_to_unbounded_negative_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -1,21 +1,14 @@\n //! Same slice contract as the accepted block, with one executable mutation per function.\n-mod w03_realloc_slots_witness;\n-use w03_realloc_slots_witness::all::*;\n-use w03_realloc_slots_witness::ranges;\n+mod w03_realloc_slots;\n+use w03_realloc_slots::*;\n use vstd::prelude::*;\n verus! {\n fn incorrect_alignment_operand(x:&mut [u64])\n     requires old(x)@.len()>5,\n-      old(x)@[2]==4u64,old(x)@[3]==9u64,old(x)@[5]==256u64,\n     ensures slots(old(x)@,final(x)@),\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN MUTANT 0\n x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[5]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n@@ -24,16 +17,10 @@\n \n fn incorrect_mask_union(x:&mut [u64])\n     requires old(x)@.len()>5,\n-      old(x)@[2]==4u64,old(x)@[3]==9u64,old(x)@[5]==256u64,\n     ensures slots(old(x)@,final(x)@),\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN MUTANT 1\n x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[5]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n@@ -42,16 +29,10 @@\n \n fn incorrect_next_slot(x:&mut [u64])\n     requires old(x)@.len()>5,\n-      old(x)@[2]==4u64,old(x)@[3]==9u64,old(x)@[5]==256u64,\n     ensures slots(old(x)@,final(x)@),\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN MUTANT 2\n x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[4]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n"
+  },
+  "initial_canonical_controls": {
+    "positive": {
+      "source": "w03_realloc_slots_witness.rs",
+      "source_sha256": "815f39f912344a131ca547ecae13d2e7e5119c8f450386d8134a0612cdeb6bc8",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_realloc_slots_witness.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4317351936,
+      "min_ram_available": 7863754752,
+      "max_lane_bytes": 1941504,
+      "elapsed_s": 18.211,
+      "raw_sha256": "e9f0f9d1574e8ba437bccb8b0265c0a0362b96d641879f8299ce1ca60335a881",
+      "summary": [
+        "verification results:: 184 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 184 verified, 0 errors\n"
+    },
+    "negative": {
+      "source": "w03_realloc_slots_negative.rs",
+      "source_sha256": "e29f218a61df4864ced68d42e8361b562adaf6efbb496feb361803883bc89632",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_realloc_slots_negative.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4313493504,
+      "min_ram_available": 7846699008,
+      "max_lane_bytes": 1953792,
+      "elapsed_s": 18.391,
+      "raw_sha256": "f2f1cd7b46fc960100c625479f4a00b64e63883a23d52bab5d54872a86a39f79",
+      "summary": [
+        "verification results:: 184 verified, 3 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: postcondition not satisfied",
+        "error: postcondition not satisfied",
+        "error: aborting due to 3 previous errors"
+      ],
+      "expected_exit": 1,
+      "raw_output": "error: postcondition not satisfied\n --> w03_realloc_slots_negative.rs:9:13\n  |\n6 | fn incorrect_alignment_operand(x:&mut [u64])\n  | -------------------------------------------- at the end of the function body\n...\n9 |     ensures slots(old(x)@,final(x)@),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:14:7\n   |\n14 | x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as...\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:22:13\n   |\n19 | fn incorrect_mask_union(x:&mut [u64])\n   | ------------------------------------- at the end of the function body\n...\n22 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> w03_realloc_slots_negative.rs:27:7\n   |\n27 | x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as...\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: postcondition not satisfied\n  --> w03_realloc_slots_negative.rs:35:13\n   |\n32 | fn incorrect_next_slot(x:&mut [u64])\n   | ------------------------------------ at the end of the function body\n...\n35 |     ensures slots(old(x)@,final(x)@),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 184 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+    },
+    "positive_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -3,13 +3,6 @@\n use all::*;\n use vstd::prelude::*;\n verus! {\n-pub proof fn ranges(a:u32,b:u32)\n-    ensures (a as u64 & b as u64)<=0xffff_ffffu64,\n-      (a as u64 | b as u64)<=0xffff_ffffu64,\n-{\n-    assert((a as u64 & b as u64)<=0xffff_ffffu64) by(bit_vector);\n-    assert((a as u64 | b as u64)<=0xffff_ffffu64) by(bit_vector);\n-}\n pub fn control(x:&mut [u64])\n     requires old(x)@.len()>5,\n       old(x)@[2]==4u64,old(x)@[3]==9u64,old(x)@[5]==256u64,\n@@ -17,11 +10,6 @@\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN EXACT 213 BYTES\n x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[5]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n",
+    "negative_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -1,7 +1,6 @@\n //! Same slice contract as the accepted block, with one executable mutation per function.\n mod w03_realloc_slots_witness;\n use w03_realloc_slots_witness::all::*;\n-use w03_realloc_slots_witness::ranges;\n use vstd::prelude::*;\n verus! {\n fn incorrect_alignment_operand(x:&mut [u64])\n@@ -11,11 +10,6 @@\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN MUTANT 0\n x[4]=(((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[5]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n@@ -29,11 +23,6 @@\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN MUTANT 1\n x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64|(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[5]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n@@ -47,11 +36,6 @@\n {\n     proof {arithmetic(x[5] as u32,x[2] as u32,x[3] as u32);\n       mask32((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),0u32.wrapping_sub(x[2] as u32));}\n-    proof {\n-        let mask=0u32.wrapping_sub(x[2] as u32);\n-        ranges((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1)),mask);\n-        ranges((x[5] as u32).wrapping_add((x[3] as u32).wrapping_sub(1)),mask);\n-    }\n // BEGIN MUTANT 2\n x[4]=(((x[5] as u32).wrapping_add((x[2] as u32).wrapping_sub(1u64 as u32) as u64 as u32) as u64&(0u64 as u32).wrapping_sub(x[2] as u32) as u64) as u32) as u64;\n x[4]=(x[4] as u32).wrapping_add(x[3] as u32) as u64;\n",
+    "status": "184/0 canonical positive; 184/3 mutant errors plus two narrowing-range recommendations. Not counted as strict. Same canonical inputs and exact executable bytes; only equivalent proved bounds hints added."
+  },
+  "canonical_nonempty_witness": {
+    "slot2_alignment": 4,
+    "slot3_new_size": 9,
+    "slot5_captured_top": 256,
+    "correct_slot4_slot5": [
+      256,
+      265
+    ],
+    "other_input_slots": "Arbitrary; source includes a concrete length-six witness. Three mutants use the same canonical domain, positive counterpart, proof hints and result contract."
+  },
+  "strict_negative_postconditions": {
+    "10:13": "incorrect_alignment_operand",
+    "28:13": "incorrect_mask_union",
+    "46:13": "incorrect_next_slot"
+  },
+  "prior_attempts": [
+    {
+      "source": "w03_realloc_slots.rs",
+      "source_sha256": "49e7f94d97e48a51a9fee971b1c32951ec1631f5748656957f265c236e9f73f9",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_realloc_slots.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4318425088,
+      "min_ram_available": 7859462144,
+      "max_lane_bytes": 1835008,
+      "elapsed_s": 27.718,
+      "raw_sha256": "6fc3a7d5b50c98b9567d274646b6daedcaa0e1b56f5ef4af05d69d3aa37c03b9",
+      "summary": [
+        "verification results:: 167 verified, 1 errors"
+      ],
+      "errors": [
+        "error: function body check: resource limit (rlimit) exceeded; consider rerunning with `--profile` for more details",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n  --> w03_realloc_slots.rs:19:1\n   |\n19 | pub proof fn source11(loc:Seq<Value>,store:Store,top:u32,a:u32,b:u32)\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 13 seconds\n  --> w03_realloc_slots.rs:19:1\n   |\n19 | pub proof fn source11(loc:Seq<Value>,store:Store,top:u32,a:u32,b:u32)\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: function body check: resource limit (rlimit) exceeded; consider rerunning with `--profile` for more details\n  --> w03_realloc_slots.rs:19:1\n   |\n19 | pub proof fn source11(loc:Seq<Value>,store:Store,top:u32,a:u32,b:u32)\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 167 verified, 1 errors\nerror: aborting due to 1 previous error\n\n",
+      "accepted_to_prior_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -16,166 +16,70 @@\n pub open spec fn exit(loc:Seq<Value>,store:Store,p:u32,end:u32)->Frame {\n     Frame{pc:11,locals:loc.update(4,Value::I32(p)),stack:seq![Value::I32(end)],store}\n }\n-pub ghost struct Q {pub loc:Seq<Value>,pub store:Store,pub top:u32,pub a:u32,pub b:u32}\n-pub open spec fn admitted(q:Q)->bool {q.loc.len()==5 && q.loc[2]==Value::I32(q.a) && q.loc[3]==Value::I32(q.b)}\n-#[verifier::opaque]\n-pub open spec fn at(q:Q,k:nat)->Frame {\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n-    Frame{pc:k,locals:if k<9 {q.loc} else {q.loc.update(4,Value::I32(p))},store:q.store,\n-      stack:if k==0 {seq![Value::I32(top)]} else if k==1 {seq![Value::I32(top),Value::I32(a)]} else if k==2 {seq![Value::I32(top),Value::I32(a),Value::I32(1u32)]} else if k==3 {seq![Value::I32(top),Value::I32(m)]} else if k==4 {seq![Value::I32(bump)]} else if k==5 {seq![Value::I32(bump),Value::I32(0u32)]} else if k==6 {seq![Value::I32(bump),Value::I32(0u32),Value::I32(a)]} else if k==7 {seq![Value::I32(bump),Value::I32(neg)]} else if k==8 {seq![Value::I32(p)]} else if k==9 {seq![Value::I32(p)]} else if k==10 {seq![Value::I32(p),Value::I32(b)]} else if k==11 {seq![Value::I32(end)]} else {Seq::empty()}}\n-}\n-#[verifier::opaque]\n-pub open spec fn reach(f:Function,s:Frame,n:nat,t:Frame)->bool {eval_steps(f,s,n)==Transition::Next(t)}\n-pub proof fn one(f:Function,s:Frame,t:Frame)\n-    requires wasm_step(f,s)==Transition::Next(t),ensures reach(f,s,1,t),\n+pub proof fn source11(loc:Seq<Value>,store:Store,top:u32,a:u32,b:u32)\n+    requires loc.len()==5,loc[2]==Value::I32(a),loc[3]==Value::I32(b),\n+    ensures eval_steps(program(),entry(loc,store,top),11)==Transition::Next(exit(loc,store,pointer(top,a),i32_add(pointer(top,a),b))),\n {\n-    reveal(reach);reveal_with_fuel(eval_steps,2);\n-    assert(eval_steps(f,t,0)==Transition::Next(t));\n-    assert(eval_steps(f,s,1)==eval_steps(f,t,0));\n-}\n-pub proof fn glue(f:Function,s:Frame,n:nat,t:Frame,u:Frame)\n-    requires reach(f,s,n,t),reach(f,t,1,u),ensures reach(f,s,n+1,u),\n-{reveal(reach);lemma_eval_concat(f,s,n,1);}\n-proof fn step0(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,0),1,at(q,1)),\n-{\n-    reveal(at);let f=program();let s0=at(q,0);let s1=at(q,1);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n+    let f=program();let s0=entry(loc,store,top);\n+    let m=i32_sub(a,1);let bump=i32_add(top,m);let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n+    let s1=Frame{pc:1,stack:seq![Value::I32(top),Value::I32(a)],locals:loc,store};\n+    let s2=Frame{pc:2,stack:seq![Value::I32(top),Value::I32(a),Value::I32(1u32)],locals:loc,store};\n+    let s3=Frame{pc:3,stack:seq![Value::I32(top),Value::I32(m)],locals:loc,store};\n+    let s4=Frame{pc:4,stack:seq![Value::I32(bump)],locals:loc,store};\n+    let s5=Frame{pc:5,stack:seq![Value::I32(bump),Value::I32(0u32)],locals:loc,store};\n+    let s6=Frame{pc:6,stack:seq![Value::I32(bump),Value::I32(0u32),Value::I32(a)],locals:loc,store};\n+    let s7=Frame{pc:7,stack:seq![Value::I32(bump),Value::I32(neg)],locals:loc,store};\n+    let s8=Frame{pc:8,stack:seq![Value::I32(p)],locals:loc,store};\n+    let s9=Frame{pc:9,stack:seq![Value::I32(p)],locals:loc.update(4,Value::I32(p)),store};\n+    let s10=Frame{pc:10,stack:seq![Value::I32(p),Value::I32(b)],locals:loc.update(4,Value::I32(p)),store};\n+    let s11=Frame{pc:11,stack:seq![Value::I32(end)],locals:loc.update(4,Value::I32(p)),store};\n     assert(f.code[0]==Instr::LocalGet(2));\n     assert(f.local_types[2]==ValueType::I32 && s0.locals[2]==Value::I32(a));\n     assert(s0.stack.push(Value::I32(a)) =~= s1.stack);\n     assert(wasm_step(f,s0)==Transition::Next(s1));\n-    one(f,s0,s1);\n-}\n-proof fn step1(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,1),1,at(q,2)),\n-{\n-    reveal(at);let f=program();let s1=at(q,1);let s2=at(q,2);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[1]==Instr::I32Const(1));\n     assert(s1.stack.push(Value::I32(1u32)) =~= s2.stack);\n     assert(wasm_step(f,s1)==Transition::Next(s2));\n-    one(f,s1,s2);\n-}\n-proof fn step2(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,2),1,at(q,3)),\n-{\n-    reveal(at);let f=program();let s2=at(q,2);let s3=at(q,3);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[2]==Instr::I32Sub);\n     assert(s2.stack.subrange(0,1).push(Value::I32(m)) =~= s3.stack);\n     assert(wasm_step(f,s2)==Transition::Next(s3));\n-    one(f,s2,s3);\n-}\n-proof fn step3(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,3),1,at(q,4)),\n-{\n-    reveal(at);let f=program();let s3=at(q,3);let s4=at(q,4);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[3]==Instr::I32Add);\n     assert(s3.stack.subrange(0,0).push(Value::I32(bump)) =~= s4.stack);\n     assert(wasm_step(f,s3)==Transition::Next(s4));\n-    one(f,s3,s4);\n-}\n-proof fn step4(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,4),1,at(q,5)),\n-{\n-    reveal(at);let f=program();let s4=at(q,4);let s5=at(q,5);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[4]==Instr::I32Const(0));\n     assert(s4.stack.push(Value::I32(0u32)) =~= s5.stack);\n     assert(wasm_step(f,s4)==Transition::Next(s5));\n-    one(f,s4,s5);\n-}\n-proof fn step5(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,5),1,at(q,6)),\n-{\n-    reveal(at);let f=program();let s5=at(q,5);let s6=at(q,6);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[5]==Instr::LocalGet(2));\n     assert(f.local_types[2]==ValueType::I32 && s5.locals[2]==Value::I32(a));\n     assert(s5.stack.push(Value::I32(a)) =~= s6.stack);\n     assert(wasm_step(f,s5)==Transition::Next(s6));\n-    one(f,s5,s6);\n-}\n-proof fn step6(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,6),1,at(q,7)),\n-{\n-    reveal(at);let f=program();let s6=at(q,6);let s7=at(q,7);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[6]==Instr::I32Sub);\n     assert(s6.stack.subrange(0,1).push(Value::I32(neg)) =~= s7.stack);\n     assert(wasm_step(f,s6)==Transition::Next(s7));\n-    one(f,s6,s7);\n-}\n-proof fn step7(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,7),1,at(q,8)),\n-{\n-    reveal(at);let f=program();let s7=at(q,7);let s8=at(q,8);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[7]==Instr::I32And);\n     assert(s7.stack.subrange(0,0).push(Value::I32(p)) =~= s8.stack);\n     assert(wasm_step(f,s7)==Transition::Next(s8));\n-    one(f,s7,s8);\n-}\n-proof fn step8(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,8),1,at(q,9)),\n-{\n-    reveal(at);let f=program();let s8=at(q,8);let s9=at(q,9);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[8]==Instr::ExtraControl(ExtraControlOp::LocalTee(4)));\n     lemma_local_tee_transition(f,s8,4); assert(s8.stack.last()==Value::I32(p));\n     assert(wasm_step(f,s8)==Transition::Next(s9));\n-    one(f,s8,s9);\n-}\n-proof fn step9(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,9),1,at(q,10)),\n-{\n-    reveal(at);let f=program();let s9=at(q,9);let s10=at(q,10);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[9]==Instr::LocalGet(3));\n     assert(f.local_types[3]==ValueType::I32 && s9.locals[3]==Value::I32(b));\n     assert(s9.stack.push(Value::I32(b)) =~= s10.stack);\n     assert(wasm_step(f,s9)==Transition::Next(s10));\n-    one(f,s9,s10);\n-}\n-proof fn step10(q:Q)\n-    requires admitted(q),ensures reach(program(),at(q,10),1,at(q,11)),\n-{\n-    reveal(at);let f=program();let s10=at(q,10);let s11=at(q,11);\n-    let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n-    let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     assert(f.code[10]==Instr::I32Add);\n     assert(s10.stack.subrange(0,0).push(Value::I32(end)) =~= s11.stack);\n     assert(wasm_step(f,s10)==Transition::Next(s11));\n-    one(f,s10,s11);\n-}\n-proof fn path(q:Q,k:nat)\n-    requires admitted(q),k<=11,ensures reach(program(),at(q,0),k,at(q,k)),\n-    decreases k,\n-{\n-    if k==0 {reveal(reach);} else {\n-        path(q,(k-1) as nat);\n-        if k==1 {step0(q);} else if k==2 {step1(q);} else if k==3 {step2(q);} else if k==4 {step3(q);} else if k==5 {step4(q);} else if k==6 {step5(q);} else if k==7 {step6(q);} else if k==8 {step7(q);} else if k==9 {step8(q);} else if k==10 {step9(q);} else if k==11 {step10(q);}\n-        glue(program(),at(q,0),(k-1) as nat,at(q,(k-1) as nat),at(q,k));\n-    }\n-}\n-pub proof fn source11(loc:Seq<Value>,store:Store,top:u32,a:u32,b:u32)\n-    requires loc.len()==5,loc[2]==Value::I32(a),loc[3]==Value::I32(b),\n-    ensures eval_steps(program(),entry(loc,store,top),11)==Transition::Next(exit(loc,store,pointer(top,a),i32_add(pointer(top,a),b))),\n-{\n-    let q=Q{loc,store,top,a,b};path(q,11);reveal(reach);reveal(at);\n+    assert(eval_steps(f,s10,1)==eval_steps(f,s11,0));\n+    assert(eval_steps(f,s9,2)==eval_steps(f,s10,1));\n+    assert(eval_steps(f,s8,3)==eval_steps(f,s9,2));\n+    assert(eval_steps(f,s7,4)==eval_steps(f,s8,3));\n+    assert(eval_steps(f,s6,5)==eval_steps(f,s7,4));\n+    assert(eval_steps(f,s5,6)==eval_steps(f,s6,5));\n+    assert(eval_steps(f,s4,7)==eval_steps(f,s5,6));\n+    assert(eval_steps(f,s3,8)==eval_steps(f,s4,7));\n+    assert(eval_steps(f,s2,9)==eval_steps(f,s3,8));\n+    assert(eval_steps(f,s1,10)==eval_steps(f,s2,9));\n+    assert(eval_steps(f,s0,11)==eval_steps(f,s1,10));\n }\n pub open spec fn slots(before:Seq<u64>,after:Seq<u64>)->bool {\n     before.len()>5 && {\n",
+      "status": "Aggregate unaccepted: 167 verified/1 error. Resource limit proving all 11 steps in one obligation. No per-artifact proof or mutant acceptance."
+    },
+    {
+      "source": "w03_realloc_slots.rs",
+      "source_sha256": "263b4245b820d6a996097ecb23facee98b069cfa3c4a5e46eeee42a1e9bc9c4b",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_realloc_slots.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4318339072,
+      "min_ram_available": 8090484736,
+      "max_lane_bytes": 1859584,
+      "elapsed_s": 1.807,
+      "raw_sha256": "d4c91f4e5f3619d2a0e50f9a8685a7ebff0f7a792e0f5297f3f8f146a0e47525",
+      "summary": [],
+      "errors": [
+        "error: aborting due to 12 previous errors"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error[E0308]: mismatched types\n  --> w03_realloc_slots.rs:26:22\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   -  ^ expected `nat`, found integer\n   |                   |\n   |                   this expression has type `vstd::prelude::nat`\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:27:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n27 | 1=>seq![Value::I32(top),Value::I32(a)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:28:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n27 | 1=>seq![Value::I32(top),Value::I32(a)],\n28 | 2=>seq![Value::I32(top),Value::I32(a),Value::I32(1u32)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:29:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n29 | 3=>seq![Value::I32(top),Value::I32(m)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:30:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n30 | 4=>seq![Value::I32(bump)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:31:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n31 | 5=>seq![Value::I32(bump),Value::I32(0u32)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:32:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n32 | 6=>seq![Value::I32(bump),Value::I32(0u32),Value::I32(a)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:33:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n33 | 7=>seq![Value::I32(bump),Value::I32(neg)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:34:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n34 | 8=>seq![Value::I32(p)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:35:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n35 | 9=>seq![Value::I32(p)],\n   | ^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:36:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n36 | 10=>seq![Value::I32(p),Value::I32(b)],\n   | ^^ expected `nat`, found integer\n\nerror[E0308]: mismatched types\n  --> w03_realloc_slots.rs:37:1\n   |\n26 |       stack:match k {0=>seq![Value::I32(top)],\n   |                   - this expression has type `vstd::prelude::nat`\n...\n37 | 11=>seq![Value::I32(end)], _=>Seq::empty()}}\n   | ^^ expected `nat`, found integer\n\nerror: aborting due to 12 previous errors\n\nFor more information about this error, try `rustc --explain E0308`.\n",
+      "accepted_to_prior_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -23,17 +23,24 @@\n     let top=q.top;let a=q.a;let b=q.b;let m=i32_sub(a,1);let bump=i32_add(top,m);\n     let neg=i32_sub(0,a);let p=i32_and(bump,neg);let end=i32_add(p,b);\n     Frame{pc:k,locals:if k<9 {q.loc} else {q.loc.update(4,Value::I32(p))},store:q.store,\n-      stack:if k==0 {seq![Value::I32(top)]} else if k==1 {seq![Value::I32(top),Value::I32(a)]} else if k==2 {seq![Value::I32(top),Value::I32(a),Value::I32(1u32)]} else if k==3 {seq![Value::I32(top),Value::I32(m)]} else if k==4 {seq![Value::I32(bump)]} else if k==5 {seq![Value::I32(bump),Value::I32(0u32)]} else if k==6 {seq![Value::I32(bump),Value::I32(0u32),Value::I32(a)]} else if k==7 {seq![Value::I32(bump),Value::I32(neg)]} else if k==8 {seq![Value::I32(p)]} else if k==9 {seq![Value::I32(p)]} else if k==10 {seq![Value::I32(p),Value::I32(b)]} else if k==11 {seq![Value::I32(end)]} else {Seq::empty()}}\n+      stack:match k {0=>seq![Value::I32(top)],\n+1=>seq![Value::I32(top),Value::I32(a)],\n+2=>seq![Value::I32(top),Value::I32(a),Value::I32(1u32)],\n+3=>seq![Value::I32(top),Value::I32(m)],\n+4=>seq![Value::I32(bump)],\n+5=>seq![Value::I32(bump),Value::I32(0u32)],\n+6=>seq![Value::I32(bump),Value::I32(0u32),Value::I32(a)],\n+7=>seq![Value::I32(bump),Value::I32(neg)],\n+8=>seq![Value::I32(p)],\n+9=>seq![Value::I32(p)],\n+10=>seq![Value::I32(p),Value::I32(b)],\n+11=>seq![Value::I32(end)], _=>Seq::empty()}}\n }\n #[verifier::opaque]\n pub open spec fn reach(f:Function,s:Frame,n:nat,t:Frame)->bool {eval_steps(f,s,n)==Transition::Next(t)}\n pub proof fn one(f:Function,s:Frame,t:Frame)\n     requires wasm_step(f,s)==Transition::Next(t),ensures reach(f,s,1,t),\n-{\n-    reveal(reach);reveal_with_fuel(eval_steps,2);\n-    assert(eval_steps(f,t,0)==Transition::Next(t));\n-    assert(eval_steps(f,s,1)==eval_steps(f,t,0));\n-}\n+{reveal(reach);}\n pub proof fn glue(f:Function,s:Frame,n:nat,t:Frame,u:Frame)\n     requires reach(f,s,n,t),reach(f,t,1,u),ensures reach(f,s,n+1,u),\n {reveal(reach);lemma_eval_concat(f,s,n,1);}\n",
+      "status": "Unaccepted proof did not compile: nat integer syntax in proof-only frame table; no solver result."
+    },
+    {
+      "source": "w03_realloc_slots.rs",
+      "source_sha256": "b5f9eea5d99d33475c2ee81b160c8a0960222696c4640863bc9f2ced62a633c5",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_realloc_slots.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4318208000,
+      "min_ram_available": 7867387904,
+      "max_lane_bytes": 1880064,
+      "elapsed_s": 16.392,
+      "raw_sha256": "1a636dcf67d9b4a9f8d50a666d06c5fae133ec78b7d6e67bf5b3c2db31aefc84",
+      "summary": [
+        "verification results:: 181 verified, 1 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error: postcondition not satisfied\n  --> w03_realloc_slots.rs:31:58\n   |\n30 | pub proof fn one(f:Function,s:Frame,t:Frame)\n   | -------------------------------------------- at the end of the function body\n31 |     requires wasm_step(f,s)==Transition::Next(t),ensures reach(f,s,1,t),\n   |                                                          ^^^^^^^^^^^^^^ failed this postcondition\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 181 verified, 1 errors\nerror: aborting due to 1 previous error\n\n",
+      "accepted_to_prior_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -29,11 +29,7 @@\n pub open spec fn reach(f:Function,s:Frame,n:nat,t:Frame)->bool {eval_steps(f,s,n)==Transition::Next(t)}\n pub proof fn one(f:Function,s:Frame,t:Frame)\n     requires wasm_step(f,s)==Transition::Next(t),ensures reach(f,s,1,t),\n-{\n-    reveal(reach);reveal_with_fuel(eval_steps,2);\n-    assert(eval_steps(f,t,0)==Transition::Next(t));\n-    assert(eval_steps(f,s,1)==eval_steps(f,t,0));\n-}\n+{reveal(reach);}\n pub proof fn glue(f:Function,s:Frame,n:nat,t:Frame,u:Frame)\n     requires reach(f,s,n,t),reach(f,t,1,u),ensures reach(f,s,n+1,u),\n {reveal(reach);lemma_eval_concat(f,s,n,1);}\n",
+      "status": "Aggregate unaccepted: 181 verified/1 failed. Generic reach(1) bridge needed explicit definitional unfolding for 1 and 0."
+    }
+  ],
+  "historical_provenance": {
+    "verified_ordinary_historical_tree": true,
+    "exact_byte_count": 213,
+    "opcodes": [
+      "Instr::LocalGet(2)",
+      "Instr::I32Const(1)",
+      "Instr::I32Sub",
+      "Instr::I32Add",
+      "Instr::I32Const(0)",
+      "Instr::LocalGet(2)",
+      "Instr::I32Sub",
+      "Instr::I32And",
+      "Instr::ExtraControl(ExtraControlOp::LocalTee(4))",
+      "Instr::LocalGet(3)",
+      "Instr::I32Add"
+    ],
+    "mutants": 3,
+    "manifest_sha256": "4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9",
+    "receipt_path": "docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json",
+    "receipt_revision": "dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8",
+    "receipt_sha256": "eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2",
+    "compiler_sha256": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "wat_path": "tests/guests/preview2-env-children.wat",
+    "wat_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "guest_rust_file": "src/part0.rs",
+    "part_sha256": "ea6c80c41129a7ee749ba25d982a0610bbbb69cb040a713614a00d24790f2414",
+    "intervals": {
+      "f3": [
+        632,
+        845
+      ],
+      "f8": [
+        2916,
+        3129
+      ]
+    },
+    "rust_block_sha256": "68d1c3bebafcfd2e7607cb36acd90e3ec728e459d4cecc783cb0c54d8f2bfb2a"
+  },
+  "scope": "No global load/write, Runtime, ticks, caller, native entry, bounds for unrelated guest accesses, full allocator, whole function, manufacturing of a new guest, or full compiler claim. All 32-bit operand values with arbitrary u64 input representations; all unrelated slots and independent source store preserved. The 11-bound is interpreter unrolling, not fuel. Std wrapping arithmetic interpretation belongs to pinned Vstd trust boundary. Automatic quantifier trigger selection notes in unmodified common model, if present, are not failed obligations.",
+  "guard_scope": "90s timeout is failure; one thread under 2MiB caller-lane cap and 4GiB tmpfs/RAM floors +4.2GiB normal-filesystem floor. No new ordinary runtime dependency."
+}

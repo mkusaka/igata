@@ -1,0 +1,129 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 4,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_drop_initial_oversize"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_admit_later_overbudget"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_body_count_cap"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_skip_ordinal"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 9
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 9
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 666,
+      "sha256": "2b58b23bed116b75935e98d7c123cfb35539d0fc90818af06c46a4fa9f74beaa"
+    },
+    "positive.rs": {
+      "bytes": 6513,
+      "sha256": "b5908fb5880f3d6cacb85aec54596b5cc19dbd2122d94a5c26edf781cc02dfa7"
+    }
+  },
+  "limits": [
+    "nat and exact ordinal tokens only; no actual machine arithmetic overflow, jobs/environment policy, allocator or scheduler proof",
+    "encoded input bytes bound does not imply allocated memory/peak RSS bound",
+    "actual lowering and validation, errors/cancellation, generated source and performance remain separate"
+  ],
+  "prior_failed_positive": {
+    "accepted": false,
+    "assertions": [
+      "singleton encoded sum unfolded insufficiently",
+      "concrete split partition equality proof not established"
+    ],
+    "correction": "explicit bounded recursive singleton base and concrete head/tail split identities; original requires/ensures and negative source unchanged",
+    "negative_executed": false,
+    "negative_source_unchanged": true,
+    "raw": {
+      "bytes": 521,
+      "content": "ZXJyb3I6IGFzc2VydGlvbiBmYWlsZWQKICAtLT4gcG9zaXRpdmUucnM6NTQ6MjAKICAgfAo1NCB8ICAgICAgICAgICAgIGFzc2VydChlbmNvZGVkX3N1bShzLDEpPT1zWzBdLjEpOwogICB8ICAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gYXNzZXJ0aW9uIGZhaWxlZAoKZXJyb3I6IGFzc2VydGlvbiBmYWlsZWQKICAgLS0+IHBvc2l0aXZlLnJzOjEzOToxMgogICAgfAoxMzkgfCAgICAgYXNzZXJ0KHBhcnRpdGlvbihzLDIsOCwzKSA9fj0gc2VxIVtzZXEhWygwaW50LDluYXQpXSxzZXEhWygxaW50LDNuYXQpLCgyaW50LDVuYXQpXV0pOwogICAgfCAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gYXNzZXJ0aW9uIGZhaWxlZAoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA3IHZlcmlmaWVkLCAyIGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDIgcHJldmlvdXMgZXJyb3JzCgo=",
+      "encoding": "base64",
+      "sha256": "235ae32ac64aaee0086ea3ffe497c3e83ef7db763e42c7887a4d07b530e94b31"
+    },
+    "source": {
+      "bytes": 5869,
+      "content": "dXNlIHZzdGQ6OnByZWx1ZGU6Oio7CnZlcnVzISB7CnB1YiB0eXBlIEJvZHk9KGludCxuYXQpOyAvLyBleGFjdCBvcmRpbmFsIHRva2VuLCBub25uZWdhdGl2ZSBlbmNvZGVkIGJ5dGVzCnB1YiBvcGVuIHNwZWMgZm4gdGFpbChzOlNlcTxCb2R5PiktPlNlcTxCb2R5PiB7IHMuc3VicmFuZ2UoMSxzLmxlbigpIGFzIGludCkgfQpwdWIgb3BlbiBzcGVjIGZuIGVuY29kZWRfc3VtKHM6U2VxPEJvZHk+LG46bmF0KS0+bmF0CiAgICBkZWNyZWFzZXMgbgp7CiAgICBpZiBuPT0wIHsgMCB9IGVsc2UgeyBzWzBdLjErZW5jb2RlZF9zdW0odGFpbChzKSwobi0xKSBhcyBuYXQpIH0KfQpwdWIgb3BlbiBzcGVjIGZuIGZpdF9jb3VudChzOlNlcTxCb2R5PixjYXA6bmF0LGJ1ZGdldDpuYXQpLT5uYXQKICAgIGRlY3JlYXNlcyBjYXAKewogICAgaWYgY2FwPT0wIHx8IHMubGVuKCk9PTAgfHwgc1swXS4xPmJ1ZGdldCB7IDAgfQogICAgZWxzZSB7IDErZml0X2NvdW50KHRhaWwocyksKGNhcC0xKSBhcyBuYXQsKGJ1ZGdldC1zWzBdLjEpIGFzIG5hdCkgfQp9CnB1YiBvcGVuIHNwZWMgZm4gZ3JlZWR5X2NvdW50KHM6U2VxPEJvZHk+LGNhcDpuYXQsYnVkZ2V0Om5hdCktPm5hdCB7CiAgICBpZiBjYXA9PTAgfHwgcy5sZW4oKT09MCB7IDAgfQogICAgZWxzZSBpZiBzWzBdLjE+YnVkZ2V0IHsgMSB9CiAgICBlbHNlIHsgZml0X2NvdW50KHMsY2FwLGJ1ZGdldCkgfQp9CnB1YiBwcm9vZiBmbiBsZW1tYV9maXQoczpTZXE8Qm9keT4sY2FwOm5hdCxidWRnZXQ6bmF0KQogICAgZW5zdXJlcyBmaXRfY291bnQocyxjYXAsYnVkZ2V0KTw9Y2FwLAogICAgICAgICAgICBmaXRfY291bnQocyxjYXAsYnVkZ2V0KTw9cy5sZW4oKSwKICAgICAgICAgICAgZW5jb2RlZF9zdW0ocyxmaXRfY291bnQocyxjYXAsYnVkZ2V0KSk8PWJ1ZGdldCwKICAgICAgICAgICAgZml0X2NvdW50KHMsY2FwLGJ1ZGdldCk8Y2FwICYmIGZpdF9jb3VudChzLGNhcCxidWRnZXQpPHMubGVuKCkKICAgICAgICAgICAgICA9PT4gZW5jb2RlZF9zdW0ocyxmaXRfY291bnQocyxjYXAsYnVkZ2V0KSkrc1tmaXRfY291bnQocyxjYXAsYnVkZ2V0KSBhcyBpbnRdLjE+YnVkZ2V0CiAgICBkZWNyZWFzZXMgY2FwCnsKICAgIGlmIGNhcD4wICYmIHMubGVuKCk+MCAmJiBzWzBdLjE8PWJ1ZGdldCB7CiAgICAgICAgbGV0IHQ9dGFpbChzKTtsZXQgcmVzdGNhcD0oY2FwLTEpIGFzIG5hdDtsZXQgcmVzdGJ1ZGdldD0oYnVkZ2V0LXNbMF0uMSkgYXMgbmF0OwogICAgICAgIGxlbW1hX2ZpdCh0LHJlc3RjYXAscmVzdGJ1ZGdldCk7CiAgICAgICAgbGV0IGY9Zml0X2NvdW50KHQscmVzdGNhcCxyZXN0YnVkZ2V0KTsKICAgICAgICBhc3NlcnQodC5sZW4oKT09cy5sZW4oKS0xKTsKICAgICAgICBhc3NlcnQoZml0X2NvdW50KHMsY2FwLGJ1ZGdldCk9PWYrMSk7CiAgICAgICAgYXNzZXJ0KGVuY29kZWRfc3VtKHMsZisxKT09c1swXS4xK2VuY29kZWRfc3VtKHQsZikpOwogICAgICAgIGlmIGZpdF9jb3VudChzLGNhcCxidWRnZXQpPGNhcCAmJiBmaXRfY291bnQocyxjYXAsYnVkZ2V0KTxzLmxlbigpIHsKICAgICAgICAgICAgYXNzZXJ0KGY8cmVzdGNhcCAmJiBmPHQubGVuKCkpOwogICAgICAgICAgICBhc3NlcnQodFtmIGFzIGludF09PXNbKGYrMSkgYXMgaW50XSk7CiAgICAgICAgfQogICAgfQp9CnB1YiBwcm9vZiBmbiBsZW1tYV9ncmVlZHkoczpTZXE8Qm9keT4sY2FwOm5hdCxidWRnZXQ6bmF0KQogICAgZW5zdXJlcyBncmVlZHlfY291bnQocyxjYXAsYnVkZ2V0KTw9Y2FwLAogICAgICAgICAgICBncmVlZHlfY291bnQocyxjYXAsYnVkZ2V0KTw9cy5sZW4oKSwKICAgICAgICAgICAgY2FwPjAgJiYgcy5sZW4oKT4wID09PiBncmVlZHlfY291bnQocyxjYXAsYnVkZ2V0KT4wLAogICAgICAgICAgICBncmVlZHlfY291bnQocyxjYXAsYnVkZ2V0KT4wID09PiBlbmNvZGVkX3N1bShzLGdyZWVkeV9jb3VudChzLGNhcCxidWRnZXQpKTw9YnVkZ2V0IHx8CiAgICAgICAgICAgICAgICAoZ3JlZWR5X2NvdW50KHMsY2FwLGJ1ZGdldCk9PTEgJiYgc1swXS4xPmJ1ZGdldCksCiAgICAgICAgICAgIGdyZWVkeV9jb3VudChzLGNhcCxidWRnZXQpPGNhcCAmJiBncmVlZHlfY291bnQocyxjYXAsYnVkZ2V0KTxzLmxlbigpCiAgICAgICAgICAgICAgPT0+IGVuY29kZWRfc3VtKHMsZ3JlZWR5X2NvdW50KHMsY2FwLGJ1ZGdldCkpK3NbZ3JlZWR5X2NvdW50KHMsY2FwLGJ1ZGdldCkgYXMgaW50XS4xPmJ1ZGdldAp7CiAgICBpZiBjYXA+MCAmJiBzLmxlbigpPjAgewogICAgICAgIGlmIHNbMF0uMT5idWRnZXQgewogICAgICAgICAgICBhc3NlcnQoZ3JlZWR5X2NvdW50KHMsY2FwLGJ1ZGdldCk9PTEpOwogICAgICAgICAgICBhc3NlcnQoZW5jb2RlZF9zdW0ocywxKT09c1swXS4xKTsKICAgICAgICB9IGVsc2UgewogICAgICAgICAgICBsZW1tYV9maXQocyxjYXAsYnVkZ2V0KTsKICAgICAgICAgICAgYXNzZXJ0KGdyZWVkeV9jb3VudChzLGNhcCxidWRnZXQpPT1maXRfY291bnQocyxjYXAsYnVkZ2V0KSk7CiAgICAgICAgICAgIGFzc2VydChmaXRfY291bnQocyxjYXAsYnVkZ2V0KT09MStmaXRfY291bnQodGFpbChzKSwoY2FwLTEpIGFzIG5hdCwoYnVkZ2V0LXNbMF0uMSkgYXMgbmF0KSk7CiAgICAgICAgfQogICAgfQp9CnB1YiBwcm9vZiBmbiBsZW1tYV9wcmVmaXhfc3VtKHM6U2VxPEJvZHk+LG46bmF0KQogICAgcmVxdWlyZXMgbjw9cy5sZW4oKQogICAgZW5zdXJlcyBlbmNvZGVkX3N1bShzLnN1YnJhbmdlKDAsbiBhcyBpbnQpLG4pPT1lbmNvZGVkX3N1bShzLG4pCiAgICBkZWNyZWFzZXMgbgp7CiAgICBpZiBuPjAgewogICAgICAgIGxldCBoZWFkPXMuc3VicmFuZ2UoMCxuIGFzIGludCk7CiAgICAgICAgbGV0IHByZXY9KG4tMSkgYXMgbmF0OwogICAgICAgIGFzc2VydChoZWFkWzBdPT1zWzBdKTsKICAgICAgICBhc3NlcnQodGFpbChoZWFkKSA9fj0gdGFpbChzKS5zdWJyYW5nZSgwLHByZXYgYXMgaW50KSk7CiAgICAgICAgbGVtbWFfcHJlZml4X3N1bSh0YWlsKHMpLHByZXYpOwogICAgfQp9CnB1YiBvcGVuIHNwZWMgZm4gYmF0Y2hfb2soY2FwOm5hdCxidWRnZXQ6bmF0LGI6U2VxPEJvZHk+KS0+Ym9vbCB7CiAgICAwPGIubGVuKCk8PWNhcCAmJiAoZW5jb2RlZF9zdW0oYixiLmxlbigpKTw9YnVkZ2V0IHx8IChiLmxlbigpPT0xICYmIGJbMF0uMT5idWRnZXQpKQp9CnB1YiBvcGVuIHNwZWMgZm4gcGFydGl0aW9uKHM6U2VxPEJvZHk+LGNhcDpuYXQsYnVkZ2V0Om5hdCxzdGVwczpuYXQpLT5TZXE8U2VxPEJvZHk+PgogICAgZGVjcmVhc2VzIHN0ZXBzCnsKICAgIGlmIHN0ZXBzPT0wIHx8IHMubGVuKCk9PTAgfHwgY2FwPT0wIHsgU2VxOjplbXB0eSgpIH0KICAgIGVsc2UgewogICAgICAgIGxldCBuPWdyZWVkeV9jb3VudChzLGNhcCxidWRnZXQpOwogICAgICAgIHNlcSFbcy5zdWJyYW5nZSgwLG4gYXMgaW50KV0rcGFydGl0aW9uKHMuc3VicmFuZ2UobiBhcyBpbnQscy5sZW4oKSBhcyBpbnQpLGNhcCxidWRnZXQsKHN0ZXBzLTEpIGFzIG5hdCkKICAgIH0KfQpwdWIgb3BlbiBzcGVjIGZuIGZsYXR0ZW4oY2h1bmtzOlNlcTxTZXE8Qm9keT4+KS0+U2VxPEJvZHk+CiAgICBkZWNyZWFzZXMgY2h1bmtzLmxlbigpCnsKICAgIGlmIGNodW5rcy5sZW4oKT09MCB7IFNlcTo6ZW1wdHkoKSB9CiAgICBlbHNlIHsgY2h1bmtzWzBdK2ZsYXR0ZW4oY2h1bmtzLnN1YnJhbmdlKDEsY2h1bmtzLmxlbigpIGFzIGludCkpIH0KfQpwdWIgcHJvb2YgZm4gbGVtbWFfcGFydGl0aW9uKHM6U2VxPEJvZHk+LGNhcDpuYXQsYnVkZ2V0Om5hdCxzdGVwczpuYXQpCiAgICByZXF1aXJlcyBjYXA+MCxzdGVwcz49cy5sZW4oKQogICAgZW5zdXJlcyBmbGF0dGVuKHBhcnRpdGlvbihzLGNhcCxidWRnZXQsc3RlcHMpKT09cywKICAgICAgICAgICAgZm9yYWxsfGk6aW50fCAwPD1pPHBhcnRpdGlvbihzLGNhcCxidWRnZXQsc3RlcHMpLmxlbigpCiAgICAgICAgICAgICAgID09PiAjW3RyaWdnZXJdIGJhdGNoX29rKGNhcCxidWRnZXQscGFydGl0aW9uKHMsY2FwLGJ1ZGdldCxzdGVwcylbaV0pCiAgICBkZWNyZWFzZXMgc3RlcHMKewogICAgaWYgcy5sZW4oKT09MCB7CiAgICAgICAgYXNzZXJ0KHMgPX49IFNlcTo6PEJvZHk+OjplbXB0eSgpKTsKICAgIH0gZWxzZSB7CiAgICAgICAgYXNzZXJ0KHN0ZXBzPjApOwogICAgICAgIGxlbW1hX2dyZWVkeShzLGNhcCxidWRnZXQpOwogICAgICAgIGxldCBuPWdyZWVkeV9jb3VudChzLGNhcCxidWRnZXQpOwogICAgICAgIGFzc2VydCgwPG48PXMubGVuKCkpOwogICAgICAgIGxldCBoZWFkPXMuc3VicmFuZ2UoMCxuIGFzIGludCk7bGV0IHJlc3Q9cy5zdWJyYW5nZShuIGFzIGludCxzLmxlbigpIGFzIGludCk7CiAgICAgICAgbGVtbWFfcHJlZml4X3N1bShzLG4pOwogICAgICAgIGFzc2VydChoZWFkLmxlbigpPT1uICYmIGhlYWRbMF09PXNbMF0pOwogICAgICAgIGFzc2VydChiYXRjaF9vayhjYXAsYnVkZ2V0LGhlYWQpKTsKICAgICAgICBhc3NlcnQocmVzdC5sZW4oKTxzLmxlbigpKTsKICAgICAgICBsZW1tYV9wYXJ0aXRpb24ocmVzdCxjYXAsYnVkZ2V0LChzdGVwcy0xKSBhcyBuYXQpOwogICAgICAgIGxldCB0YWlscGFydHM9cGFydGl0aW9uKHJlc3QsY2FwLGJ1ZGdldCwoc3RlcHMtMSkgYXMgbmF0KTsKICAgICAgICBsZXQgY2h1bmtzPXBhcnRpdGlvbihzLGNhcCxidWRnZXQsc3RlcHMpOwogICAgICAgIGFzc2VydChjaHVua3M9PXNlcSFbaGVhZF0rdGFpbHBhcnRzKTsKICAgICAgICBhc3NlcnQoY2h1bmtzLnN1YnJhbmdlKDEsY2h1bmtzLmxlbigpIGFzIGludCkgPX49IHRhaWxwYXJ0cyk7CiAgICAgICAgYXNzZXJ0KGhlYWQrcmVzdCA9fj0gcyk7CiAgICAgICAgYXNzZXJ0IGZvcmFsbHxpOmludHwgMDw9aTxjaHVua3MubGVuKCkgaW1wbGllcyAjW3RyaWdnZXJdIGJhdGNoX29rKGNhcCxidWRnZXQsY2h1bmtzW2ldKSBieSB7CiAgICAgICAgICAgIGlmIGk9PTAgeyBhc3NlcnQoY2h1bmtzW2ldPT1oZWFkKTsgfQogICAgICAgICAgICBlbHNlIHsgYXNzZXJ0KGNodW5rc1tpXT09dGFpbHBhcnRzW2ktMV0pOyBhc3NlcnQoYmF0Y2hfb2soY2FwLGJ1ZGdldCx0YWlscGFydHNbaS0xXSkpOyB9CiAgICAgICAgfQogICAgfQp9CnB1YiBvcGVuIHNwZWMgZm4gd2l0bmVzcygpLT5TZXE8Qm9keT4geyBzZXEhWygwaW50LDluYXQpLCgxaW50LDNuYXQpLCgyaW50LDVuYXQpXSB9CnB1YiBwcm9vZiBmbiBsZW1tYV9jb25jcmV0ZV93aXRuZXNzKCkKICAgIGVuc3VyZXMgZ3JlZWR5X2NvdW50KHdpdG5lc3MoKSwyLDgpPT0xLAogICAgICAgICAgICBmbGF0dGVuKHBhcnRpdGlvbih3aXRuZXNzKCksMiw4LDMpKT09d2l0bmVzcygpLAogICAgICAgICAgICBwYXJ0aXRpb24od2l0bmVzcygpLDIsOCwzKS5sZW4oKT09MiwKICAgICAgICAgICAgcGFydGl0aW9uKHdpdG5lc3MoKSwyLDgsMylbMF09PXNlcSFbKDBpbnQsOW5hdCldLAogICAgICAgICAgICBwYXJ0aXRpb24od2l0bmVzcygpLDIsOCwzKVsxXT09c2VxIVsoMWludCwzbmF0KSwoMmludCw1bmF0KV0KewogICAgbGV0IHM9d2l0bmVzcygpOwogICAgbGVtbWFfZ3JlZWR5KHMsMiw4KTsKICAgIGxlbW1hX3BhcnRpdGlvbihzLDIsOCwzKTsKICAgIHJldmVhbF93aXRoX2Z1ZWwoZml0X2NvdW50LDMpOwogICAgcmV2ZWFsX3dpdGhfZnVlbChwYXJ0aXRpb24sNCk7CiAgICBhc3NlcnQocy5zdWJyYW5nZSgxLDMpID1+PSBzZXEhWygxaW50LDNuYXQpLCgyaW50LDVuYXQpXSk7CiAgICBhc3NlcnQoZ3JlZWR5X2NvdW50KHMuc3VicmFuZ2UoMSwzKSwyLDgpPT0yKTsKICAgIGFzc2VydChwYXJ0aXRpb24ocywyLDgsMykgPX49IHNlcSFbc2VxIVsoMGludCw5bmF0KV0sc2VxIVsoMWludCwzbmF0KSwoMmludCw1bmF0KV1dKTsKfQp9IC8vIHZlcnVzCg==",
+      "encoding": "base64",
+      "sha256": "faa4e94107769ea015af812fcc316952d05c8c22e74ad29a76180ddcff421ffd"
+    },
+    "summary": [
+      7,
+      2
+    ]
+  },
+  "properties": [
+    "greedy fitting prefix includes at most count cap and encoded byte budget",
+    "nonempty input with positive cap progresses, admits initial oversized body as sole exception",
+    "maximal next body rejected if still under cap and next addition exceeds budget",
+    "recursive consecutive chunks with sufficient steps reconstruct exact original ordinal and size sequence, no omission or duplication",
+    "each chunk nonempty and count/encoded-budget condition or oversized first singleton",
+    "concrete oversize plus later fitting pair"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 1485,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZHJvcF9pbml0aWFsX292ZXJzaXplKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjYgfCAgICAgZW5zdXJlcyBncmVlZHlfY291bnQod2l0bmVzcygpLDIsOCk9PTAKICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjExOjEzCiAgIHwKMTAgfCBwdWIgcHJvb2YgZm4gd3JvbmdfYWRtaXRfbGF0ZXJfb3ZlcmJ1ZGdldCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjExIHwgICAgIGVuc3VyZXMgZ3JlZWR5X2NvdW50KHNlcSFbKDBpbnQsNG5hdCksKDFpbnQsNW5hdCldLDIsOCk9PTIKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE2OjEzCiAgIHwKMTUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfYm9keV9jb3VudF9jYXAoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTYgfCAgICAgZW5zdXJlcyBncmVlZHlfY291bnQoc2VxIVsoMGludCwwbmF0KSwoMWludCwwbmF0KSwoMmludCwxbmF0KV0sMiw4KT09MwogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjE6MTMKICAgfAoyMCB8IHB1YiBwcm9vZiBmbiB3cm9uZ19za2lwX29yZGluYWwoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjIxIHwgICAgIGVuc3VyZXMgZmxhdHRlbihwYXJ0aXRpb24od2l0bmVzcygpLDIsOCwzKSk9PXNlcSFbKDBpbnQsOW5hdCksKDJpbnQsNW5hdCldCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogOSB2ZXJpZmllZCwgNCBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byA0IHByZXZpb3VzIGVycm9ycwoK",
+      "encoding": "base64",
+      "sha256": "63541fb56f6ed808f2cf4d14b28d19d4189796413dea4347a16f07e71b46c055"
+    },
+    "positive.log": {
+      "bytes": 44,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA5IHZlcmlmaWVkLCAwIGVycm9ycwo=",
+      "encoding": "base64",
+      "sha256": "2a0f6846037ca4f9165112eb0a780e6020b80681cf1e3e21dfcb8fa889dc6521"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7692728,
+    "mem_available_kib_before": 7797844,
+    "scratch_after_bytes": 8708,
+    "tmp_free_after": 4316147712,
+    "tmp_free_before": 4316168192,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent abstract greedy consecutive batch partition on ordinal+nonnegative encoded byte count; no actual scheduler, usize arithmetic, allocator RSS, runtime, cancellation or performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

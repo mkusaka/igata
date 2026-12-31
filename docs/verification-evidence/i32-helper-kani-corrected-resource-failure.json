@@ -1,0 +1,113 @@
+{
+  "status": "actual_exact_candidate_compiler_success_kani_setup_resource_guard_unaccepted",
+  "run_id": 53032445306,
+  "job_id": 164211937820,
+  "head_sha": "e4ea3f51f16c04f3664c00b8d6ad38d21f9ae3850d31b547aa1ab99c0b185784",
+  "url": "https://github.com/mkusaka/igata/actions/runs/53032445306",
+  "job_conclusion": "failure",
+  "decoded_job_log_sha256": "df19218551a35a8aa6a2132ecc29b856b3b3710daf16afa88383172d28aaaa17",
+  "decoded_log_chars": 36655,
+  "actual_stage_exits": [
+    {
+      "name": "candidate-patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "candidate-patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "candidate-local-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "install-pinned-rust",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "fetch-locked-compiler",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "install-kani-cli",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "fetch-kani-bundle",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "name": "setup-kani-local-bundle",
+      "exit": -2,
+      "guard": true
+    }
+  ],
+  "actual_monitor": {
+    "exit": -2,
+    "guard": {
+      "observation": {
+        "cgroup_headroom": null,
+        "fs_free": 87794397184,
+        "fs_used": 67083014144,
+        "mem_available": 14834384896
+      },
+      "post_exit_limit_failure": true,
+      "raw_log_bytes": 517,
+      "target_disk_bytes_max": 0,
+      "time_limit": false
+    },
+    "name": "setup-kani-local-bundle",
+    "own_child_cleanup_signals": [
+      "SIGINT"
+    ],
+    "target_final_stable_bytes": null,
+    "target_sample_records": []
+  },
+  "actual_compact": {
+    "artifact_failure_type": null,
+    "candidate_adopted": false,
+    "candidate_binary_sha256": "601034d2d31b42bdf7b13c9a17bf27d14be3f7da9a21fee2442878085890265f",
+    "candidate_commit": "073fe13f118478793e12f86716f429e437cf5433c7b8480e27c8653c0dd5db89",
+    "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+    "failed_stage": "kani-install",
+    "failure_type": "RuntimeError",
+    "final_receipt_sha256": "3ada62f4039b4ba561d22172e46b99c037993c1bc555bc924ea3a0effbcd561e",
+    "results": {},
+    "status": "unaccepted"
+  },
+  "raw_inventory": {
+    "files": 26,
+    "bytes": 19846
+  },
+  "artifact": {
+    "id": 18357427382,
+    "bytes": 12648,
+    "digest": "sha256:74be71bdc495e0040ac047d2ec99de9a483ce9a719105a7a217e9487de94af8b",
+    "content_accessed": false
+  },
+  "prior_identity_failure": "docs/performance-data/i32-helper-kani-plan/actual-first-identity-failure.json",
+  "guard_boundary": "Observed filesystem free and memory available above floors, cgroup headroom null and timeout false. The exact unchanged runner's other resource predicate is <=3 GiB filesystem growth; it rejected setup, then stopped its own child with SIGINT. Exact initial bytes and observed growth delta not in public compact, no solver results. No unchanged retry, cap relaxation, artifact download or alternate route.",
+  "scope": "Actual isolated candidate compiler and pinned Kani CLI/bundle preparation reached; Kani setup unaccepted, same-slot/terminal32/terminal64/chain unexecuted, candidate not adopted; no new production change."
+}

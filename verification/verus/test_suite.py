@@ -109,7 +109,7 @@ class Checks(unittest.TestCase):
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
                   'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34,
-                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30}
+                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -122,7 +122,7 @@ class Checks(unittest.TestCase):
                 self.assertEqual(run_suite.sha(source.encode()), digest)
                 self.assertEqual(run_records['negative']['source_sha256'], digest)
                 self.assertEqual(run_suite.sha(raw.encode()), run_records['negative']['raw_sha256'])
-                if filename in ('w03_number_callers_negative.rs','w03_number_tree_negative.rs'):
+                if filename in ('w03_number_callers_negative.rs','w03_number_tree_negative.rs','wasm_copy_elision_negative.rs'):
                     self.assertEqual(doc['strict_negative_postconditions'], {f'{line}:{col}':name for name,line,col in spans})
                 else:
                     self.assertEqual([(x['name'], x['line'], x.get('col',13)) for x in doc.get('strict_negative_postconditions',doc.get('strict_negative_spans'))], list(spans))
@@ -195,7 +195,7 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError): checked_summary(1,projected.replace('5 errors','4 errors',1),path,path.read_text(),True,11)
 
     def test_historical_executable_mutant_names_and_exact_spans(self):
-        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs','w03_span_negative.rs','w03_number_negative.rs'})
+        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs','w03_span_negative.rs','w03_number_negative.rs','w03_realloc_slots_negative.rs'})
         path = VERIFICATION/'w03_discriminant_negative.rs'
         source = path.read_text()
         doc = json.loads((VERIFICATION/'w03_discriminant_evidence.json').read_text())
@@ -257,7 +257,7 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
@@ -299,6 +299,20 @@ class Checks(unittest.TestCase):
         p=VERIFICATION/'w03_number_callers_evidence.json';self.assertEqual(run_suite.sha(p.read_bytes()),run_suite.HISTORICAL_NUMBER_CALLERS_SHA);x=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_number_callers(x))
         for transform in [lambda q:q['actual_historical_source_inventory']['number_call_lines'].pop(),lambda q:q['actual_historical_source_inventory'].update(word_widths_in_static_sig_tables=[4,8]),lambda q:q['source_sha256'].update({'check_w03_number_callers.py':'x'})]:
             q=copy.deepcopy(x);transform(q);self.assertFalse(run_suite.check_recorded_number_callers(q))
+
+    def test_recorded_realloc_slice_distinct_positive_witness_and_exact_mutants(self):
+        import copy
+        p=VERIFICATION/'w03_realloc_slots_evidence.json';self.assertEqual(run_suite.sha(p.read_bytes()),run_suite.HISTORICAL_REALLOC_SHA);j=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_realloc_origin(j))
+        for name,kind,count in [('w03_realloc_slots.rs','positive',182),('w03_realloc_slots_witness.rs','canonical_positive_control',187),('w03_realloc_slots_negative.rs','negative',187)]:
+            target=VERIFICATION/name;run=j[kind];raw=run['raw_output'];self.assertEqual(run_suite.sha(raw.encode()),run['raw_sha256']);self.assertEqual(run_suite.sha(target.read_bytes()),run['source_sha256']);p=raw.replace('--> '+name+':','--> '+str(target)+':')
+            got=checked_summary(run['exit'],p,target,target.read_text(),kind=='negative',count);self.assertEqual(got['verified'],count)
+            with self.assertRaises(ValueError):checked_summary(run['exit'],p+'\nnote: recommendation not met: value may be out of range of the target type\n',target,target.read_text(),kind=='negative',count)
+            with self.assertRaises(ValueError):checked_summary(run['exit'],p.replace(f'{count} verified',f'{count+1} verified'),target,target.read_text(),kind=='negative',count)
+            if kind=='negative':
+                self.assertEqual(got['expected_rejections'],sorted(j['strict_negative_postconditions'].values()))
+                with self.assertRaises(ValueError):checked_summary(1,p.replace(':10:13',':10:14',1),target,target.read_text(),True,187)
+        for change in [lambda q:q['historical_provenance']['intervals'].update(f3=[632,844]),lambda q:q['historical_provenance'].update(wat_sha256='0'*64),lambda q:q['source_sha256'].update({'w03_realloc_slots_witness.rs':'0'*64})]:
+            q=copy.deepcopy(j);change(q);self.assertFalse(run_suite.check_recorded_realloc_origin(q))
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'

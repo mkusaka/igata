@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "classification": "Conditional local optimization theorem for two adjacent checked Wasm rewrites. Not proof of the real versioned BTreeMap, passes around the pair, interruption or current generated native artifact.",
+  "source_sha256": {
+    "wasm_copy_elision.rs": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+    "wasm_copy_elision_negative.rs": "c2a037d5f8915eb62f043427f42a2d30a7ea6b70beb85310a82c62d4cdfa88f4",
+    "check_wasm_copy_elision.py": "9f1de0db3cf0259c2a784a602285a4e6e116882c1aaaf49fec00477a17beb705",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "wasm_copy_elision.rs",
+    "source_sha256": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_copy_elision.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4316495872,
+    "min_ram_available": 7467888640,
+    "max_lane_bytes": 2084864,
+    "elapsed_s": 14.689,
+    "raw_sha256": "b336c2356b35ae20e48c373f2aea7739d5ff42c08b54133fcb301d88efb3125f",
+    "summary": [
+      "verification results:: 168 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 168 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_copy_elision_negative.rs",
+    "source_sha256": "c2a037d5f8915eb62f043427f42a2d30a7ea6b70beb85310a82c62d4cdfa88f4",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_copy_elision_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4316106752,
+    "min_ram_available": 7475175424,
+    "max_lane_bytes": 2097152,
+    "elapsed_s": 18.188,
+    "raw_sha256": "3cc65498c48ab3945cc0427f06aa692d3c2dc481b7900108a9d2d1db490efcc6",
+    "summary": [
+      "verification results:: 168 verified, 5 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 5 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> wasm_copy_elision_negative.rs:8:13\n  |\n7 | proof fn incorrect_stale_values_can_elide_set()\n  |       ----------------------------------------- at the end of the function body\n8 |     ensures eval_steps(sample(false),sample_frame(1,2),2)==eval_steps(rewritten(sample(false),0,false),sample_frame(1,2),2),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_elision_negative.rs:11:13\n   |\n10 | proof fn incorrect_stale_values_can_elide_tee()\n   |       ----------------------------------------- at the end of the function body\n11 |     ensures eval_steps(sample(true),sample_frame(1,2),2)==eval_steps(rewritten(sample(true),0,true),sample_frame(1,2),2),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_elision_negative.rs:14:13\n   |\n13 | proof fn incorrect_tee_discards_top()\n   |       ------------------------------- at the end of the function body\n14 |     ensures eval_steps(rewritten(sample(true),0,true),sample_frame(7,7),2)==Transition::Next(Frame{pc:2,..sample_frame(7,7)}),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_elision_negative.rs:17:13\n   |\n16 | proof fn incorrect_set_preserves_intermediate_stack()\n   |       ----------------------------------------------- at the end of the function body\n17 |     ensures wasm_step(sample(false),sample_frame(7,7))==wasm_step(rewritten(sample(false),0,false),sample_frame(7,7)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_elision_negative.rs:20:13\n   |\n19 | proof fn incorrect_missing_local_is_safe()\n   |       ------------------------------------ at the end of the function body\n20 |     ensures wasm_step(sample(false),Frame{locals:Seq::empty(),..sample_frame(7,7)})!=Transition::Invalid,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:2114:1\n     |\n2114 | pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 4 seconds\n    --> wasm_semantics.rs:2114:1\n     |\n2114 | pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 168 verified, 5 errors\nerror: aborting due to 5 previous errors\n\n"
+  },
+  "strict_negative_postconditions": {
+    "8:13": "incorrect_stale_values_can_elide_set",
+    "11:13": "incorrect_stale_values_can_elide_tee",
+    "14:13": "incorrect_tee_discards_top",
+    "17:13": "incorrect_set_preserves_intermediate_stack",
+    "20:13": "incorrect_missing_local_is_safe"
+  },
+  "prior_attempts": [],
+  "optimizer_source_anchor": {
+    "optimizer_source": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864",
+    "copies_lines_14_to_76": "f9127919f999a3a9c61aba622cfacfd0fff318979da119194e397814783033f9",
+    "model": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "path": "src/fold.rs",
+    "lines": [
+      14,
+      76
+    ],
+    "remote_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+    "remote_git_blob": "6dd9094c64f23775a684415ed745a93dfb3ed121a7fe22d681d13208914a0fd0"
+  },
+  "fully_observed_relation": "Arbitrary already-typed frames and store, no entry to second instruction or intermediate observation. Same two-step evaluation, PC+2, locals, expected stack, complete store, and unrelated code positions; different intermediate stack for original get/set. Unequal/stale values independent real counterexample in model. Not metered/native implementation or full compiler selection.",
+  "guard_scope": "One-thread no-cheating Verus, 90s timeout treated as failure, 2.5MiB proof-only scratch cap and 4GiB tmp/RAM +4.2GiB normal filesystem floor."
+}

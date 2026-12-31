@@ -1,0 +1,161 @@
+{
+  "status": "verified_independent_simd_relaxed_int_projected_relation_step",
+  "scope": "Independent source-only typed SimdFrame projection for pure Q15, relaxed dot pair, relaxed dot-add, standard signed dot. Exact vector operand shape and argument order, accepted relation result consumes args/pushes one vector, advances pc once, preserves stack prefix, locals and Store; invalid arity/operand distinguished from rejected result. Fixed abstract configuration and value relation, not actual lowering/emission/native frame, trap or fuel/scheduler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-irelaxed-q15mulr-s",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivrelaxed-dot",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivdot",
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Source value relations reused at existing typed frame projection; no claim of complete official execution semantics."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_relaxed_q15.rs": {
+      "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616"
+    },
+    "verification/wasm_simd_relaxed_dot_pair.rs": {
+      "sha256": "3965a5a428427122be24429924d927b64f50d1f5ccdff23035d9def2152abc8d"
+    },
+    "verification/wasm_simd_relaxed_dot_add.rs": {
+      "sha256": "497aa1946abee42b4cf30bc053fc54cd148889495e244647a17045a33ea0f286"
+    },
+    "verification/wasm_simd_standard_dot.rs": {
+      "sha256": "155c5bbb368deb6ccb9426158c4c48442b00f145087e41889cc801fcdfa9e3ee"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_standard_dot_evidence.json",
+  "base_verified_obligations": 253,
+  "observed_additional_logical_obligations": 12,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "91fd3d5c2cd18fa98245ae743f03c9644342f5b27b7fb9995b3eb197f9623674",
+      "log_sha256": "a225102ab17ac99a3f6450e84f800842d2696bc2644d38750b231486d3898308",
+      "exit": 1,
+      "verified": 262,
+      "errors": 1,
+      "error": "dot-add projected step resource limit (rlimit), not proven",
+      "correction": "Factor exact ternary argument shape and relation-result witness into two smaller proof lemmas; source semantics and existing step contract unchanged."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_relaxed_int_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_relaxed_int_steps.rs"
+    ],
+    "sha256": "fd08593d54b564a293ebef8c1a37ad9098dae693ea8a9cf96c544caa21f442b6",
+    "verified": 265,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "08e5e85457982a881ac3e679d03142cfb2b7d08eaeb25fcea8f1d429cb9b6b62"
+  },
+  "negative_acceptance": "exit1 exactly eight named incorrect postconditions; other errors/recommendation-not-met absent",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_relaxed_int_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_relaxed_int_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_int_steps_negative.rs"
+      ],
+      "sha256": "ae558d8fddc733736115de9f06f63149039bb61abaeb246f120935f801ef1eef",
+      "verified": 265,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "79cd682625c6aac363c913533d81f71a84e2a18bd1d686cb878b74428bf6337e",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_three_args_reversed",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_success_keeps_pc",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_success_changes_store",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_success_changes_locals",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_success_discards_prefix",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_invalid_shape_is_rejected_output",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_wrong_operand_not_invalid",
+          "line": 34,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relation_rejected_output_is_invalid_shape",
+          "line": 38,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

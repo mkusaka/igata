@@ -127,6 +127,13 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_selected_arm_starts_on_tag',22,13),
         ('incorrect_second_product_field_skips_padding',25,13),
     )),
+    'wasm_copy_elision_negative.rs': ('c2a037d5f8915eb62f043427f42a2d30a7ea6b70beb85310a82c62d4cdfa88f4', (
+        ('incorrect_stale_values_can_elide_set',8,13),
+        ('incorrect_stale_values_can_elide_tee',11,13),
+        ('incorrect_tee_discards_top',14,13),
+        ('incorrect_set_preserves_intermediate_stack',17,13),
+        ('incorrect_missing_local_is_safe',20,13),
+    )),
     'w03_number_callers_negative.rs': ('49404af5f82f9ada2e20f1b4bd64f6e9ad3648d896cf11a4dd8f8efa2aa834bd', (
         ('incorrect_unsized_tail_always_safe',7,13),
         ('incorrect_valid_word_makes_short_prefix_safe',10,13),
@@ -159,6 +166,11 @@ NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
 # A separate historical executable body-mutation family, not a proof-fn
 # false-contract family. Its exact negative overlay is admitted by digest.
 HISTORICAL_EXECUTABLE_NEGATIVES = {
+    'w03_realloc_slots_negative.rs': ('fc0f287d4e5ce0e5c7a58944af49a5199afd1218e3d4f23cbf1f07e239fbb703', (
+        ('incorrect_alignment_operand',10,13),
+        ('incorrect_mask_union',28,13),
+        ('incorrect_next_slot',46,13),
+    )),
     'w03_number_negative.rs': ('abb2c5fde40458d2a211895b14638eae06d43a11c84819da0d856fcf0eec02b8', (
         ('incorrect_nonzero_padding', 8, 17),
         ('incorrect_big_endian_result', 18, 17),
@@ -195,6 +207,12 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'greedy-batch-math'/'negative.rs').resolve(): ('2b58b23bed116b75935e98d7c123cfb35539d0fc90818af06c46a4fa9f74beaa', (
+        ('wrong_drop_initial_oversize',6,13),
+        ('wrong_admit_later_overbudget',11,13),
+        ('wrong_body_count_cap',16,13),
+        ('wrong_skip_ordinal',21,13),
+    )),
     (VERIFICATION/'parent-bucket-math'/'negative.rs').resolve(): ('a993d208871681aa2f58a6288084cf1d2f7fa7ab404f4d9a8c53c50328577b66', (
         ('wrong_function_order',7,13),
         ('wrong_duplicate_suppression',12,13),
@@ -300,6 +318,13 @@ def checked_summary(code: int, log: str, target: Path, source: str,
     if len(matches) != 1:
         raise ValueError('expected exactly one Verus result')
     verified, errors = map(int, matches[0])
+    # This exact historical slot-slice family has a deliberately distinct
+    # unrestricted positive and a concrete positive witness for its mutants.
+    # The prior cast-advice/rlimit runs were not accepted. Never count them here.
+    realloc_minima={'w03_realloc_slots.rs':182,'w03_realloc_slots_witness.rs':187,'w03_realloc_slots_negative.rs':187}
+    if target.name in realloc_minima:
+        if verified!=realloc_minima[target.name] or re.search(r'(?mi)^\s*(warning:|note: recommendation not met:)|rlimit',log):
+            raise ValueError('historical realloc slice has unexpected count or advice/limit diagnostic')
     diagnostics = list(ERROR.finditer(log))
     if not negative:
         if code != 0 or errors or diagnostics or verified < minimum:
@@ -933,6 +958,20 @@ def check_recorded_number_callers(doc):
     except (KeyError,TypeError,ValueError,OSError):return False
 
 
+HISTORICAL_REALLOC_SHA='414002374f8e1c4c16f4e0b30d649f727693114f74bd3d0f1f9d3c874ca731b8'
+HISTORICAL_REALLOC_SOURCE_PINS={'w03_realloc_slots.rs': '3e06df93676e3d6b9bf93508e43e4f496746bdfaa9a76e1ae9e10d84b3b617c2', 'w03_realloc_slots_negative.rs': 'fc0f287d4e5ce0e5c7a58944af49a5199afd1218e3d4f23cbf1f07e239fbb703', 'w03_realloc_slots_witness.rs': '5f420e411e0927d329aa41fde1d138c431ac35dda5777412a97f287b8e28620e', 'check_w03_realloc_slots.py': '4243ffcd5a58f63d6bb0ca773d5631d616614f877af3a3200e50e70f06b611de', 'wasm_semantics.rs': '2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076'}
+HISTORICAL_REALLOC_ORIGIN={'verified_ordinary_historical_tree': True, 'exact_byte_count': 213, 'opcodes': ['Instr::LocalGet(2)', 'Instr::I32Const(1)', 'Instr::I32Sub', 'Instr::I32Add', 'Instr::I32Const(0)', 'Instr::LocalGet(2)', 'Instr::I32Sub', 'Instr::I32And', 'Instr::ExtraControl(ExtraControlOp::LocalTee(4))', 'Instr::LocalGet(3)', 'Instr::I32Add'], 'mutants': 3, 'manifest_sha256': '4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9', 'receipt_path': 'docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json', 'receipt_revision': 'dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8', 'receipt_sha256': 'eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2', 'compiler_sha256': '857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded', 'wat_path': 'tests/guests/preview2-env-children.wat', 'wat_sha256': 'f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da', 'guest_rust_file': 'src/part0.rs', 'part_sha256': 'ea6c80c41129a7ee749ba25d982a0610bbbb69cb040a713614a00d24790f2414', 'intervals': {'f3': [632, 845], 'f8': [2916, 3129]}, 'rust_block_sha256': '68d1c3bebafcfd2e7607cb36acd90e3ec728e459d4cecc783cb0c54d8f2bfb2a'}
+
+
+def check_recorded_realloc_origin(doc):
+    try:
+        if doc['source_sha256']!=HISTORICAL_REALLOC_SOURCE_PINS or any(sha((VERIFICATION/n).read_bytes())!=h for n,h in HISTORICAL_REALLOC_SOURCE_PINS.items()):return False
+        inv=doc['historical_provenance']
+        if inv!=HISTORICAL_REALLOC_ORIGIN or sha((ROOT/inv['wat_path']).read_bytes())!=inv['wat_sha256'] or sha((ROOT/inv['receipt_path']).read_bytes())!=inv['receipt_sha256']:return False
+        return True
+    except (KeyError,TypeError,ValueError,OSError):return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -1008,6 +1047,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_relaxed_dot_pair.rs',232,[(VERIFICATION / 'wasm_simd_relaxed_dot_pair_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_dot_add.rs',244,[(VERIFICATION / 'wasm_simd_relaxed_dot_add_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_standard_dot.rs',253,[(VERIFICATION / 'wasm_simd_standard_dot_negative.rs',4)]),
+        (VERIFICATION / 'wasm_simd_relaxed_int_steps.rs',265,[(VERIFICATION / 'wasm_simd_relaxed_int_steps_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge.rs', 217, [(VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
@@ -1029,6 +1069,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_latin1.rs', 43, [(VERIFICATION / 'w03_latin1_negative.rs', 4)]),
         (VERIFICATION / 'w03_number_callers.rs', 22, [(VERIFICATION / 'w03_number_callers_negative.rs', 4)]),
         (VERIFICATION / 'w03_number_tree.rs',30,[(VERIFICATION / 'w03_number_tree_negative.rs',7)]),
+        (VERIFICATION / 'wasm_copy_elision.rs',168,[(VERIFICATION / 'wasm_copy_elision_negative.rs',5)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1138,6 +1179,27 @@ def proof_suite(args: argparse.Namespace) -> int:
     callers_ok=sha(callers_bytes)==HISTORICAL_NUMBER_CALLERS_SHA and check_recorded_number_callers(json.loads(callers_bytes))
     receipt['historical_executable_fragments']['w03_number_callers']={'scope':'recorded exact historical lexical caller inventory only; actual generated guest not replayed and normalized frame source proof conditional','receipt_sha256':sha(callers_bytes),'status':'recorded_origin_pass' if callers_ok else 'fail'}
     success=success and callers_ok
+    realloc_bytes=(VERIFICATION/'w03_realloc_slots_evidence.json').read_bytes()
+    realloc_doc=json.loads(realloc_bytes);realloc_ok=sha(realloc_bytes)==HISTORICAL_REALLOC_SHA and check_recorded_realloc_origin(realloc_doc)
+    realloc_checker=VERIFICATION/'check_w03_realloc_slots.py'
+    realloc_code,realloc_log=execute([sys.executable,'-B',str(realloc_checker)],out/'w03-realloc-origin.log',args.case_timeout)
+    import ast
+    try:realloc_mark=ast.literal_eval(realloc_log.strip())
+    except (ValueError,SyntaxError):realloc_mark=None
+    realloc_ok=realloc_ok and realloc_code==0 and realloc_mark=={'verified_ordinary_historical_tree':False,'exact_byte_count':213,'opcodes':HISTORICAL_REALLOC_ORIGIN['opcodes'],'mutants':3}
+    receipt['historical_executable_fragments']['w03_realloc_slots']={'scope':'recorded f3/f8 213-byte slice, WAT11 opcode decode, exact full input and canonical witness mutations; no fresh historical guest replay or native whole function/fuel proof','receipt_sha256':sha(realloc_bytes),'origin_log_sha256':sha(realloc_log.encode()),'origin_exit':realloc_code,'status':'recorded_origin_pass' if realloc_ok else 'fail'}
+    success=success and realloc_ok
+    copy_bytes=(VERIFICATION/'wasm_copy_elision_evidence.json').read_bytes();copy_doc=json.loads(copy_bytes)
+    copy_pins=copy_doc['source_sha256'];copy_ok=sha(copy_bytes)=='abfec2cef53d3ee95a2942ccdc04199635b242a2f80e4a035e4e9a892332ce2b' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in copy_pins.items())
+    copy_code,copy_log=execute([sys.executable,'-B',str(VERIFICATION/'check_wasm_copy_elision.py')],out/'copy-elision-origin.log',args.case_timeout)
+    try:copy_mark=ast.literal_eval(copy_log.strip())
+    except (ValueError,SyntaxError):copy_mark=None
+    copy_ok=copy_ok and copy_code==0 and copy_mark=={'optimizer_source':'4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864','copies_lines_14_to_76':'f9127919f999a3a9c61aba622cfacfd0fff318979da119194e397814783033f9','model':'2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076'}
+    receipt['historical_executable_fragments']['copy_elision']={'scope':'exact optimizer copies source branch and independent two-step endpoint math under live typed equality, not actual optimizer map selection/intermediate equivalence/fuel/native','receipt_sha256':sha(copy_bytes),'origin_log_sha256':sha(copy_log.encode()),'origin_exit':copy_code,'status':'recorded_origin_pass' if copy_ok else 'fail'}
+    success=success and copy_ok
+    realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
+    if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
+    source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])
     if len(expected_negative_functions(SPOOL_NEGATIVE_PATH, SPOOL_NEGATIVE_PATH.read_text())) != 5:
         raise ValueError('abstract spool negative source obligations mismatch')
     source_cuts.extend([(SPOOL_NEGATIVE_PATH.with_name('positive.rs'), False, 11), (SPOOL_NEGATIVE_PATH, True, 11)])
@@ -1148,6 +1210,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'output-rollback-math'/'positive.rs',False,12),(VERIFICATION/'output-rollback-math'/'negative.rs',True,12)])
     source_cuts.extend([(VERIFICATION/'parent-chain-math'/'positive.rs',False,9),(VERIFICATION/'parent-chain-math'/'negative.rs',True,9)])
     source_cuts.extend([(VERIFICATION/'parent-bucket-math'/'positive.rs',False,33),(VERIFICATION/'parent-bucket-math'/'negative.rs',True,33)])
+    source_cuts.extend([(VERIFICATION/'greedy-batch-math'/'positive.rs',False,9),(VERIFICATION/'greedy-batch-math'/'negative.rs',True,9)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
