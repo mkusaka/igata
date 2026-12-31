@@ -349,6 +349,20 @@ branch, memory and generic lowering obligations remain unproved; rerun
 the artifact suite against the new independent specification before
 claiming combined evidence.
 
+The emitted structured branch at 768f868 uses the fourth source model
+and carries exact body, erased ghost loop invariant, emitted native
+Runtime and dispatcher hashes in
+[the control evidence](../verification/control_initial_evidence.json).
+The positive branch proof and the exact native checked-subtraction fuel
+tail reported 45 verified, zero errors, exit 0 under `--no-cheating`.
+Wrong branch/value and wrong fuel copies each had exactly one intended
+postcondition error (44 verified, exit 1). The separate ordinary Cargo
+consumer passed 55 result/fuel cases with unchanged emitted part,
+Runtime and manifest digests. The polling/cancel/deadline prefix of actual
+Runtime::tick and its refinement remain unproved; deterministic fuel
+tail evidence does not establish native interruption behavior. Generic
+CFG extraction, emitted loop and memory obligations remain open.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

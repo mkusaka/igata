@@ -115,6 +115,40 @@ rejections. Ordinary generated guests ran 252 result/fuel cases per
 operator (1,008 total) with no verifier dependency. The operator set is
 explicitly limited; this is not yet an arbitrary integer program proof.
 
+## Generated structured branch proof and native metering tail
+
+`verification/verify_control.py` verifies the emitted `br_if` triangle
+whose true path returns 41 and false path returns 7. It automatically
+adds ghost snapshots and a dispatcher loop invariant to the actual
+`f0` body, checking that erasure restores the original body exactly.
+The source control semantics are independent; the emitted configuration
+`WIDE = false` is selected from the actual generated crate. The proved
+entry is PC zero and a valid three-slot frame.
+
+The Runtime projection now extracts the actual deterministic
+checked-subtract/return tail of the generated `Runtime::tick` rather than
+reimplementing it. Proof evidence records the actual runtime file, whole
+tick body and proved tail hashes. The native cancellation and wall-clock
+guard prefix/refinement remains open. The proof captures the path-dependent
+fuel charges (five on the taken path, eight on the fallthrough) and
+partial scratch state at fuel exhaustion. Wrong branch value and wrong
+fuel variants fail the generated invariant/postcondition. This does
+not yet establish arbitrary CFG or countdown loop code generation.
+
+```sh
+python3 verification/verify_control.py --igata-bin /path/to/igata \
+  --verus /path/to/verus --output /path/to/new-control-proof-output
+# In the ordinary toolchain:
+python3 verification/check_ordinary_control.py /path/to/new-control-proof-output
+```
+
+The measured run in `verification/control_initial_evidence.json` used
+the independently proved source semantics snapshot, verified 45
+obligations with zero errors and rejected each of the two intentional
+mutations (44 verified / one failed function). The ordinary generated
+guest passed 55 result/fuel boundary cases. Source, runtime and manifest
+identities remain unchanged.
+
 ## Verus capability inventory
 
 Primary reference: [Verus guide, full chapter inventory](https://raw.githubusercontent.com/verus-lang/verus/main/source/docs/guide/src/SUMMARY.md),

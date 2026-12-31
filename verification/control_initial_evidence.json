@@ -1,0 +1,54 @@
+{
+  "scope": "actual branch dispatcher; erased loop invariant; exact deterministic native fuel tail in a no-interruption model",
+  "native_runtime_polling_refinement": "unproved",
+  "input_wat_sha256": "ec5fd9e7a27210ba1e6253a8f6c705f38b0e7be11b20ebb7a4c65d0bef914cbb",
+  "igata_binary_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "emitted_part_sha256": "bafc2decee302403340a8edbcc28ba4f1ffed9c4e0d1576e416a2131578bcee2",
+  "emitted_dispatch_body_sha256": "64a326528a65b1bea1d0cbed7c9c2079b6105e546e7a59b46eccfd1cce5bbd6d",
+  "erased_ghost_sha256": "47a5c502678d06333d2f04c915e0f4f51e4685e496866972f54cbfa7168a5bc4",
+  "erased_loop_annotations_sha256": "051ffae53d4ff6a0effbb7630aae45fc344b6abc42b9d32c8b6639cf0a3ac051",
+  "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "native_tick_body_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "proved_native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "independent_semantics_sha256": "cf25aa5141f50cbbf3beb6e2e6eac4f530cc71a39797d835765e40d25b3ac86b",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "positive": {
+      "exit": 0,
+      "verified": 45,
+      "errors": 0,
+      "log_sha256": "d2151a5bf80f404b5c8d725ce52cc328159096479a2e68f65c0ecbfd7feb6073"
+    },
+    "wrong_branch": {
+      "exit": 1,
+      "verified": 44,
+      "errors": 1,
+      "log_sha256": "c5202b5c2a28ecca5a40b66a135744562187776439b6bebefd6242c484decafd"
+    },
+    "wrong_fuel": {
+      "exit": 1,
+      "verified": 44,
+      "errors": 1,
+      "log_sha256": "070705994438292740a344b0e7bde03db6b46ca471c8c13fa8b8ee4c14f4bdb5"
+    }
+  },
+  "fixture_source_revision": "ae1f51c027805a11e7b05116a86b32534fe3b19c76de04897d45be99cc722dcd",
+  "compiler_source_revision": "93bfdeb16647dfc93a1b0a26ac673e15a204ed31baf947585f7e33f5a8f4ec4b",
+  "independent_semantics_revision": "ebe44878e270333ebd0b1571f6e4bfd22ed2325219d3d5e786475b401eb1178b",
+  "verifier_flags": [
+    "--crate-type",
+    "lib",
+    "--num-threads",
+    "1",
+    "--no-cheating"
+  ],
+  "normal_cargo": {
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "exit": 0,
+    "result_and_fuel_cases": 55,
+    "emitted_part_sha256": "bafc2decee302403340a8edbcc28ba4f1ffed9c4e0d1576e416a2131578bcee2",
+    "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+  }
+}
