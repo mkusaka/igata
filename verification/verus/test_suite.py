@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
@@ -338,6 +338,16 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):checked_summary(1,bad,target,target.read_text(),True,186)
         for field in ('raw_sha256','source_sha256','exit'):
             bad=copy.deepcopy(doc);bad['negative_verifier'][field]='wrong';self.assertFalse(run_suite.check_recorded_realloc_contract(bad))
+
+    def test_historical_countdown_assertion_mutants(self):
+        p=VERIFICATION/'wasm_countdown_batch_fragment_evidence.json'
+        self.assertEqual(run_suite.sha(p.read_bytes()),'8a3639068bad156e75893ebe8d2d66ed4b1baf55634fecea581cc8ce3ed964e9')
+        doc=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_countdown_batch(doc))
+        target=VERIFICATION/'wasm_countdown_batch_fragment_negative.rs';raw=doc['negative']['raw_output']
+        projected=raw.replace('--> '+target.name+':','--> '+str(target)+':')
+        for bad in (projected.replace(':15:12',':15:13',1),projected.replace('assertion failed','postcondition not satisfied',1),projected.replace('174 verified','173 verified'),projected+'\nnote: recommendation not met: value may be out of range of the target type\n'):
+            with self.assertRaises(ValueError):checked_summary(1,bad,target,target.read_text(),True,174)
+        bad=copy.deepcopy(doc);bad['shape_and_erasure']['rejects'].pop();self.assertFalse(run_suite.check_recorded_countdown_batch(bad))
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'

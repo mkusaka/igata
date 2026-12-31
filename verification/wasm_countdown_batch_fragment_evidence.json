@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "classification": "Per-artifact executable Rust loop fragment with WAT-derived annotations, nested lemma calls, partial metering and exact source small steps; no guest generation or full dispatcher/native runtime proof.",
+  "files_sha256": {
+    "generate_countdown_batch_fragment.py": "c13a3dc1083b2b177e739ede2a5222a4c370455605c149373445994b83f953c7",
+    "wasm_countdown_batch_fragment.rs": "415d553ea6408c641fca3b6e8c51f69f09da94c3bf96fce182d8115c5c37fad8",
+    "wasm_countdown_batch_fragment_negative.rs": "c3b4b48ba2ed7c4de429b139fb365a3f2a67ba4299d722e6e1a118e8246d78f3",
+    "wasm_countdown_derived.rs": "1836c9307b51951fbe1e1bfb09cd562e0725f83f3d23910ad294c4b1b5a31377",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "generate_countdown_loop_invariant.py": "7caecf6307deed6e245bbe853c5ad51a941ebc1d0749425944fbd3883492eb25",
+    "wasm_countdown_derived_evidence.json": "1996b91c0975159d9615498fce6ca0dc4a01bebd2fd013139785f5144c642c52"
+  },
+  "origin": {
+    "tracked_historical_receipt_sha256": "4a1fc0272c4ff4fac8c5bdbfb8d3fe8fd263a0b6fbd82483e77676cf7acd14ec",
+    "original_local_receipt_sha256": "f97d08bf23ecf2a92c2917b3bb27448c73a470cd2b78aefa5213d7e1402a7197",
+    "input_bytes": 245,
+    "part_bytes": 740,
+    "recorded_input_sha256": "3a11c60176a2f0d3553f58635099a5f5b75aef7f11c6afdceec0213f00fb822e",
+    "recorded_part_sha256": "63f3254d8c2ef30febd244578ffc79e9b9eb99c007fd7984857da6a058c802bb",
+    "full_function_body": [
+      113,
+      739,
+      "a91d278387967f7dcf537a5658a8f7cfd0d158b97558f2bfb7f1e95f4364ccdd"
+    ],
+    "checked_fragment": [
+      303,
+      550,
+      "0c30d176e932e068a07903f3c47eff21d9aed66c34f48a511db5e34699305c54"
+    ],
+    "assignments": [
+      443,
+      549,
+      "73e9eeaffb20492d6afb00277a2c479010e8ff011bf70c204f6470a63279bec0"
+    ],
+    "historical_compiler_binary": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+    "historical_compiler_source": "93bfdeb16647dfc93a1b0a26ac673e15a204ed31baf947585f7e33f5a8f4ec4b",
+    "matching_historical_provenance_fields": 13,
+    "new_compilation_or_ordinary_run": false
+  },
+  "shape_and_erasure": {
+    "rejects": [
+      "stale-input",
+      "stale-part",
+      "wrong-slot",
+      "wrong-cost",
+      "wrong-head",
+      "extra-effect",
+      "stale-model",
+      "stale-f28",
+      "stale-compiler",
+      "mixed-proof-receipt",
+      "wrong-counter-slot",
+      "wrong-actual-unit-step",
+      "different-fuel-price",
+      "swapped-source-roles",
+      "extra-executable-not-erased",
+      "price-mutation-not-erased"
+    ],
+    "positive_sha256": "415d553ea6408c641fca3b6e8c51f69f09da94c3bf96fce182d8115c5c37fad8",
+    "negative_sha256": "c3b4b48ba2ed7c4de429b139fb365a3f2a67ba4299d722e6e1a118e8246d78f3",
+    "historical_fragment_sha256": "0c30d176e932e068a07903f3c47eff21d9aed66c34f48a511db5e34699305c54"
+  },
+  "positive": {
+    "source": "wasm_countdown_batch_fragment.rs",
+    "source_sha256": "415d553ea6408c641fca3b6e8c51f69f09da94c3bf96fce182d8115c5c37fad8",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_countdown_batch_fragment.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4310482944,
+    "min_ram_available": 7723229184,
+    "max_lane_bytes": 2777088,
+    "elapsed_s": 21.077,
+    "raw_sha256": "a9fe9b7e6127932740b8d2d6401f3b7b027b92f2a0dea1584a8bb283ed627411",
+    "summary": [
+      "verification results:: 170 verified, 0 errors"
+    ],
+    "errors": [
+      "note: function body check has been running for 2 seconds",
+      "note: function body check finished in 2 seconds",
+      "note: function body check has been running for 2 seconds",
+      "note: function body check finished in 4 seconds",
+      "note: automatically chose triggers for this expression:",
+      "note:   trigger 1 of 1:",
+      "note: automatically chose triggers for this expression:",
+      "note:   trigger 1 of 1:",
+      "note: Verus printed one or more automatically chosen quantifier triggers"
+    ],
+    "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:2114:1\n     |\n2114 | pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 4 seconds\n    --> wasm_semantics.rs:2114:1\n     |\n2114 | pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 170 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_countdown_batch_fragment_negative.rs",
+    "source_sha256": "c3b4b48ba2ed7c4de429b139fb365a3f2a67ba4299d722e6e1a118e8246d78f3",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_countdown_batch_fragment_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4310089728,
+    "min_ram_available": 7754354688,
+    "max_lane_bytes": 2818048,
+    "elapsed_s": 17.598,
+    "raw_sha256": "2bd8f92467c7152f2584852418a14c1faaf330bb361a3b9eaa410ca3a2f9df23",
+    "summary": [
+      "verification results:: 174 verified, 3 errors"
+    ],
+    "errors": [
+      "error: assertion failed",
+      "error: assertion failed",
+      "error: assertion failed",
+      "note: automatically chose triggers for this expression:",
+      "note:   trigger 1 of 1:",
+      "note: automatically chose triggers for this expression:",
+      "note:   trigger 1 of 1:",
+      "note: Verus printed one or more automatically chosen quantifier triggers",
+      "error: aborting due to 3 previous errors"
+    ],
+    "raw_output": "error: assertion failed\n  --> wasm_countdown_batch_fragment_negative.rs:15:12\n   |\n15 |     assert(extra as nat==extra_of(ent,f0));\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: assertion failed\n  --> wasm_countdown_batch_fragment_negative.rs:90:12\n   |\n90 |     assert(x@[0] as int==r as int-1);\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: assertion failed\n   --> wasm_countdown_batch_fragment_negative.rs:112:12\n    |\n112 |     assert(rt.limits.fuel as int==f0 as int-12*(extra as int));\n    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 174 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_assertions": [
+    {
+      "name": "incorrect_short_batch",
+      "kind": "assertion failed",
+      "file": "wasm_countdown_batch_fragment_negative.rs",
+      "line": 15,
+      "obligation": "assert(extra as nat==extra_of(ent,f0));",
+      "column": 12
+    },
+    {
+      "name": "incorrect_remaining_slot",
+      "kind": "assertion failed",
+      "file": "wasm_countdown_batch_fragment_negative.rs",
+      "line": 90,
+      "obligation": "assert(x@[0] as int==r as int-1);",
+      "column": 12
+    },
+    {
+      "name": "incorrect_prepaid_charge",
+      "kind": "assertion failed",
+      "file": "wasm_countdown_batch_fragment_negative.rs",
+      "line": 112,
+      "obligation": "assert(rt.limits.fuel as int==f0 as int-12*(extra as int));",
+      "column": 12
+    }
+  ],
+  "prior_attempts": [
+    {
+      "reason": "Missing parentheses around a cast before less-than. No solver result and never accepted. Only punctuation in proof assertions changed in the positive overlay; executable input is unchanged.",
+      "observed": {
+        "source": "wasm_countdown_batch_fragment.rs",
+        "source_sha256": "0fbe1274cc248be06341a451f0ac2a7c259b572e9101733bedc0b2d212bed351",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "wasm_countdown_batch_fragment.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4310761472,
+        "min_ram_available": 8172429312,
+        "max_lane_bytes": 2752512,
+        "elapsed_s": 0.755,
+        "raw_sha256": "92fecb284e0d6f50701e17c25c35ec057764a9bfe1bacf7ae157ba8a7bee5279",
+        "summary": [],
+        "errors": [
+          "error: expected `,`",
+          "error: aborting due to 1 previous error"
+        ],
+        "raw_output": "error: expected `,`\n  --> wasm_countdown_batch_fragment.rs:23:31\n   |\n23 |     assert(0<=extra as int<low(ent) as int);\n   |                               ^^^^^\n\nerror: aborting due to 1 previous error\n\n"
+      }
+    },
+    {
+      "reason": "All three intended executable-mutant assertions failed in the initial all-admissible-input negative run, but it also emitted narrowing-cast recommendations at the original raw-slot expressions. Strict gate not accepted. The final negative-only clients use explicit viable (x0,x1,post-checkpoint fuel)=(64,0,756); positive domain and all three executable mutation bytes are unchanged. No diagnostic suppression.",
+      "observed": {
+        "source": "wasm_countdown_batch_fragment_negative.rs",
+        "source_sha256": "c5b2119896ddbcdee6235bc9cb44075618cc440e8ebf5c88a3fa29ed53831ef2",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "wasm_countdown_batch_fragment_negative.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4310376448,
+        "min_ram_available": 7738200064,
+        "max_lane_bytes": 2793472,
+        "elapsed_s": 25.87,
+        "raw_sha256": "7414a80b41c5b90c2edd6aae1a15d26e00ba228c001b4da5597c45089e7e92b7",
+        "summary": [
+          "verification results:: 173 verified, 3 errors"
+        ],
+        "errors": [
+          "error: assertion failed",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "error: assertion failed",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "error: assertion failed",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)",
+          "note: function body check has been running for 2 seconds",
+          "note: function body check finished in 2 seconds",
+          "note: automatically chose triggers for this expression:",
+          "note:   trigger 1 of 1:",
+          "note: automatically chose triggers for this expression:",
+          "note:   trigger 1 of 1:",
+          "note: Verus printed one or more automatically chosen quantifier triggers",
+          "error: aborting due to 3 previous errors"
+        ],
+        "raw_output": "error: assertion failed\n  --> wasm_countdown_batch_fragment_negative.rs:15:12\n   |\n15 |     assert(extra as nat==extra_of(ent,f0));\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:29:10\n   |\n29 |         (x@[0] as u32) as int==low(ent) as int-it.index(),\n   |          ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:32:18\n   |\n32 |         inv(init,x@[0] as u32,x@[1] as u32),\n   |                  ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:35:45\n   |\n35 |             Transition::Next(countdown_head(x@[0] as u32,x@[1] as u32,s)),\n   |                                             ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:36:18\n   |\n36 |     {let ghost r=x@[0] as u32;let ghost c=x@[1] as u32;let ghost j=it.index() as nat;\n   |                  ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:43:7\n   |\n43 | x[0]=(x[0] as u32).wrapping_sub(1u64 as u32) as u64;\n   |       ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:14:12\n   |\n14 | let extra=(x[0] as u32 as u64).wrapping_sub(1).min(62).min(rt.limits.fuel/12);proof{\n   |            ^^^^\n\nerror: assertion failed\n  --> wasm_countdown_batch_fragment_negative.rs:90:12\n   |\n90 |     assert(x@[0] as int==r as int-1);\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:74:10\n   |\n74 |         (x@[0] as u32) as int==low(ent) as int-it.index(),\n   |          ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:77:18\n   |\n77 |         inv(init,x@[0] as u32,x@[1] as u32),\n   |                  ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:80:45\n   |\n80 |             Transition::Next(countdown_head(x@[0] as u32,x@[1] as u32,s)),\n   |                                             ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:81:18\n   |\n81 |     {let ghost r=x@[0] as u32;let ghost c=x@[1] as u32;let ghost j=it.index() as nat;\n   |                  ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:88:7\n   |\n88 | x[0]=(x[0] as u32).wrapping_sub(0u64 as u32) as u64;\n   |       ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n  --> wasm_countdown_batch_fragment_negative.rs:59:12\n   |\n59 | let extra=(x[0] as u32 as u64).wrapping_sub(1).min(63).min(rt.limits.fuel/12);proof{\n   |            ^^^^\n\nerror: assertion failed\n   --> wasm_countdown_batch_fragment_negative.rs:112:12\n    |\n112 |     assert(rt.limits.fuel as int==f0 as int-12*(extra as int));\n    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n   --> wasm_countdown_batch_fragment_negative.rs:119:10\n    |\n119 |         (x@[0] as u32) as int==low(ent) as int-it.index(),\n    |          ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n   --> wasm_countdown_batch_fragment_negative.rs:122:18\n    |\n122 |         inv(init,x@[0] as u32,x@[1] as u32),\n    |                  ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n   --> wasm_countdown_batch_fragment_negative.rs:125:45\n    |\n125 |             Transition::Next(countdown_head(x@[0] as u32,x@[1] as u32,s)),\n    |                                             ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n   --> wasm_countdown_batch_fragment_negative.rs:126:18\n    |\n126 |     {let ghost r=x@[0] as u32;let ghost c=x@[1] as u32;let ghost j=it.index() as nat;\n    |                  ^^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n   --> wasm_countdown_batch_fragment_negative.rs:133:7\n    |\n133 | x[0]=(x[0] as u32).wrapping_sub(1u64 as u32) as u64;\n    |       ^^^^\n\nnote: recommendation not met: value may be out of range of the target type (use `#[verifier::truncate]` on the cast to silence this warning)\n   --> wasm_countdown_batch_fragment_negative.rs:104:12\n    |\n104 | let extra=(x[0] as u32 as u64).wrapping_sub(1).min(63).min(rt.limits.fuel/12);proof{\n    |            ^^^^\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 173 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+      }
+    }
+  ],
+  "negative_scope": "Concrete admitted input, real executable mutants and same false obligations; does not reclassify the first all-domain negative run. A separate verified lemma establishes the witness and charge/bound, and the exact positive-source bytes are unchanged.",
+  "solver_notes": "Only timing and inherited quantifier-trigger notes in the unchanged source semantics are allowed, with raw output retained. No timeout, assumption, unrelated error or unsupported native operation counts.",
+  "proof_count_note": "Shared Wasm/derived invariants are rechecked and must not be added to coverage a second time."
+}

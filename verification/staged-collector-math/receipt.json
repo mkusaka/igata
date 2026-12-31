@@ -1,0 +1,162 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 6,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 9,
+          "name": "wrong_duplicate_accepted"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 13,
+          "name": "wrong_missing_commits"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 18,
+          "name": "wrong_later_error_priority"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 23,
+          "name": "wrong_failure_commits_staged"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 28,
+          "name": "wrong_late_after_seal"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 33,
+          "name": "wrong_arrival_order_output"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 12
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 12
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1371,
+      "sha256": "f8cc4a8b30f0bcd881a1b2ed00879d079800b03ea77a0b9c7379567f90eacbbd"
+    },
+    "positive.rs": {
+      "bytes": 9414,
+      "sha256": "606a6b104090926c00e14d89f98e901ecbaf6488b9b4b6ef11ff12a9b9ffe1a1"
+    }
+  },
+  "limits": [
+    "Abstract outcome/token model assumes complete finite arrivals when claiming complete finalize; no actual worker liveness/schedule, memory bound, backpressure or timeout proof.",
+    "Private staged tokens and prior visible tokens are abstract, not file IO, actual String bytes, errors/rollback atomicity, source extraction or performance.",
+    "No actual runtime/production or benchmark candidate adopted."
+  ],
+  "prior_rejected_attempts": [
+    {
+      "negative_errors": 6,
+      "negative_raw": {
+        "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjk6MTMKICB8CjggfCBwdWIgcHJvb2YgZm4gd3JvbmdfZHVwbGljYXRlX2FjY2VwdGVkKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjkgfCAgICAgZW5zdXJlcyBhbGxvd2VkKHBhcnRpYWwoKSwoMGludCwodHJ1ZSwyMmludCkpKQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMzoxMwogICB8CjEzIHwgICAgIGVuc3VyZXMgZmluYWxpemUocGFydGlhbCgpLHNlcSFbNDJpbnRdKS4xPT1zZXEhWzExaW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoxNCB8IHsKMTUgfCAgICAgaWYgYWxsX2NvbXBsZXRlKHBhcnRpYWwoKS4wKSB7IGFzc2VydChmaWxsZWQocGFydGlhbCgpLjAsMSkpOyB9CiAgIHwgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE4OjEzCiAgIHwKMTggfCAgICAgZW5zdXJlcyBmaW5hbGl6ZShlcnJvcnMoKSxzZXEhWzQyaW50XSkuMj09U29tZSgoMWludCw3N2ludCkpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCjE5IHwgewoyMCB8ICAgICBhc3NlcnQgZm9yYWxsfGk6aW50fCAwPD1pPDIgaW1wbGllcyAjW3RyaWdnZXJdIGZpbGxlZChlcnJvcnMoKS4wLGkpIGJ5IHt9CiAgIHwgICAgIC0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIzOjEzCiAgIHwKMjMgfCAgICAgZW5zdXJlcyBmaW5hbGl6ZShlcnJvcnMoKSxzZXEhWzQyaW50XSkuMT09U2VxOjo8aW50Pjo6ZW1wdHkoKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KMjQgfCB7CjI1IHwgICAgIGFzc2VydCBmb3JhbGx8aTppbnR8IDA8PWk8MiBpbXBsaWVzICNbdHJpZ2dlcl0gZmlsbGVkKGVycm9ycygpLjAsaSkgYnkge30KICAgfCAgICAgLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6Mjg6MTMKICAgfAoyOCB8ICAgICBlbnN1cmVzIGFsbG93ZWQoc2VhbChhbGxfb2soKSksKDJpbnQsKHRydWUsM2ludCkpKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCjI5IHwgewozMCB8ICAgICBhc3NlcnQgZm9yYWxsfGk6aW50fCAwPD1pPDMgaW1wbGllcyAjW3RyaWdnZXJdIGZpbGxlZChhbGxfb2soKS4wLGkpIGJ5IHt9CiAgIHwgICAgIC0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjMzOjEzCiAgIHwKMzIgfCBwdWIgcHJvb2YgZm4gd3JvbmdfYXJyaXZhbF9vcmRlcl9vdXRwdXQoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMzMgfCAgICAgZW5zdXJlcyBydW4oMyx1bm9yZGVyZWRfc3VjY2VzcygpLDMpLjI9PXNlcSFbM2ludCwxaW50LDJpbnRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgpub3RlOiBhdXRvbWF0aWNhbGx5IGNob3NlIHRyaWdnZXJzIGZvciB0aGlzIGV4cHJlc3Npb246CiAgLS0+IHBvc2l0aXZlLnJzOjk3OjUKICAgfAo5NyB8ICAgICBleGlzdHN8aTppbnR8IDA8PWk8ayAmJiBhc19baV0uMD09b3JkaW5hbAogICB8ICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXgoKbm90ZTogICB0cmlnZ2VyIDEgb2YgMToKICAtLT4gcG9zaXRpdmUucnM6OTc6MjkKICAgfAo5NyB8ICAgICBleGlzdHN8aTppbnR8IDA8PWk8ayAmJiBhc19baV0uMD09b3JkaW5hbAogICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl4KCm5vdGU6IGF1dG9tYXRpY2FsbHkgY2hvc2UgdHJpZ2dlcnMgZm9yIHRoaXMgZXhwcmVzc2lvbjoKICAgLS0+IHBvc2l0aXZlLnJzOjEyODoxOQogICAgfAoxMjggfCAgICAgICAgICAgICBsZXQgaj1jaG9vc2V8ajppbnR8IDA8PWo8cCAmJiBhc19bal0uMD09YS4wOwogICAgfCAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCgpub3RlOiAgIHRyaWdnZXIgMSBvZiAxOgogICAtLT4gcG9zaXRpdmUucnM6MTI4OjQzCiAgICB8CjEyOCB8ICAgICAgICAgICAgIGxldCBqPWNob29zZXxqOmludHwgMDw9ajxwICYmIGFzX1tqXS4wPT1hLjA7CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXgoKbm90ZTogYXV0b21hdGljYWxseSBjaG9zZSB0cmlnZ2VycyBmb3IgdGhpcyBleHByZXNzaW9uOgogICAtLT4gcG9zaXRpdmUucnM6MTQyOjI4CiAgICB8CjE0MiB8ICAgICAgICAgICAgICAgICAgICAgYXNzZXJ0KGV4aXN0c3xqOmludHwgMDw9ajxrICYmIGFzX1tqXS4wPT1pKSBieSB7IGFzc2VydChhc19bcCBhcyBpbnRdLjA9PWkpOyB9CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCgpub3RlOiAgIHRyaWdnZXIgMSBvZiAxOgogICAtLT4gcG9zaXRpdmUucnM6MTQyOjUyCiAgICB8CjE0MiB8ICAgICAgICAgICAgICAgICAgICAgYXNzZXJ0KGV4aXN0c3xqOmludHwgMDw9ajxrICYmIGFzX1tqXS4wPT1pKSBieSB7IGFzc2VydChhc19bcCBhcyBpbnRdLjA9PWkpOyB9CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXgoKbm90ZTogYXV0b21hdGljYWxseSBjaG9zZSB0cmlnZ2VycyBmb3IgdGhpcyBleHByZXNzaW9uOgogICAtLT4gcG9zaXRpdmUucnM6MTQ1OjI3CiAgICB8CjE0NSB8ICAgICAgICAgICAgICAgICAgICAgbGV0IGo9Y2hvb3NlfGo6aW50fCAwPD1qPHAgJiYgYXNfW2pdLjA9PWk7CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4KCm5vdGU6ICAgdHJpZ2dlciAxIG9mIDE6CiAgIC0tPiBwb3NpdGl2ZS5yczoxNDU6NTEKICAgIHwKMTQ1IHwgICAgICAgICAgICAgICAgICAgICBsZXQgaj1jaG9vc2V8ajppbnR8IDA8PWo8cCAmJiBhc19bal0uMD09aTsKICAgIHwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl4KCm5vdGU6IGF1dG9tYXRpY2FsbHkgY2hvc2UgdHJpZ2dlcnMgZm9yIHRoaXMgZXhwcmVzc2lvbjoKICAgLS0+IHBvc2l0aXZlLnJzOjE0NjoyOAogICAgfAoxNDYgfCAgICAgICAgICAgICAgICAgICAgIGFzc2VydChleGlzdHN8cTppbnR8IDA8PXE8ayAmJiBhc19bcV0uMD09aSkgYnkgeyBhc3NlcnQoYXNfW2pdLjA9PWkpOyB9CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCgpub3RlOiAgIHRyaWdnZXIgMSBvZiAxOgogICAtLT4gcG9zaXRpdmUucnM6MTQ2OjUyCiAgICB8CjE0NiB8ICAgICAgICAgICAgICAgICAgICAgYXNzZXJ0KGV4aXN0c3xxOmludHwgMDw9cTxrICYmIGFzX1txXS4wPT1pKSBieSB7IGFzc2VydChhc19bal0uMD09aSk7IH0KICAgIHwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eCgpub3RlOiBhdXRvbWF0aWNhbGx5IGNob3NlIHRyaWdnZXJzIGZvciB0aGlzIGV4cHJlc3Npb246CiAgIC0tPiBwb3NpdGl2ZS5yczoxODQ6MTUKICAgIHwKMTg0IHwgICAgICAgICBsZXQgaj1jaG9vc2V8ajppbnR8IDA8PWo8YXNfLmxlbigpICYmIGFzX1tqXS4wPT1pOwogICAgfCAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4KCm5vdGU6ICAgdHJpZ2dlciAxIG9mIDE6CiAgIC0tPiBwb3NpdGl2ZS5yczoxODQ6NDcKICAgIHwKMTg0IHwgICAgICAgICBsZXQgaj1jaG9vc2V8ajppbnR8IDA8PWo8YXNfLmxlbigpICYmIGFzX1tqXS4wPT1pOwogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eCgpub3RlOiBWZXJ1cyBwcmludGVkIG9uZSBvciBtb3JlIGF1dG9tYXRpY2FsbHkgY2hvc2VuIHF1YW50aWZpZXIgdHJpZ2dlcnMKICAgICAgYmVjYXVzZSBpdCBoYWQgbG93IGNvbmZpZGVuY2UgaW4gdGhlIGNob3NlbiB0cmlnZ2Vycy4KICAgICAgVG8gc3VwcHJlc3MgdGhlc2UgbWVzc2FnZXMsIGRvIG9uZSBvZiB0aGUgZm9sbG93aW5nOgogICAgICAgICgxKSBtYW51YWxseSBhbm5vdGF0ZSBhIHNpbmdsZSBkZXNpcmVkIHRyaWdnZXIgdXNpbmcgYCNbdHJpZ2dlcl1gCiAgICAgICAgICAgIChleGFtcGxlOiBgZm9yYWxsfGk6IGludCwgajogaW50fCBmKGkpICYmICNbdHJpZ2dlcl0gZyhpKSAmJiAjW3RyaWdnZXJdIGgoailgKSwKICAgICAgICAoMikgbWFudWFsbHkgYW5ub3RhdGUgbXVsdGlwbGUgZGVzaXJlZCB0cmlnZ2VycyB1c2luZyBgIyFbdHJpZ2dlciAuLi5dYAogICAgICAgICAgICAoZXhhbXBsZTogYGZvcmFsbHxpOiBpbnR8ICMhW3RyaWdnZXIgZihpKV0gIyFbdHJpZ2dlciBnKGkpXSBmKGkpICYmIGcoaSlgKSwKICAgICAgICAoMykgYWNjZXB0IHRoZSBhdXRvbWF0aWNhbGx5IGNob3NlbiB0cmlnZ2VyIHVzaW5nIGAjIVthdXRvXWAKICAgICAgICAgICAgKGV4YW1wbGU6IGBmb3JhbGx8aTogaW50LCBqOiBpbnR8ICMhW2F1dG9dIGYoaSkgJiYgZyhpKSAmJiBoKGopYCkKICAgICAgICAoNCkgdXNlIHRoZSBgLS10cmlnZ2Vycy1tb2RlIHNpbGVudGAgY29tbWFuZC1saW5lIG9wdGlvbiB0byBzdXBwcmVzcyBhbGwgcHJpbnRpbmcgb2YgdHJpZ2dlcnMuCiAgICAgIChOb3RlOiB0cmlnZ2VycyBhcmUgdXNlZCBieSB0aGUgdW5kZXJseWluZyBTTVQgdGhlb3JlbSBwcm92ZXIgdG8gaW5zdGFudGlhdGUgcXVhbnRpZmllcnM7CiAgICAgIHRoZSB0aGVvcmVtIHByb3ZlciBpbnN0YW50aWF0ZXMgYSBxdWFudGlmaWVyIHdoZW5ldmVyIHNvbWUgZXhwcmVzc2lvbiBtYXRjaGVzIHRoZQogICAgICBwYXR0ZXJuIHNwZWNpZmllZCBieSBvbmUgb2YgdGhlIHF1YW50aWZpZXIncyB0cmlnZ2Vycy4pCiAgIC0tPiBwb3NpdGl2ZS5yczoxODQ6MTUKICAgIHwKMTg0IHwgICAgICAgICBsZXQgaj1jaG9vc2V8ajppbnR8IDA8PWo8YXNfLmxlbigpICYmIGFzX1tqXS4wPT1pOwogICAgfCAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4KCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogMTIgdmVyaWZpZWQsIDYgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNiBwcmV2aW91cyBlcnJvcnMKCg==",
+        "bytes": 5938,
+        "sha256": "6b5a9907695b09460566f9b128f1ec63cb9de9fd4cb2a637f385d427f0627325"
+      },
+      "negative_solver_exit": 1,
+      "negative_source": {
+        "bytes": 1371,
+        "sha256": "f8cc4a8b30f0bcd881a1b2ed00879d079800b03ea77a0b9c7379567f90eacbbd"
+      },
+      "negative_verified": 12,
+      "positive_errors": 0,
+      "positive_raw": {
+        "base64": "bm90ZTogYXV0b21hdGljYWxseSBjaG9zZSB0cmlnZ2VycyBmb3IgdGhpcyBleHByZXNzaW9uOgogIC0tPiBwb3NpdGl2ZS5yczo5Nzo1CiAgIHwKOTcgfCAgICAgZXhpc3RzfGk6aW50fCAwPD1pPGsgJiYgYXNfW2ldLjA9PW9yZGluYWwKICAgfCAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4KCm5vdGU6ICAgdHJpZ2dlciAxIG9mIDE6CiAgLS0+IHBvc2l0aXZlLnJzOjk3OjI5CiAgIHwKOTcgfCAgICAgZXhpc3RzfGk6aW50fCAwPD1pPGsgJiYgYXNfW2ldLjA9PW9yZGluYWwKICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eCgpub3RlOiBhdXRvbWF0aWNhbGx5IGNob3NlIHRyaWdnZXJzIGZvciB0aGlzIGV4cHJlc3Npb246CiAgIC0tPiBwb3NpdGl2ZS5yczoxMjg6MTkKICAgIHwKMTI4IHwgICAgICAgICAgICAgbGV0IGo9Y2hvb3NlfGo6aW50fCAwPD1qPHAgJiYgYXNfW2pdLjA9PWEuMDsKICAgIHwgICAgICAgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXgoKbm90ZTogICB0cmlnZ2VyIDEgb2YgMToKICAgLS0+IHBvc2l0aXZlLnJzOjEyODo0MwogICAgfAoxMjggfCAgICAgICAgICAgICBsZXQgaj1jaG9vc2V8ajppbnR8IDA8PWo8cCAmJiBhc19bal0uMD09YS4wOwogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl4KCm5vdGU6IGF1dG9tYXRpY2FsbHkgY2hvc2UgdHJpZ2dlcnMgZm9yIHRoaXMgZXhwcmVzc2lvbjoKICAgLS0+IHBvc2l0aXZlLnJzOjE0MjoyOAogICAgfAoxNDIgfCAgICAgICAgICAgICAgICAgICAgIGFzc2VydChleGlzdHN8ajppbnR8IDA8PWo8ayAmJiBhc19bal0uMD09aSkgYnkgeyBhc3NlcnQoYXNfW3AgYXMgaW50XS4wPT1pKTsgfQogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXgoKbm90ZTogICB0cmlnZ2VyIDEgb2YgMToKICAgLS0+IHBvc2l0aXZlLnJzOjE0Mjo1MgogICAgfAoxNDIgfCAgICAgICAgICAgICAgICAgICAgIGFzc2VydChleGlzdHN8ajppbnR8IDA8PWo8ayAmJiBhc19bal0uMD09aSkgYnkgeyBhc3NlcnQoYXNfW3AgYXMgaW50XS4wPT1pKTsgfQogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl4KCm5vdGU6IGF1dG9tYXRpY2FsbHkgY2hvc2UgdHJpZ2dlcnMgZm9yIHRoaXMgZXhwcmVzc2lvbjoKICAgLS0+IHBvc2l0aXZlLnJzOjE0NToyNwogICAgfAoxNDUgfCAgICAgICAgICAgICAgICAgICAgIGxldCBqPWNob29zZXxqOmludHwgMDw9ajxwICYmIGFzX1tqXS4wPT1pOwogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCgpub3RlOiAgIHRyaWdnZXIgMSBvZiAxOgogICAtLT4gcG9zaXRpdmUucnM6MTQ1OjUxCiAgICB8CjE0NSB8ICAgICAgICAgICAgICAgICAgICAgbGV0IGo9Y2hvb3NlfGo6aW50fCAwPD1qPHAgJiYgYXNfW2pdLjA9PWk7CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgXl5eXl5eCgpub3RlOiBhdXRvbWF0aWNhbGx5IGNob3NlIHRyaWdnZXJzIGZvciB0aGlzIGV4cHJlc3Npb246CiAgIC0tPiBwb3NpdGl2ZS5yczoxNDY6MjgKICAgIHwKMTQ2IHwgICAgICAgICAgICAgICAgICAgICBhc3NlcnQoZXhpc3RzfHE6aW50fCAwPD1xPGsgJiYgYXNfW3FdLjA9PWkpIGJ5IHsgYXNzZXJ0KGFzX1tqXS4wPT1pKTsgfQogICAgfCAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXgoKbm90ZTogICB0cmlnZ2VyIDEgb2YgMToKICAgLS0+IHBvc2l0aXZlLnJzOjE0Njo1MgogICAgfAoxNDYgfCAgICAgICAgICAgICAgICAgICAgIGFzc2VydChleGlzdHN8cTppbnR8IDA8PXE8ayAmJiBhc19bcV0uMD09aSkgYnkgeyBhc3NlcnQoYXNfW2pdLjA9PWkpOyB9CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXgoKbm90ZTogYXV0b21hdGljYWxseSBjaG9zZSB0cmlnZ2VycyBmb3IgdGhpcyBleHByZXNzaW9uOgogICAtLT4gcG9zaXRpdmUucnM6MTg0OjE1CiAgICB8CjE4NCB8ICAgICAgICAgbGV0IGo9Y2hvb3NlfGo6aW50fCAwPD1qPGFzXy5sZW4oKSAmJiBhc19bal0uMD09aTsKICAgIHwgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCgpub3RlOiAgIHRyaWdnZXIgMSBvZiAxOgogICAtLT4gcG9zaXRpdmUucnM6MTg0OjQ3CiAgICB8CjE4NCB8ICAgICAgICAgbGV0IGo9Y2hvb3NlfGo6aW50fCAwPD1qPGFzXy5sZW4oKSAmJiBhc19bal0uMD09aTsKICAgIHwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXgoKbm90ZTogVmVydXMgcHJpbnRlZCBvbmUgb3IgbW9yZSBhdXRvbWF0aWNhbGx5IGNob3NlbiBxdWFudGlmaWVyIHRyaWdnZXJzCiAgICAgIGJlY2F1c2UgaXQgaGFkIGxvdyBjb25maWRlbmNlIGluIHRoZSBjaG9zZW4gdHJpZ2dlcnMuCiAgICAgIFRvIHN1cHByZXNzIHRoZXNlIG1lc3NhZ2VzLCBkbyBvbmUgb2YgdGhlIGZvbGxvd2luZzoKICAgICAgICAoMSkgbWFudWFsbHkgYW5ub3RhdGUgYSBzaW5nbGUgZGVzaXJlZCB0cmlnZ2VyIHVzaW5nIGAjW3RyaWdnZXJdYAogICAgICAgICAgICAoZXhhbXBsZTogYGZvcmFsbHxpOiBpbnQsIGo6IGludHwgZihpKSAmJiAjW3RyaWdnZXJdIGcoaSkgJiYgI1t0cmlnZ2VyXSBoKGopYCksCiAgICAgICAgKDIpIG1hbnVhbGx5IGFubm90YXRlIG11bHRpcGxlIGRlc2lyZWQgdHJpZ2dlcnMgdXNpbmcgYCMhW3RyaWdnZXIgLi4uXWAKICAgICAgICAgICAgKGV4YW1wbGU6IGBmb3JhbGx8aTogaW50fCAjIVt0cmlnZ2VyIGYoaSldICMhW3RyaWdnZXIgZyhpKV0gZihpKSAmJiBnKGkpYCksCiAgICAgICAgKDMpIGFjY2VwdCB0aGUgYXV0b21hdGljYWxseSBjaG9zZW4gdHJpZ2dlciB1c2luZyBgIyFbYXV0b11gCiAgICAgICAgICAgIChleGFtcGxlOiBgZm9yYWxsfGk6IGludCwgajogaW50fCAjIVthdXRvXSBmKGkpICYmIGcoaSkgJiYgaChqKWApCiAgICAgICAgKDQpIHVzZSB0aGUgYC0tdHJpZ2dlcnMtbW9kZSBzaWxlbnRgIGNvbW1hbmQtbGluZSBvcHRpb24gdG8gc3VwcHJlc3MgYWxsIHByaW50aW5nIG9mIHRyaWdnZXJzLgogICAgICAoTm90ZTogdHJpZ2dlcnMgYXJlIHVzZWQgYnkgdGhlIHVuZGVybHlpbmcgU01UIHRoZW9yZW0gcHJvdmVyIHRvIGluc3RhbnRpYXRlIHF1YW50aWZpZXJzOwogICAgICB0aGUgdGhlb3JlbSBwcm92ZXIgaW5zdGFudGlhdGVzIGEgcXVhbnRpZmllciB3aGVuZXZlciBzb21lIGV4cHJlc3Npb24gbWF0Y2hlcyB0aGUKICAgICAgcGF0dGVybiBzcGVjaWZpZWQgYnkgb25lIG9mIHRoZSBxdWFudGlmaWVyJ3MgdHJpZ2dlcnMuKQogICAtLT4gcG9zaXRpdmUucnM6MTg0OjE1CiAgICB8CjE4NCB8ICAgICAgICAgbGV0IGo9Y2hvb3NlfGo6aW50fCAwPD1qPGFzXy5sZW4oKSAmJiBhc19bal0uMD09aTsKICAgIHwgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDEyIHZlcmlmaWVkLCAwIGVycm9ycwo=",
+        "bytes": 3728,
+        "sha256": "2389b4b1cb60dafb88b277b8dda9564f82cf0c219433cf6b83ddf9c75581d2b8"
+      },
+      "positive_solver_exit": 0,
+      "positive_source": {
+        "bytes": 9039,
+        "sha256": "b9eaf2f8ef2d38c4f627926be83566fb9ef7c58b14ebfaf794471249ea42cae6"
+      },
+      "positive_verified": 12,
+      "reason": "Strict receipt refused because both logs report low-confidence automatically chosen triggers, despite solver counts.",
+      "source_delta_to_second": "--- prior-positive.rs\n+++ next-positive.rs\n@@ -93,8 +93,9 @@\n     (forall|i:int| 0<=i<as_.len() ==> #[trigger] valid_ordinal(as_[i],n)) &&\n     (forall|i:int,j:int| 0<=i<j<as_.len() ==> #[trigger] distinct(as_,i,j))\n }\n+pub open spec fn ordinal_at(as_:Seq<Arrival>,i:int)->int { as_[i].0 }\n pub open spec fn seen(as_:Seq<Arrival>,ordinal:int,k:nat)->bool {\n-    exists|i:int| 0<=i<k && as_[i].0==ordinal\n+    exists|i:int| 0<=i<k && #[trigger] ordinal_at(as_,i)==ordinal\n }\n pub open spec fn arrived(c:Collector,as_:Seq<Arrival>,i:int)->bool {\n     c.0[as_[i].0]==Some(as_[i].1)\n@@ -125,7 +126,7 @@\n         let old=run(n,as_,p);let new=run(n,as_,k);\n         assert(valid_ordinal(a,n));\n         if seen(as_,a.0,p) {\n-            let j=choose|j:int| 0<=j<p && as_[j].0==a.0;\n+            let j=choose|j:int| 0<=j<p && #[trigger] ordinal_at(as_,j)==a.0;\n             assert(distinct(as_,j,p as int));\n         }\n         assert(absent_if_unseen(old,as_,a.0,p));assert(old.0[a.0].is_none());\n@@ -139,11 +140,11 @@\n         assert forall|i:int| 0<=i<n implies #[trigger] absent_if_unseen(new,as_,i,k) by {\n             if !seen(as_,i,k) {\n                 if i==a.0 {\n-                    assert(exists|j:int| 0<=j<k && as_[j].0==i) by { assert(as_[p as int].0==i); }\n+                    assert(exists|j:int| 0<=j<k && #[trigger] ordinal_at(as_,j)==i) by { assert(as_[p as int].0==i); }\n                 }\n                 if seen(as_,i,p) {\n-                    let j=choose|j:int| 0<=j<p && as_[j].0==i;\n-                    assert(exists|q:int| 0<=q<k && as_[q].0==i) by { assert(as_[j].0==i); }\n+                    let j=choose|j:int| 0<=j<p && #[trigger] ordinal_at(as_,j)==i;\n+                    assert(exists|q:int| 0<=q<k && #[trigger] ordinal_at(as_,q)==i) by { assert(as_[j].0==i); }\n                 }\n                 assert(absent_if_unseen(old,as_,i,p));assert(new.0[i]==old.0[i]);\n             }\n@@ -181,7 +182,7 @@\n     lemma_run(n,as_,as_.len());let c=run(n,as_,as_.len());\n     assert forall|i:int| 0<=i<n implies #[trigger] filled(c.0,i) by {\n         assert(seen(as_,i,as_.len()));\n-        let j=choose|j:int| 0<=j<as_.len() && as_[j].0==i;\n+        let j=choose|j:int| 0<=j<as_.len() && #[trigger] ordinal_at(as_,j)==i;\n         assert(arrived(c,as_,j));\n     }\n     lemma_finalize(c,n,prior);\n"
+    },
+    {
+      "negative_executed": false,
+      "negative_source": {
+        "bytes": 1371,
+        "sha256": "f8cc4a8b30f0bcd881a1b2ed00879d079800b03ea77a0b9c7379567f90eacbbd"
+      },
+      "positive_errors": 1,
+      "positive_raw": {
+        "base64": "ZXJyb3I6IGFzc2VydGlvbiBmYWlsZWQKICAgLS0+IHBvc2l0aXZlLnJzOjE0MzoyOAogICAgfAoxNDMgfCAgICAgICAgICAgICAgICAgICAgIGFzc2VydChleGlzdHN8ajppbnR8IDA8PWo8ayAmJiAjW3RyaWdnZXJdIG9yZGluYWxfYXQoYXNfLGopPT1pKSBieSB7IGFzc2VydChhc19bcCBhcyBpbnRdLjA9PWkpOyB9CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gYXNzZXJ0aW9uIGZhaWxlZAoKbm90ZTogcmVjb21tZW5kYXRpb24gbm90IG1ldAogICAtLT4gcG9zaXRpdmUucnM6MTM3OjI0CiAgICB8CjEzNyB8ICAgICAgICAgICAgICAgICBhc3NlcnQobmV3LjBbYXNfW2ldLjBdPT1vbGQuMFthc19baV0uMF0pOwogICAgfCAgICAgICAgICAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXgogICAgfAogICAtLT4gc2VxLnJzOjk4MDoxMgogICAgfAogICAgPSBub3RlOiByZWNvbW1lbmRhdGlvbiBub3QgbWV0Cgpub3RlOiByZWNvbW1lbmRhdGlvbiBub3QgbWV0CiAgIC0tPiBwb3NpdGl2ZS5yczoxMzc6NDEKICAgIHwKMTM3IHwgICAgICAgICAgICAgICAgIGFzc2VydChuZXcuMFthc19baV0uMF09PW9sZC4wW2FzX1tpXS4wXSk7CiAgICB8ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl4KICAgIHwKICAgLS0+IHNlcS5yczo5ODA6MTIKICAgIHwKICAgID0gbm90ZTogcmVjb21tZW5kYXRpb24gbm90IG1ldAoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMSB2ZXJpZmllZCwgMSBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byAxIHByZXZpb3VzIGVycm9yCgo=",
+        "bytes": 869,
+        "sha256": "96abc2a159898a9de321074b7ade375523d8da8418f9b3c6dead2929cdc388dd"
+      },
+      "positive_solver_exit": 1,
+      "positive_source": {
+        "bytes": 9229,
+        "sha256": "dcb1ed6b327922e841c07930a63af86a3219c6ccb5bc135c8b63336fbe4eb248"
+      },
+      "positive_verified": 11,
+      "reason": "Explicit ordinal alias trigger attempt needs existing-range and existential witness instantiation; one assertion and recommendation notes, unaccepted.",
+      "source_delta_to_final": "--- prior-positive.rs\n+++ next-positive.rs\n@@ -134,17 +134,22 @@\n         assert forall|i:int| 0<=i<k implies #[trigger] arrived(new,as_,i) by {\n             if i!=p as int {\n                 assert(arrived(old,as_,i));assert(distinct(as_,i,p as int));\n+                assert(valid_ordinal(as_[i],n));\n                 assert(new.0[as_[i].0]==old.0[as_[i].0]);\n             }\n         }\n         assert forall|i:int| 0<=i<n implies #[trigger] absent_if_unseen(new,as_,i,k) by {\n             if !seen(as_,i,k) {\n                 if i==a.0 {\n-                    assert(exists|j:int| 0<=j<k && #[trigger] ordinal_at(as_,j)==i) by { assert(as_[p as int].0==i); }\n+                    assert(exists|j:int| 0<=j<k && #[trigger] ordinal_at(as_,j)==i) by {\n+                        assert(ordinal_at(as_,p as int)==i);assert(0<=p<k);\n+                    }\n                 }\n                 if seen(as_,i,p) {\n                     let j=choose|j:int| 0<=j<p && #[trigger] ordinal_at(as_,j)==i;\n-                    assert(exists|q:int| 0<=q<k && #[trigger] ordinal_at(as_,q)==i) by { assert(as_[j].0==i); }\n+                    assert(exists|q:int| 0<=q<k && #[trigger] ordinal_at(as_,q)==i) by {\n+                        assert(ordinal_at(as_,j)==i);assert(0<=j<k);\n+                    }\n                 }\n                 assert(absent_if_unseen(old,as_,i,p));assert(new.0[i]==old.0[i]);\n             }\n"
+    }
+  ],
+  "properties": [
+    "Start with all slots absent and private staged prefix empty. Accept only a valid in-range not-yet-filled ordinal when unsealed. Inserting one exact outcome preserves the other arrivals.",
+    "Drain through contiguous success slots only, in exact ordinal order, increasing cursor with bounded mathematical step count. At sufficient bound, stop only at end, missing slot or validation error.",
+    "Every supplied distinct valid arrival is stored exactly; an unseen ordinal remains absent. A complete supplied history covers every slot. Out-of-order [2,0,1] success yields staged [1,2,3], and later-before-earlier error arrival stops at earlier ordinal.",
+    "While any result is missing, finalize keeps prior output and reports pending. After all validation outcomes are supplied, all-success prefix commits staged tokens; otherwise choose earliest validation error ordinal and exact diagnostic token and keep prior visible tokens. Sealing a complete collector prevents late acceptance."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjk6MTMKICB8CjggfCBwdWIgcHJvb2YgZm4gd3JvbmdfZHVwbGljYXRlX2FjY2VwdGVkKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjkgfCAgICAgZW5zdXJlcyBhbGxvd2VkKHBhcnRpYWwoKSwoMGludCwodHJ1ZSwyMmludCkpKQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMzoxMwogICB8CjEzIHwgICAgIGVuc3VyZXMgZmluYWxpemUocGFydGlhbCgpLHNlcSFbNDJpbnRdKS4xPT1zZXEhWzExaW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoxNCB8IHsKMTUgfCAgICAgaWYgYWxsX2NvbXBsZXRlKHBhcnRpYWwoKS4wKSB7IGFzc2VydChmaWxsZWQocGFydGlhbCgpLjAsMSkpOyB9CiAgIHwgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE4OjEzCiAgIHwKMTggfCAgICAgZW5zdXJlcyBmaW5hbGl6ZShlcnJvcnMoKSxzZXEhWzQyaW50XSkuMj09U29tZSgoMWludCw3N2ludCkpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCjE5IHwgewoyMCB8ICAgICBhc3NlcnQgZm9yYWxsfGk6aW50fCAwPD1pPDIgaW1wbGllcyAjW3RyaWdnZXJdIGZpbGxlZChlcnJvcnMoKS4wLGkpIGJ5IHt9CiAgIHwgICAgIC0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIzOjEzCiAgIHwKMjMgfCAgICAgZW5zdXJlcyBmaW5hbGl6ZShlcnJvcnMoKSxzZXEhWzQyaW50XSkuMT09U2VxOjo8aW50Pjo6ZW1wdHkoKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KMjQgfCB7CjI1IHwgICAgIGFzc2VydCBmb3JhbGx8aTppbnR8IDA8PWk8MiBpbXBsaWVzICNbdHJpZ2dlcl0gZmlsbGVkKGVycm9ycygpLjAsaSkgYnkge30KICAgfCAgICAgLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6Mjg6MTMKICAgfAoyOCB8ICAgICBlbnN1cmVzIGFsbG93ZWQoc2VhbChhbGxfb2soKSksKDJpbnQsKHRydWUsM2ludCkpKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCjI5IHwgewozMCB8ICAgICBhc3NlcnQgZm9yYWxsfGk6aW50fCAwPD1pPDMgaW1wbGllcyAjW3RyaWdnZXJdIGZpbGxlZChhbGxfb2soKS4wLGkpIGJ5IHt9CiAgIHwgICAgIC0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjMzOjEzCiAgIHwKMzIgfCBwdWIgcHJvb2YgZm4gd3JvbmdfYXJyaXZhbF9vcmRlcl9vdXRwdXQoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMzMgfCAgICAgZW5zdXJlcyBydW4oMyx1bm9yZGVyZWRfc3VjY2VzcygpLDMpLjI9PXNlcSFbM2ludCwxaW50LDJpbnRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDEyIHZlcmlmaWVkLCA2IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDYgcHJldmlvdXMgZXJyb3JzCgo=",
+      "bytes": 2255,
+      "sha256": "14c75443b61aa97b1e7f8e92c28e7ea95c28b59d1335d13ad9b5c150d821641e"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMiB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "0ce52f04342b0949d299302e16295572d81fef28680366f111ca22f96471c812"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7977620,
+    "mem_available_kib_before": 8035156,
+    "scratch_after_bytes": 13085,
+    "tmp_free_after": 4310421504,
+    "tmp_free_before": 4310429696,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Abstract ordinal staged-prefix collector over supplied finite in-range distinct arrivals, private token staging and explicit finalize after validation. No actual IO/thread/scheduler/stream or implementation claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "status": "verified_independent_generic_unary_vector_relation_projection",
+  "scope": "Reusable source-only unary vector frame relation projection for 16-byte vector stack and arbitrary abstract Store S. Caller-specified supported/allowed relations, successful result replaces exactly top vector and preserves prefix/locals/Store, pc+1. Invalid shape/OutsideProvenDomain/RejectedChoice distinct, permitted distinct results produce distinct Next. Generic relation alone does not prove any Wasm instruction, actual compiler/runtime/fuel/trap/native state; specific separately proved value relations must instantiate it.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {},
+  "base_verified_obligations": 0,
+  "observed_additional_logical_obligations": 5,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_unary_relation_projection.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_unary_relation_projection.rs"
+    ],
+    "sha256": "c5930a5e281f7c479d8f4cc13a0645b816f4e41ce8e7ee79746af8c7ad37fd67",
+    "verified": 5,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "7b5e4fff93ae53089ff1e2be33e185bf9a66d29ecafabd0b6f458d69d7ab3e26"
+  },
+  "negative_acceptance": "exit1 exactly eight named incorrect postconditions; other errors/warnings/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_unary_relation_projection_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_unary_relation_projection_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_unary_relation_projection_negative.rs"
+      ],
+      "sha256": "aac341093156bf9f73b361f68edeb35cc79ca580ecb2b6e43b6cc08b38a9c618",
+      "verified": 5,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "4d9fc7f1fc95e7d793df095d7a094435fae5096d689476a82a7cfcdf0442d82e",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_unary_relation_keeps_pc",
+          "line": 8,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_changes_store",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_changes_locals",
+          "line": 16,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_discards_prefix",
+          "line": 20,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_outside_is_invalid",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_rejected_is_outside",
+          "line": 28,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_invalid_is_rejected",
+          "line": 32,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_relation_erases_choices",
+          "line": 36,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

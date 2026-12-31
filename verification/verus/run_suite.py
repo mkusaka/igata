@@ -212,8 +212,8 @@ NAMED_NEGATIVE_SOURCES = {
 # Only this pinned source contains two true auxiliary witness proofs. Their
 # actual 44 verified obligations include both helpers, versus 42 positive
 # obligations in the independent model. Neither helper may be rejected.
-NAMED_NEGATIVE_WITNESSES = {'w03_argument_list_negative.rs': {'planned_one_is_valid', 'checked_element'}}
-NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
+NAMED_NEGATIVE_WITNESSES = {'w03_argument_list_negative.rs': {'planned_one_is_valid', 'checked_element'}, 'wasm_countdown_batch_fragment_negative.rs': {'concrete_counterexample_is_admitted'}}
+NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44, 'wasm_countdown_batch_fragment_negative.rs':174}
 # A separate historical executable body-mutation family, not a proof-fn
 # false-contract family. Its exact negative overlay is admitted by digest.
 HISTORICAL_EXECUTABLE_NEGATIVES = {
@@ -251,6 +251,20 @@ HISTORICAL_CONTRACT_CLIENT_NEGATIVES = {
         ('incorrect_unrelated_slot_overwritten',15,13),
     )),
 }
+# Exact historical countdown executable mutants: assertions, not false spec
+# postconditions. Only these digest-pinned primary source spans are admitted.
+HISTORICAL_BATCH_ASSERTION_NEGATIVES = {
+    'wasm_countdown_batch_fragment_negative.rs': ('c3b4b48ba2ed7c4de429b139fb365a3f2a67ba4299d722e6e1a118e8246d78f3', (
+        ('incorrect_short_batch',15,12),
+        ('incorrect_remaining_slot',90,12),
+        ('incorrect_prepaid_charge',112,12),
+    )),
+}
+F32_BATCH_ASSERTIONS = {
+    'incorrect_short_batch': 'assert(extra as nat==extra_of(ent,f0));',
+    'incorrect_remaining_slot': 'assert(x@[0] as int==r as int-1);',
+    'incorrect_prepaid_charge': 'assert(rt.limits.fuel as int==f0 as int-12*(extra as int));',
+}
 EXECUTABLE_NEGATIVE_FN = re.compile(r'(?m)^fn\s+([A-Za-z_]\w*)\s*\(')
 
 
@@ -266,6 +280,14 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'staged-collector-math'/'negative.rs').resolve(): ('f8cc4a8b30f0bcd881a1b2ed00879d079800b03ea77a0b9c7379567f90eacbbd', (
+        ('wrong_duplicate_accepted',9,13),
+        ('wrong_missing_commits',13,13),
+        ('wrong_later_error_priority',18,13),
+        ('wrong_failure_commits_staged',23,13),
+        ('wrong_late_after_seal',28,13),
+        ('wrong_arrival_order_output',33,13),
+    )),
     (VERIFICATION/'flush-threshold-math'/'negative.rs').resolve(): ('a8bd661f651b1927bc3fde0a33b1a98549c0a39e8d7c98ce44e2f5cf6af9cc95', (
         ('wrong_equal_threshold_flushes',10,13),
         ('wrong_oversized_buffer_part_disallowed',15,13),
@@ -367,7 +389,7 @@ ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECOR
 def named_negative_record(target: Path):
     if target.resolve() in ABSTRACT_NEGATIVE_RECORDS:
         return ABSTRACT_NEGATIVE_RECORDS[target.resolve()]
-    return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name) or HISTORICAL_CONTRACT_CLIENT_NEGATIVES.get(target.name)
+    return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name) or HISTORICAL_CONTRACT_CLIENT_NEGATIVES.get(target.name) or HISTORICAL_BATCH_ASSERTION_NEGATIVES.get(target.name)
 
 
 def negative_source_functions(target: Path, source: str):
@@ -376,6 +398,9 @@ def negative_source_functions(target: Path, source: str):
         # The registered digest and exact target path/span remain mandatory.
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in re.finditer(r'(?m)^    fn\s+([A-Za-z_]\w*)\s*\(', source)]
+    if target.name in HISTORICAL_BATCH_ASSERTION_NEGATIVES:
+        return [(source.count('\n', 0, m.start()) + 1, m.group(1))
+                for m in re.finditer(r'(?m)^pub (?:proof )?fn\s+([A-Za-z_]\w*)\s*\(', source)]
     if target.name in HISTORICAL_EXECUTABLE_NEGATIVES or target.name in HISTORICAL_CONTRACT_CLIENT_NEGATIVES:
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in EXECUTABLE_NEGATIVE_FN.finditer(source)]
@@ -423,9 +448,10 @@ def checked_summary(code: int, log: str, target: Path, source: str,
     # The prior cast-advice/rlimit runs were not accepted. Never count them here.
     realloc_minima={'w03_realloc_slots.rs':182,'w03_realloc_slots_witness.rs':187,'w03_realloc_slots_negative.rs':187}
     realloc_minima.update({'w03_realloc_contract.rs':184,'w03_realloc_contract_consumer.rs':186,'w03_realloc_contract_consumer_negative.rs':186})
+    realloc_minima.update({'wasm_countdown_batch_fragment.rs':170,'wasm_countdown_batch_fragment_negative.rs':174})
     if target.name in realloc_minima:
         if verified!=realloc_minima[target.name] or re.search(r'(?mi)^\s*(warning:|note: recommendation not met:)|rlimit',log):
-            raise ValueError('historical realloc slice has unexpected count or advice/limit diagnostic')
+            raise ValueError('historical executable slice has unexpected count or advice/limit diagnostic')
     diagnostics = list(ERROR.finditer(log))
     if not negative:
         if code != 0 or errors or diagnostics or verified < minimum:
@@ -443,7 +469,8 @@ def checked_summary(code: int, log: str, target: Path, source: str,
         if category.startswith('aborting due to '):
             continue
         mixed_client = target.name in HISTORICAL_CONTRACT_CLIENT_NEGATIVES
-        if category != 'postcondition not satisfied' and not (mixed_client and category == 'precondition not satisfied'):
+        batch_assertion = target.name in HISTORICAL_BATCH_ASSERTION_NEGATIVES
+        if category != 'postcondition not satisfied' and not (mixed_client and category == 'precondition not satisfied') and not (batch_assertion and category == 'assertion failed'):
             raise ValueError('negative produced an unrelated diagnostic: ' + category)
         block = log[error.end():diagnostics[i+1].start() if i+1 < len(diagnostics) else len(log)]
         loc = LOCATION.search(block)
@@ -461,7 +488,11 @@ def checked_summary(code: int, log: str, target: Path, source: str,
         containing = [name for start, name in functions if start <= line]
         if not containing or containing[-1] not in expected:
             raise ValueError('negative did not fail its intended obligation')
-        if mixed_client and containing[-1] == 'incorrect_short_access':
+        if batch_assertion:
+            obligation=F32_BATCH_ASSERTIONS[containing[-1]]
+            if category!='assertion failed' or source.splitlines()[line-1].strip()!=obligation or obligation not in block or 'assertion failed' not in block:
+                raise ValueError('historical countdown mutant failed outside its exact executable assertion')
+        elif mixed_client and containing[-1] == 'incorrect_short_access':
             if category != 'precondition not satisfied' or 'failed precondition' not in block:
                 raise ValueError('historical realloc client did not reject short access')
             origin = re.search(r'(?m)^\s*::: (.+?):10:14\s*$', block)
@@ -1106,6 +1137,22 @@ def check_recorded_realloc_contract(doc):
     except (KeyError,TypeError,ValueError,OSError):return False
 
 
+def check_recorded_countdown_batch(doc):
+    try:
+        pins=doc['files_sha256'];expected={'generate_countdown_batch_fragment.py','wasm_countdown_batch_fragment.rs','wasm_countdown_batch_fragment_negative.rs','wasm_countdown_derived.rs','wasm_semantics.rs','generate_countdown_loop_invariant.py','wasm_countdown_derived_evidence.json'}
+        if set(pins)!=expected or any(sha((VERIFICATION/n).read_bytes())!=h for n,h in pins.items()):return False
+        origin=doc['origin'];shape=doc['shape_and_erasure']
+        if sha((VERIFICATION/'countdown_initial_evidence.json').read_bytes())!=origin['tracked_historical_receipt_sha256'] or origin['new_compilation_or_ordinary_run'] is not False or origin['matching_historical_provenance_fields']!=13:return False
+        if shape['positive_sha256']!=pins['wasm_countdown_batch_fragment.rs'] or shape['negative_sha256']!=pins['wasm_countdown_batch_fragment_negative.rs'] or len(shape['rejects'])!=16 or len(set(shape['rejects']))!=16 or shape['historical_fragment_sha256']!=origin['checked_fragment'][2]:return False
+        for kind,name,count,code in [('positive','wasm_countdown_batch_fragment.rs',170,0),('negative','wasm_countdown_batch_fragment_negative.rs',174,1)]:
+            run=doc[kind];raw=run['raw_output'];target=VERIFICATION/name
+            if run['source']!=name or run['source_sha256']!=pins[name] or sha(raw.encode())!=run['raw_sha256'] or run['exit']!=code or run['guard'] is not None:return False
+            projected=raw.replace('--> '+name+':','--> '+str(target)+':')
+            if checked_summary(code,projected,target,target.read_text(),bool(code),count)['verified']!=count:return False
+        return [(x['name'],x['line'],x['column']) for x in doc['strict_negative_assertions']]==list(HISTORICAL_BATCH_ASSERTION_NEGATIVES['wasm_countdown_batch_fragment_negative.rs'][1])
+    except (KeyError,TypeError,ValueError,OSError):return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -1179,6 +1226,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_relation_steps.rs',450,[(VERIFICATION / 'wasm_simd_float_relation_steps_negative.rs',10)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_trunc.rs', 464, [(VERIFICATION / 'wasm_simd_float_relaxed_trunc_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_float_numeric_steps.rs',473,[(VERIFICATION / 'wasm_simd_float_numeric_steps_negative.rs',9)]),
+        (VERIFICATION / 'wasm_simd_unary_relation_projection.rs',5,[(VERIFICATION / 'wasm_simd_unary_relation_projection_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_select.rs', 194, [(VERIFICATION / 'wasm_simd_relaxed_select_negative.rs', 9)]),
         (VERIFICATION / 'wasm_simd_select_steps.rs',201,[(VERIFICATION / 'wasm_simd_select_steps_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15.rs', 215, [(VERIFICATION / 'wasm_simd_relaxed_q15_basic_negative.rs', 8)]),
@@ -1222,6 +1271,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_store_window_meter.rs',188,[(VERIFICATION / 'wasm_meter_schedule_negative.rs',5)]),
         (VERIFICATION / 'wasm_copy_sequence_meter.rs',197,[]),
         (VERIFICATION / 'wasm_countdown_derived.rs',168,[(VERIFICATION / 'wasm_countdown_derived_negative.rs',4)]),
+        (VERIFICATION / 'wasm_countdown_batch_fragment.rs',170,[(VERIFICATION / 'wasm_countdown_batch_fragment_negative.rs',3)]),
         (VERIFICATION / 'wasm_contiguous_fill.rs',176,[(VERIFICATION / 'wasm_contiguous_fill_negative.rs',5)]),
         (VERIFICATION / 'wasm_contiguous_fill_wrap.rs',185,[(VERIFICATION / 'wasm_contiguous_fill_wrap_negative.rs',5)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
@@ -1379,6 +1429,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     derived_ok=sha(derived_bytes)=='1996b91c0975159d9615498fce6ca0dc4a01bebd2fd013139785f5144c642c52' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in derived_doc['source_sha256'].items()) and all(sha((ROOT/derived_doc[k]['path']).read_bytes())==derived_doc[k]['sha256'] for k in ('fixture_host','older_fixed_emitted_proof')) and derived_code==0 and derived_mark=={'plan':derived_doc['inferred_plan'],'rejections':derived_doc['generator_rejects'],'overlay_sha256':derived_doc['source_sha256']['wasm_countdown_derived.rs']}
     receipt['historical_executable_fragments']['countdown_derived_reference']={'scope':'exact original WAT affine CFG reference invariant/rank and executable reference loop only; no new emitted-body reconstruction, production generator, native or fuel proof','receipt_sha256':sha(derived_bytes),'origin_exit':derived_code,'origin_log_sha256':sha(derived_log.encode()),'status':'recorded_origin_pass' if derived_ok else 'fail'}
     success=success and derived_ok
+    batch_bytes=(VERIFICATION/'wasm_countdown_batch_fragment_evidence.json').read_bytes()
+    batch_ok=derived_ok and sha(batch_bytes)=='8a3639068bad156e75893ebe8d2d66ed4b1baf55634fecea581cc8ce3ed964e9' and check_recorded_countdown_batch(json.loads(batch_bytes))
+    receipt['historical_executable_fragments']['countdown_batch_fragment']={'scope':'recorded historical 247-byte post-successful-tick executable fragment and source-derived invariant, concrete executable assertion mutants; old guest not regenerated nor fresh outer/native/fuel-poll equivalence','receipt_sha256':sha(batch_bytes),'status':'recorded_origin_pass' if batch_ok else 'fail'}
+    success=success and batch_ok
     fill_bytes=(VERIFICATION/'wasm_contiguous_fill_evidence.json').read_bytes();fill_doc=json.loads(fill_bytes)
     fill_code,fill_log=execute([sys.executable,'-B',str(VERIFICATION/'check_wasm_contiguous_fill.py')],out/'contiguous-fill-origin.log',args.case_timeout)
     try:fill_mark=ast.literal_eval(fill_log) if len(fill_log)<4096 else {}
@@ -1427,6 +1481,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'sort-order-math'/'positive.rs',False,7),(VERIFICATION/'sort-order-math'/'negative.rs',True,7)])
     source_cuts.extend([(VERIFICATION/'emit-events-math'/'positive.rs',False,16),(VERIFICATION/'emit-events-math'/'negative.rs',True,16)])
     source_cuts.extend([(VERIFICATION/'flush-threshold-math'/'positive.rs',False,10),(VERIFICATION/'flush-threshold-math'/'negative.rs',True,10)])
+    source_cuts.extend([(VERIFICATION/'staged-collector-math'/'positive.rs',False,12),(VERIFICATION/'staged-collector-math'/'negative.rs',True,12)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

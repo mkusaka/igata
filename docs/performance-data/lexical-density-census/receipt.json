@@ -1,0 +1,67 @@
+{
+  "G_R_actual_rejected_receipt_sha256": "1b9f582394663d0b90c4faa9175a1dc9e1ee8bb4c8ad963b729e7f9aac57e096",
+  "G_R_prior_actual_run": 53036185449,
+  "actual_exit": 0,
+  "actual_stdout": {
+    "bytes": 5427,
+    "sha256": "cc0c34943208552c491291e006c7e7c7def8d87f457723bd38d0f4c697f798e1"
+  },
+  "decision": "Even optimistic matched-shell gross estimates for Mpy and SQLite are far smaller than their original 10x long size gaps; QJS gross close/above threshold but net and provenance unknown. Do not claim a simple helper-family extension solves long density.",
+  "limits": [
+    "Previous C09 exact tree digests are historical verified evidence; this scan checked all retained part-byte sums, not a new full-tree hash or generated execution.",
+    "Shell scanner is lexical, not Rust AST or source-provenance; actual i32.add helper call counts differ on three workloads.",
+    "Gross hypothetical method-envelope shortening counts assume fixed helper names, no helper definition overhead, overlap correction, semantic admissibility or actual normalized equivalence. Not a strict achievable net bound.",
+    "Baseline long size gaps are from later exact G/R A source sizes on its runner; C09 lexical patterns are historical retained source, not a new exact C09-vs-G/R source proof.",
+    "No performance measurement or production adoption."
+  ],
+  "observed_cpu_s": 0.959954,
+  "observed_wall_s": 0.9259224289999111,
+  "prior_C09_published_evidence": {
+    "compiler_binary_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+    "compiler_build_revision": "611ac5bbb2ac7c6eb39e382db68a9971f06a4a8f87f0b3bbab6f88d885fa7d56",
+    "fixtures": {
+      "graphviz.wasm": {
+        "historical_generated_full_tree_sha256": "cb1f8f1bbad3f9698aebcd0b1f69affb8c79c36e1dd371a7138181e2ada65521",
+        "observed_part_bytes_matches_prior": true,
+        "wasm_bytes": 1507296,
+        "wasm_sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e"
+      },
+      "lua.wasm": {
+        "historical_generated_full_tree_sha256": "0a0ea8e1f4a4015a0a8ee46be61f5e41b3e70c51591a48a6ef1081307297c5b7",
+        "observed_part_bytes_matches_prior": true,
+        "wasm_bytes": 520025,
+        "wasm_sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+      },
+      "mpy.wasm": {
+        "historical_generated_full_tree_sha256": "2c0101f8d836a9963ce71e242580e8092787c1f7d2cc36ae36086a28821cb946",
+        "observed_part_bytes_matches_prior": true,
+        "wasm_bytes": 1117330,
+        "wasm_sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4"
+      },
+      "qjs.wasm": {
+        "historical_generated_full_tree_sha256": "3a3f1a1da53b887fd846eced4dc9d617edcad1a53808c339a76be2a5a5463f11",
+        "observed_part_bytes_matches_prior": true,
+        "wasm_bytes": 1151919,
+        "wasm_sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2"
+      },
+      "sqlite3.wasm": {
+        "historical_generated_full_tree_sha256": "edc7e846342b4147840b17a97ffcad110be0607186db2b5ca31df74cd05880a8",
+        "observed_part_bytes_matches_prior": true,
+        "wasm_bytes": 909466,
+        "wasm_sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5"
+      }
+    },
+    "remote_revision": "e95cd273f833615012e6ba032828c0862a316118bcbeb837a4a10adcdfaa4194",
+    "repo_relative_path": "docs/performance-data/generation-determinism/evidence.json",
+    "sha256": "bcd5c72ecaa014e4f4d6e831f8593467a3146da47cae04a7d94c0ccbb4b729c5",
+    "verified_local_tree": "795d4a459025ba3a28a8171efd0c3914dfcad3914e831de59ac46dea2c6fc557"
+  },
+  "reproducer": {
+    "bytes": 4835,
+    "portable_paths_only_adaptation": true,
+    "reproducer_rerun": false,
+    "sha256": "37c3e4edc6516c64b4b595c2bc215be9fb8b31f49d1f6156c7dc325445bf84a1"
+  },
+  "scope": "Authorized read-only existing C09 part Rust lexical typed-method shell census, no source generation, no actual candidate, no compiler or benchmark.",
+  "stored_stdout_method": "Observed public-safe aggregate JSON line transcribed from exact tool stdout; no original generated Rust content included. The line contains all observed marker, match, reject, gross envelope and cross-check counts."
+}
