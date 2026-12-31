@@ -242,7 +242,8 @@ static inline const char *igata_error(uint32_t code) {
         "DeadlineExceeded", "Cancelled", "NullReference", "ArrayOutOfBounds",
         "UnalignedAtomic", "WaitOnUnsharedMemory", "IndirectCallTypeMismatch",
         "UninitializedElement", "UnknownImport", "UncaughtException",
-        "InvalidException", "HostException", "Exit"
+        "InvalidException", "HostException", "Exit", "ComponentLocked",
+        "UnhandledSuspension"
     };
     return code < sizeof names / sizeof names[0] ? names[code] : "GuestTrap";
 }

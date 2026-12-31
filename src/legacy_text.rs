@@ -33,7 +33,7 @@ pub fn normalize(text: &str) -> Result<Cow<'_, str>, String> {
         if word == "thread.spawn" {
             edits.push((at, at + word.len(), "thread.spawn-ref"));
         } else if word == "thread.hw_concurrency" {
-            edits.push((at, at + word.len(), "thread.available-parallelism"));
+            edits.push((at, at + word.len(), "thread.available_parallelism"));
         }
         if word == "acq_rel" {
             edits.push((at, at + word.len(), "acqrel"));

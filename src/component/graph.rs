@@ -21,6 +21,7 @@ pub(super) struct Graph<'a> {
     expanded: usize,
     schema_cost: usize,
     witness: usize,
+    legacy_shared_draft: bool,
 }
 
 #[derive(Clone)]
@@ -133,6 +134,13 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
 }
 
 impl<'a> Graph<'a> {
+    pub(super) fn with_legacy_shared_draft(legacy_shared_draft: bool) -> Self {
+        Self {
+            legacy_shared_draft,
+            ..Default::default()
+        }
+    }
+
     pub fn build(&mut self, bytes: &'a [u8]) -> Res<Fields<'a>> {
         let types = self.validate_types(bytes)?;
         self.use_types(bytes, types)
@@ -160,14 +168,22 @@ impl<'a> Graph<'a> {
     }
 
     fn validate_types(&mut self, bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
-        let (first, offsets) = match validate_raw(bytes) {
-            Err(err) if err.downcast_ref::<BinaryReaderError>().is_some() => {
-                match gc_builtins::project(bytes)? {
-                    Some((view, offsets)) => (Cow::Owned(view), Some(offsets)),
-                    None => (Cow::Borrowed(bytes), None),
+        let legacy_view = if self.legacy_shared_draft {
+            gc_builtins::project(bytes, true)?
+        } else {
+            None
+        };
+        let (first, offsets) = match legacy_view {
+            Some((view, offsets)) => (Cow::Owned(view), Some(offsets)),
+            None => match validate_raw(bytes) {
+                Err(err) if err.downcast_ref::<BinaryReaderError>().is_some() => {
+                    match gc_builtins::project(bytes, self.legacy_shared_draft)? {
+                        Some((view, offsets)) => (Cow::Owned(view), Some(offsets)),
+                        None => (Cow::Borrowed(bytes), None),
+                    }
                 }
-            }
-            result => return result,
+                result => return result,
+            },
         };
         let types = match validate(&first) {
             Err(err)

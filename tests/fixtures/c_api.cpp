@@ -4,6 +4,9 @@
 #include <chrono>
 
 int main() {
+    assert(std::string_view(igata_error(26)) == "ComponentLocked");
+    assert(std::string_view(igata_error(27)) == "UnhandledSuspension");
+    assert(std::string_view(igata_error(28)) == "GuestTrap");
     igata::instance a, b;
     assert(a.call("count")[0].of.i32 == 1);
     assert(a.call("count")[0].of.i32 == 2);

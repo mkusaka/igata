@@ -327,3 +327,4 @@ shared-tables
 shared-types
 shared-i31
 shared-globals
+shared-builtins

@@ -148,7 +148,12 @@ struct Scope {
     parallelism: bool,
 }
 impl Scope {
-    fn insert(mut self, dst: &mut e::Component, groups: &[Group]) -> Result<(), E> {
+    fn insert(
+        mut self,
+        dst: &mut e::Component,
+        groups: &[Group],
+        legacy_shared_draft: bool,
+    ) -> Result<(), E> {
         let mut needed = BTreeSet::new();
         let mut pending = Vec::new();
         for i in self
@@ -224,7 +229,8 @@ impl Scope {
                     is_final: true,
                     supertype_idxs: vec![],
                     composite_type: e::CompositeType {
-                        shared: !spawn.local,
+                        // Historical canonical thread builtins return ordinary (unshared) core functions.
+                        shared: !spawn.local && !legacy_shared_draft,
                         descriptor: None,
                         describes: None,
                         inner: e::CompositeInnerType::Func(e::FuncType::new([target, arg], [I32])),
@@ -284,6 +290,7 @@ impl Scope {
 struct Projection {
     scopes: BTreeMap<u64, Scope>,
     groups: Vec<Group>,
+    legacy_shared_draft: bool,
 }
 impl Reencode for Projection {
     type Error = std::io::Error;
@@ -324,7 +331,7 @@ impl ReencodeComponent for Projection {
                     .ok_or_else(|| {
                         Error::UserError(std::io::Error::other("missing component scope"))
                     })?
-                    .insert(dst, &self.groups)?;
+                    .insert(dst, &self.groups, self.legacy_shared_draft)?;
             }
             Payload::ComponentTypeSection(s) => {
                 let mut types = e::ComponentTypeSection::new();
@@ -358,6 +365,11 @@ impl ReencodeComponent for Projection {
                         .or_else(|| gc_handles::Handle::projected(&op).map(|h| h.name(0)))
                         .or_else(|| Spawn::from(&op).map(|s| s.name(false)))
                         .or_else(|| gc_wait::local_spawn(&op).map(|_| "parallelism".into()))
+                        .or_else(|| {
+                            (self.legacy_shared_draft
+                                && matches!(&op, CanonicalFunction::ThreadAvailableParallelism))
+                            .then(|| "parallelism".into())
+                        })
                         .or_else(|| index.map(|i| i.to_string()));
                     if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
@@ -380,8 +392,11 @@ impl ReencodeComponent for Projection {
     }
 }
 
-pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
-    let mut view = Projection::default();
+pub(super) fn project(bytes: &[u8], legacy_shared_draft: bool) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
+    let mut view = Projection {
+        legacy_shared_draft,
+        ..Default::default()
+    };
     let mut parser = Parser::new(0);
     parser.set_features(features());
     let mut stack = vec![];
@@ -479,6 +494,12 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                         {
                             return Err("spawn requires matching sharedness and no results".into());
                         }
+                        if legacy_shared_draft && (spawn.local || sig.params() != [ValType::I32]) {
+                            return Err(
+                                "legacy spawn requires a shared closure taking exactly one i32"
+                                    .into(),
+                            );
+                        }
                         let arg = match sig.params() {
                             [ValType::I32] => e::ValType::I32,
                             [ValType::I64] => e::ValType::I64,
@@ -487,7 +508,10 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                         scope.spawns.insert(spawn, arg);
                         variable_width |= spawn.table.is_some();
                         found = true;
-                    } else if gc_wait::local_spawn(&op).is_some() {
+                    } else if gc_wait::local_spawn(&op).is_some()
+                        || (legacy_shared_draft
+                            && matches!(&op, CanonicalFunction::ThreadAvailableParallelism))
+                    {
                         scope.parallelism = true;
                         found = true;
                     }

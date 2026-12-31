@@ -9,7 +9,7 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
         .validate_all(bytes)
         .is_err()
     {
-        link(bytes)?;
+        link(bytes, false)?;
     }
     let mut result = Vec::new();
     for payload in Parser::new(0).parse_all(bytes) {
@@ -378,25 +378,25 @@ pub fn read_component(input: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
+pub(super) fn link(bytes: &[u8], legacy_shared: bool) -> Res<Linked> {
     let decoded = gc_wait::decode(bytes)?;
     let bytes = decoded.as_ref();
-    match link_inner(bytes) {
+    match link_inner(bytes, legacy_shared) {
         Err(err)
             if err
                 .downcast_ref::<BinaryReaderError>()
                 .is_some_and(gc_extension) =>
         {
-            link_inner(&gc_maps::normalize(bytes)?)
+            link_inner(&gc_maps::normalize(bytes)?, legacy_shared)
         }
         result => result,
     }
 }
 
-fn link_inner(bytes: &[u8]) -> Res<Linked> {
+fn link_inner(bytes: &[u8], legacy_shared: bool) -> Res<Linked> {
     let (normalized, drafts) = draft::prepare(bytes)?;
     let bytes = normalized.as_ref();
-    let mut graph = graph::Graph::default();
+    let mut graph = graph::Graph::with_legacy_shared_draft(legacy_shared);
     let exports = graph.build(bytes)?;
     let graph::Graph {
         linker,
@@ -495,9 +495,9 @@ pub fn wit(input: &Path) -> Result<String, String> {
         Err(original) => {
             // The validation views for draft event and array signatures
             // preserve all component-level names and function types.
-            link(&bytes).map_err(|e| format!("cannot decode WIT: {e}"))?;
+            link(&bytes, false).map_err(|e| format!("cannot decode WIT: {e}"))?;
             let raw = gc_wait::decode(&bytes).map_err(|e| e.to_string())?;
-            let view = gc_builtins::project(&raw).map_err(|e| e.to_string())?;
+            let view = gc_builtins::project(&raw, false).map_err(|e| e.to_string())?;
             let bytes = view.as_ref().map_or(raw.as_ref(), |v| v.0.as_slice());
             let lifted = gc_lift::project(bytes).ok().flatten();
             let bytes = lifted.as_ref().map_or(bytes, |v| v.0.as_slice());

@@ -12,6 +12,9 @@ static void expect(wasm_trap_t *trap, const char *message) {
 }
 
 int main(void) {
+    assert(!strcmp(igata_error(26), "ComponentLocked"));
+    assert(!strcmp(igata_error(27), "UnhandledSuspension"));
+    assert(!strcmp(igata_error(28), "GuestTrap"));
     wasm_trap_t *trap = NULL;
     wasm_instance_t *vm = igata_instance_new(1000000, &trap);
     assert(vm && !trap);

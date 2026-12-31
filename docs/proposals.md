@@ -16,6 +16,14 @@ I/O, deadlines or resource exhaustion. These are experimental input
 [profiles](https://github.com/WebAssembly/profiles). The unrelated
 `--profile` option chooses Cargo optimizations for the resulting Rust project.
 
+The explicit `--wasm-profile shared-draft` replays the pinned earlier shared-
+everything-threads dialect. Its shared global and shared element initializers
+can only read shared globals. Its canonical thread spawn requires a shared
+closure taking exactly one i32 and returning no values. The historical
+canonical builtins expose ordinary, non-shared core functions; the default
+profile retains current builtin signatures. Legacy thread tokens are
+normalized at token boundaries, not inside strings or comments.
+
 | Proposal or feature | Translation and execution | Evidence |
 |---|---|---|
 | SIMD and relaxed SIMD | Portable packed and scalar lanes, optional SSE2 or NEON, v128 globals and host parameters and results | [Runtime](runtime.md), [native comparisons](../tests/native_simd.rs) |

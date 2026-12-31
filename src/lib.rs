@@ -728,7 +728,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             if !o.entries.is_empty() {
                 return Err("component bindings require all canonical entry points".into());
             }
-            let linked = component::link(&bytes)?;
+            let linked = component::link(&bytes, o.wasm_profile == "shared-draft")?;
             bytes = linked.wasm;
             constructors = linked.overlay.helpers;
             literals = linked.overlay.literals;

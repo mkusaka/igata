@@ -734,7 +734,7 @@ fn mixed_reference_results() {
 }
 
 const SPEC_NAMES: &str = include_str!("fixtures/spec-files.txt");
-const PINNED_TOTALS: (usize, usize, usize) = (329, 60_160, 6_395);
+const PINNED_TOTALS: (usize, usize, usize) = (330, 60_160, 6_397);
 
 #[test]
 fn pinned_spec_manifest() {

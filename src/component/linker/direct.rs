@@ -127,7 +127,7 @@ mod tests {
         source.push_str(&"(instance (instantiate $child))".repeat(256));
         source.push_str(r#"(export "api" (instance 0)))"#);
         let bytes = wat::parse_str(source).unwrap();
-        let linked = super::super::super::link(&bytes).unwrap();
+        let linked = super::super::super::link(&bytes, false).unwrap();
         let mut groups = 0;
         let mut bindings = 0;
         for item in Parser::new(0).parse_all(&linked.wasm) {
