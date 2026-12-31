@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))

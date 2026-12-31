@@ -1,0 +1,109 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 10,
+          "name": "wrong_equal_threshold_flushes"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 15,
+          "name": "wrong_oversized_buffer_part_disallowed"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 20,
+          "name": "wrong_boundary_keeps_pending"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 24,
+          "name": "wrong_hot_first"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 28,
+          "name": "wrong_empty_boundary_part"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 10
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 10
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 839,
+      "sha256": "a8bd661f651b1927bc3fde0a33b1a98549c0a39e8d7c98ce44e2f5cf6af9cc95"
+    },
+    "positive.rs": {
+      "bytes": 5808,
+      "sha256": "a0427092236a91beeb125174db94cfaf0ae336197270a84d8be6f147aff9733c"
+    }
+  },
+  "limits": [
+    "Natural weights and explicit abstract event boundary are assumptions. Actual String bytes/usize arithmetic, source event/threshold extraction, direct groups, writer I/O, failure/cancellation, or time/RSS/performance are not proven.",
+    "Threshold is not a maximum emitted-file size, allocation, or RSS bound."
+  ],
+  "properties": [
+    "With no explicit boundary, equality of computed pending weight sum and cap does not trigger flush; a nonempty buffer flushes only on boundary or strict greater-than.",
+    "If both pending buffers were at most cap, appending at most one weighted fragment and computed flush keeps both pending sums <=cap; explicit boundary clears both.",
+    "Up to two new emitted buffered parts per event, cold then hot when both flush, no empty file and already emitted prefix unchanged.",
+    "Every newly emitted buffered part has weight sum <=cap+new fragment weight; it can exceed cap because threshold checked after append. Starting empty, every event prefix maintains both pending bounds."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMDoxMwogICB8CiA5IHwgcHViIHByb29mIGZuIHdyb25nX2VxdWFsX3RocmVzaG9sZF9mbHVzaGVzKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjEwIHwgICAgIGVuc3VyZXMgbmVlZHNfZmx1c2goc2VxIVsoMWludCw1bmF0KV0sZmFsc2UsNSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE1OjEzCiAgIHwKMTQgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfb3ZlcnNpemVkX2J1ZmZlcl9wYXJ0X2Rpc2FsbG93ZWQoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTUgfCAgICAgZW5zdXJlcyBzdGVwKGluaXRpYWwoKSwoZmFsc2UsU29tZSgoMWludCw4bmF0KSksZmFsc2UpLDUpLjAubGVuKCk9PTAKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyMDoxMwogICB8CjE5IHwgcHViIHByb29mIGZuIHdyb25nX2JvdW5kYXJ5X2tlZXBzX3BlbmRpbmcoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMCB8ICAgICBlbnN1cmVzIHN0ZXAoYm90aCgpLGJvdW5kYXJ5KCksNSkuMS5sZW4oKT4wCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyNDoxMwogICB8CjIzIHwgcHViIHByb29mIGZuIHdyb25nX2hvdF9maXJzdCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjQgfCAgICAgZW5zdXJlcyBzdGVwKGJvdGgoKSxib3VuZGFyeSgpLDUpLjA9PXNlcSFbKHRydWUsc2VxIVsoMmludCw0bmF0KV0pLChmYWxzZSxzZXEhWygxaW50LDNuYXQpXSldCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjI4OjEzCiAgIHwKMjcgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZW1wdHlfYm91bmRhcnlfcGFydCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjI4IHwgICAgIGVuc3VyZXMgc3RlcChpbml0aWFsKCksYm91bmRhcnkoKSw1KS4wLmxlbigpPT0xCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogMTAgdmVyaWZpZWQsIDUgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNSBwcmV2aW91cyBlcnJvcnMKCg==",
+      "bytes": 1876,
+      "sha256": "71505fd35274cf23ba743133ce0b658b1a36b8eef342a0e65a20971bf4127b6c"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMCB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "0db84fdca805e20957a6a5f77ba941cb3a95665386d6103b420b85cfa71f3609"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7972080,
+    "mem_available_kib_before": 8059980,
+    "scratch_after_bytes": 8568,
+    "tmp_free_after": 4312543232,
+    "tmp_free_before": 4312563712,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Pure abstract strict buffered-byte threshold and boundary flush using natural weighted fragments (one optional buffered fragment per event). Direct file groups are separate.",
+  "source_design_reference": {
+    "observed_sha256": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    "repo_relative_path": "src/lib.rs",
+    "source_linked_proof": false
+  },
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

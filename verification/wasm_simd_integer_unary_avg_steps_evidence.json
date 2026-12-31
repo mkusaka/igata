@@ -1,0 +1,130 @@
+{
+  "status": "verified_independent_simd_integer_unary_avg_typed_steps",
+  "scope": "Standard SIMD abs/neg/popcnt and unsigned rounded average already verified source values linked to independent projected typed SimdFrame. Unary top vector or binary ordered top pair, valid result replaces arguments by one vector; pc+1, stack prefix/length, locals and Store unchanged; invalid type/malformed shape/unsupported width yields Invalid. No actual emitted/native frame, trap/fuel or generalized compiler correctness.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "Int abs/neg are modular; popcnt is byte-only SIMD; unsigned average is ceiling of the two unsigned source numbers divided by two."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_integer_unary_avg.rs": {
+      "sha256": "0b7e584e6e5e0977d770fe07cbc4a4f7ac5b37a0fa332b675c98e2b3ddbaf49d"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_integer_unary_avg_evidence.json",
+  "base_verified_obligations": 208,
+  "observed_additional_logical_obligations": 5,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_integer_unary_avg_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_integer_unary_avg_steps.rs"
+    ],
+    "sha256": "27f9f79a91f1a22f217951cd523a00755b4f2d812c9fc6a2d16a96ffa9359029",
+    "verified": 213,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "da62531406ed6bfa2e434f4b3e45497bc7330cd943a906fc16404e0784f80fc5"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_integer_unary_avg_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_integer_unary_avg_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_integer_unary_avg_steps_negative.rs"
+      ],
+      "sha256": "5e2435c278e4463b56f03942426d298d446d689dffeec437a809d9b6cfa002b3",
+      "verified": 213,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "9d201cd27fdd9fc3a2f2d58821852acd2d12d909e90afdb007ba4598329be6e8",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_unary_avg_step_keeps_pc",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_avg_step_changes_store",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_avg_step_changes_locals",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_avg_step_discards_prefix",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_avg_step_result_scalar",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_avg_step_accepts_invalid",
+          "line": 29,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

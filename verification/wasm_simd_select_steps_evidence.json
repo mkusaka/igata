@@ -1,0 +1,133 @@
+{
+  "status": "verified_independent_simd_const_splat_shuffle_select_typed_steps",
+  "scope": "Independent projected typed SimdFrame for standard v128.const, integer splat, shuffle, swizzle, bitselect, restricted fixed-choice relaxed swizzle and relaxed lane select value models. Exact arity zero/one/two/three, order by stack top, type/width/immediate shape, one valid output vector, stack prefix and locals/Store unchanged, pc+1. Const pushes without consuming existing stack. Invalid absent/malformed/wrong typed operand or invalid immediate/admission yields Invalid within projection. Does not model floating scalar splat/mixed FloatVecFrame, native actual runtime configuration invariants, actual frame/fuel/traps or general compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivrelaxed-swizzle",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-irelaxed-laneselect",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed"
+    ],
+    "interpretation": "Fixed separate R_swizzle and R_laneselect parameters; deterministic forces index 0. Swizzle signed negative always zero and other invalid index alternative modulo lane count. Lane select alternative uses all bits expanded from high signed bit."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_simd_relaxed_select.rs": {
+      "sha256": "67f09f528b8fdde41f5f8d02637d7de164e8fc0767f06fece0495c1d634df943"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_relaxed_select_evidence.json",
+  "base_verified_obligations": 194,
+  "observed_additional_logical_obligations": 7,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_select_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_select_steps.rs"
+    ],
+    "sha256": "596dc2baf12979a09afb3f95fee9ccf696893a722b5222073bd1782882c5007f",
+    "verified": 201,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "55a80fe6c579a6b5c77d6fd3bd24242d69b76494b4cf94d978546fe36bbfd951"
+  },
+  "negative_acceptance": "exit1 exactly seven named incorrect postconditions; other errors/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_select_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_select_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_select_steps_negative.rs"
+      ],
+      "sha256": "ad7f165fe27ba1ae1a2eb3c7c1ca063040fde5564bb32c7b04152a7ff60173a8",
+      "verified": 201,
+      "errors": 7,
+      "exit": 1,
+      "log_sha256": "bc1a18ba875c105a43013d37feb7b4fc2a87c4fd28c5150a628b894be230b0f8",
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_select_step_keeps_pc",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_select_step_changes_store",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_select_step_changes_locals",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_select_step_discards_prefix",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_select_step_produces_scalar",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_select_step_invalid_accepted",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "function": "incorrect_const_step_pops_existing",
+          "line": 33,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

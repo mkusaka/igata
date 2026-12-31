@@ -259,6 +259,13 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'flush-threshold-math'/'negative.rs').resolve(): ('a8bd661f651b1927bc3fde0a33b1a98549c0a39e8d7c98ce44e2f5cf6af9cc95', (
+        ('wrong_equal_threshold_flushes',10,13),
+        ('wrong_oversized_buffer_part_disallowed',15,13),
+        ('wrong_boundary_keeps_pending',20,13),
+        ('wrong_hot_first',24,13),
+        ('wrong_empty_boundary_part',28,13),
+    )),
     (VERIFICATION/'emit-events-math'/'negative.rs').resolve(): ('5645867908b9d82c5c1313ac6a704b185c83053d418616a73f281c483cb26c75', (
         ('wrong_direct_never_overtakes_pending',10,13),
         ('wrong_hot_flush_before_cold',15,13),
@@ -1164,11 +1171,13 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_relation_steps.rs',450,[(VERIFICATION / 'wasm_simd_float_relation_steps_negative.rs',10)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_trunc.rs', 464, [(VERIFICATION / 'wasm_simd_float_relaxed_trunc_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_relaxed_select.rs', 194, [(VERIFICATION / 'wasm_simd_relaxed_select_negative.rs', 9)]),
+        (VERIFICATION / 'wasm_simd_select_steps.rs',201,[(VERIFICATION / 'wasm_simd_select_steps_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15.rs', 215, [(VERIFICATION / 'wasm_simd_relaxed_q15_basic_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_relaxed_dot_pair.rs',232,[(VERIFICATION / 'wasm_simd_relaxed_dot_pair_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_dot_add.rs',244,[(VERIFICATION / 'wasm_simd_relaxed_dot_add_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_standard_dot.rs',253,[(VERIFICATION / 'wasm_simd_standard_dot_negative.rs',4)]),
         (VERIFICATION / 'wasm_simd_integer_unary_avg.rs',208,[(VERIFICATION / 'wasm_simd_integer_unary_avg_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_integer_unary_avg_steps.rs',213,[(VERIFICATION / 'wasm_simd_integer_unary_avg_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_integer_reductions.rs',209,[(VERIFICATION / 'wasm_simd_integer_reductions_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_integer_reduction_steps.rs',212,[(VERIFICATION / 'wasm_simd_integer_reduction_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_integer_width_ops.rs',246,[(VERIFICATION / 'wasm_simd_integer_width_ops_negative.rs',8)]),
@@ -1403,6 +1412,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'load-bound-math'/'positive.rs',False,31),(VERIFICATION/'load-bound-math'/'negative.rs',True,31)])
     source_cuts.extend([(VERIFICATION/'sort-order-math'/'positive.rs',False,7),(VERIFICATION/'sort-order-math'/'negative.rs',True,7)])
     source_cuts.extend([(VERIFICATION/'emit-events-math'/'positive.rs',False,16),(VERIFICATION/'emit-events-math'/'negative.rs',True,16)])
+    source_cuts.extend([(VERIFICATION/'flush-threshold-math'/'positive.rs',False,10),(VERIFICATION/'flush-threshold-math'/'negative.rs',True,10)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
