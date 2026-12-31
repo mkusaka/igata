@@ -1,0 +1,106 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+use std::sync::{Arc, atomic::{AtomicU32, Ordering}};
+
+#[derive(Clone, Default)]
+struct Observer(Arc<AtomicU32>);
+
+impl Host for Observer {
+    fn call(
+        &mut self, module: &str, name: &str, args: &[u64], _: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        match (module, name, args) {
+            ("env", "observe", [value]) => {
+                self.0.fetch_add(*value as u32, Ordering::SeqCst);
+                Ok(vec![])
+            }
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
+
+fn limits() -> Limits {
+    Limits { max_pages: 3, max_table: 2, ..Limits::default() }
+}
+
+#[test]
+fn shared_private_snapshot_quota_and_external_effects() {
+    let observer = Observer::default();
+    let mut a = Instance::new(observer.clone(), limits()).unwrap();
+    let mut independent = Instance::new(Observer::default(), limits()).unwrap();
+    let initial_fuel = a.rt.limits.fuel;
+    assert_eq!(a.export_private_get(), Ok((0, 7)));
+    assert_eq!(a.export_shared_get(), Ok(0));
+    assert_eq!(a.export_call_at(0), Ok(17));
+    a.export_private_set(11).unwrap();
+    a.export_shared_set(19).unwrap();
+    let checkpoint = a.snapshot();
+    let mut fork = a.fork();
+    fork.export_private_set(23).unwrap();
+    fork.export_shared_set(31).unwrap();
+    fork.export_switch().unwrap();
+    fork.export_effect(4).unwrap();
+    assert_eq!(a.export_private_get(), Ok((11, 11)));
+    assert_eq!(fork.export_private_get(), Ok((23, 23)));
+    assert_eq!(a.export_shared_get(), Ok(31));
+    assert_eq!(a.export_call_at(0), Ok(17));
+    assert_eq!(fork.export_call_at(0), Ok(29));
+    assert_eq!(independent.export_shared_get(), Ok(0));
+    assert_eq!(independent.export_private_get(), Ok((0, 7)));
+    assert_eq!(independent.export_call_at(0), Ok(17));
+    assert_eq!(observer.0.load(Ordering::SeqCst), 4);
+
+    // Bounds checks must not partially commit a fused or ordinary store.
+    fork.export_private_store(65532, 0x1234).unwrap();
+    assert_eq!(fork.export_private_store(65533, 0x5678), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(fork.export_private_load(65532), Ok(0x1234));
+    assert_eq!(a.export_private_load(65532), Ok(0));
+
+    // Aggregate pages and table size are bounded across all guest memories;
+    // required sentinel results and invalid element traps remain distinct.
+    assert_eq!(fork.export_private_grow(1), Ok(1));
+    assert_eq!(fork.export_shared_grow(1), Ok(-1));
+    assert_eq!(fork.export_private_grow(1), Ok(-1));
+    assert_eq!(fork.export_table_grow(1), Ok(1));
+    assert_eq!(fork.export_table_grow(1), Ok(-1));
+    assert_eq!(fork.export_call_at(1), Err(Trap::UninitializedElement));
+    assert_eq!(fork.export_call_at(2), Err(Trap::TableOutOfBounds));
+
+    let remaining = fork.rt.limits.fuel;
+    assert!(remaining < initial_fuel);
+    fork.restore(&checkpoint).unwrap();
+    assert_eq!(fork.rt.limits.fuel, remaining);
+    assert_eq!(fork.export_private_get(), Ok((11, 11)));
+    assert_eq!(fork.export_private_load(65532), Ok(0));
+    assert_eq!(fork.export_shared_get(), Ok(31));
+    assert_eq!(fork.export_call_at(0), Ok(17));
+    assert_eq!(fork.export_call_at(1), Err(Trap::TableOutOfBounds));
+    // Arc-backed external host effects are not rolled back.
+    assert_eq!(observer.0.load(Ordering::SeqCst), 4);
+
+    // Cancellation is shared by snapshot/fork, not by fresh instances.
+    let before = a.rt.limits.fuel;
+    a.rt.limits.cancel.store(true, Ordering::SeqCst);
+    assert_eq!(fork.export_shared_set(99), Err(Trap::Cancelled));
+    assert_eq!(a.export_effect(8), Err(Trap::Cancelled));
+    assert_eq!(a.rt.limits.fuel, before);
+    assert_eq!(observer.0.load(Ordering::SeqCst), 4);
+    let mut resumed = Instance::from_snapshot(&checkpoint);
+    assert_eq!(resumed.export_private_set(99), Err(Trap::Cancelled));
+    assert_eq!(independent.export_shared_set(77), Ok(()));
+    assert_eq!(independent.export_shared_get(), Ok(77));
+    a.rt.limits.cancel.store(false, Ordering::SeqCst);
+    assert_eq!(a.export_shared_get(), Ok(31));
+    assert_eq!(resumed.export_private_get(), Ok((11, 11)));
+
+    independent.rt.limits.fuel = 0;
+    assert_eq!(independent.export_shared_set(9), Err(Trap::FuelExhausted));
+    assert_eq!(independent.rt.limits.fuel, 0);
+    let mut denied = Instance::new((), limits()).unwrap();
+    assert_eq!(denied.export_effect(4), Err(Trap::UnknownImport));
+    assert!(matches!(Instance::new((), Limits {
+        max_pages: 1, ..Limits::default()
+    }), Err(Trap::ResourceLimitExceeded)));
+    assert!(matches!(Instance::new((), Limits {
+        max_table: 0, ..Limits::default()
+    }), Err(Trap::ResourceLimitExceeded)));
+}

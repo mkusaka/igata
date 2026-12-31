@@ -128,20 +128,20 @@ and the [proposal inventory](proposals.md).
 
 | ID | Priority | State | Acceptance evidence / next action |
 |---|---|---|---|
-| S01 | P0 | INTEGRATED | Separate instance memory and globals; test private, deliberately shared, and host-imported memory identity across guests. |
-| S02 | P0 | INTEGRATED | Checked accesses and traps; preserve whole-state results across memory widths, bulk operations, shared memories, GC and optimized paths. |
-| S03 | P0 | INTEGRATED | Guest memory/table quotas and allocation checks; distinguish guest resource caps from whole-process RSS. A host process limit is separate. |
+| S01 | P0 | INTEGRATED | Separate instance memory and globals; [actual combined generated guest](combined-isolation-evidence.json) passed private memory64/shared memory32, fork and fresh-instance identity, mutable global and table isolation; host-imported memory alias combined evidence remains separate. |
+| S02 | P0 | INTEGRATED | Checked accesses and traps; [actual combined mixed-width test](combined-isolation-evidence.json) preserves exact last-valid private memory word on OOB store, distinct private/shared buffers, typed null/table-OOB traps. Broader shared, bulk, GC and optimized combinations remain open. |
+| S03 | P0 | INTEGRATED | Guest memory/table quotas and allocation checks; [actual combined fixture](combined-isolation-evidence.json) confirms initial allocation rejection, mixed-width aggregate page quota and table growth limits, exact failure sentinels. Host process RSS is separate; shared imported allocation and broader pressure cases remain open. |
 | S04 | P0 | INTEGRATED | Fuel checkpoints and bounded execution; compare trap and remaining fuel across profiles. |
 | S05 | P0 | INTEGRATED | Explicit call depth, stack slots, suspended contexts and continuations; expand combined pressure tests. |
 | S06 | P0 | INTEGRATED | Typed Rust traps; verify cross-boundary trap values and permitted diagnostics under abort builds. |
-| S07 | P0 | INTEGRATED | Default host rejection and capability policy; verify allowed/denied combinations for each host adapter. |
-| S08 | P0 | INTEGRATED | External cancellation, calls and waits; check resumption and unchanged accounting after cancellation. |
+| S07 | P0 | INTEGRATED | Default host rejection and capability policy; [actual combined fixture](combined-isolation-evidence.json) executes an explicit observer capability and rejects the same import when no host grants it. Broader adapter combinations remain open. |
+| S08 | P0 | INTEGRATED | External cancellation, calls and waits; [actual combined fixture](combined-isolation-evidence.json) verifies shared fork/snapshot cancellation, preserved fuel and no cancelled external effect, fresh independence, resumption after explicit clear. Real native concurrent wait/host combinations remain open. |
 | S09 | P1 | INTEGRATED | Cooperative deadline and CLI parent watchdog; embedding must bound its own host calls and OS process. |
 | S10 | P1 | INTEGRATED | Virtual memory filesystem and trusted read-only snapshots; no live host directory capability or general concurrent-tree guarantee. |
 | S11 | P1 | DETAIL_DEFERRED | [Built-in Preview 1 default denial and typed socket ABI](wasi-socket-evidence.json): all four standard socket calls capability-denied for valid inputs with unchanged guest memory; malformed raw signatures rejected before initialization. Actual direct-host18/0 and CLI2/0, scoped Clippy/fmt passed. Broader explicit opt-in network capability policy remains open; no networking is granted. |
 | S12 | P1 | INTEGRATED | Bounded input and captured output, quotas and descriptor checks; broaden component combinations. |
 | S13 | P1 | INTEGRATED | Injectable clocks and entropy, hidden by default; verify reproducible policies. |
-| S14 | P1 | INTEGRATED | Snapshots at export boundaries, restore limits and branching; no rollback of host I/O or explicitly shared state. |
+| S14 | P1 | INTEGRATED | Snapshots at export boundaries, restore limits and branching; [actual combined fixture](combined-isolation-evidence.json) restores private memory/global/table, preserves live fuel, shared memory and explicit external Arc effect (not rolled back). Imported resources and larger state remain distinct. |
 | S15 | P2 | INTEGRATED | Copy-on-write private checkpoint and WASI buffers; measure clone plus first write, total retained memory and isolation, including large guests. |
 | W01 | P0 | INTEGRATED | Preview 1 virtual files, streams, arguments, environment and providers; distinguish supported calls from complete WASI conformance. |
 | W02 | P1 | INTEGRATED | Bounded read-only mounts and nonblocking poll; expand asynchronous I/O and explicit capability matrix. |

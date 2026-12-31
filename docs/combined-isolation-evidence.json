@@ -1,0 +1,60 @@
+{
+  "status": "verified_combined_generated_guest",
+  "scope": "actual single small generated Wasm module with shared memory32, private memory64, private mutable global and funcref table, explicit external host observer, guest fork/snapshot, bounds and quotas/cancellation; no proof of all features or host import aliasing, native scheduler or callback security",
+  "compiler_source_revision": "a3b1222f353e9a59f28e9a7abd9e70f8f360c6e44c18e2bd07f4bc983b66cb48",
+  "compiler_sha256": "70b8364f3819de6611e34ac66b44dfdf034522590c633b87429f0e4f06417e19",
+  "toolchain": "Linux x86_64 Rust/Cargo 1.101.0, mold 3.1.0, dev debug 0, incremental 0, one job, offline",
+  "input_wat_sha256": "3a7e36b4a74d06484248f93ae2047855222c078478750c0401d584d35a258a48",
+  "consumer_sha256": "58e05f1911b90ebac4d6ee949b69d013a44c59f93053a78baae5288ce1b14b71",
+  "commands": {
+    "generation": {
+      "args": [
+        "compile",
+        "tests/guests/isolation.wat",
+        "-o",
+        "guest"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "test": {
+      "args": [
+        "cargo",
+        "test",
+        "--offline",
+        "-j1",
+        "--manifest-path",
+        "guest/Cargo.toml",
+        "--test",
+        "isolation"
+      ],
+      "exit": 0,
+      "log_sha256": "940613d7a62d6700ca8393dbc812a864de6b2ce61d19cfdbf4dc17bae67c3883",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "generated_files": {
+    ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "Cargo.lock": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+    "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "src/lib.rs": "3bee0c3dd05166441417067402ad850e5e97869db334f531f8d43a2748d7eae7",
+    "src/part0.rs": "5a1ae96872df2ae9a6a1684ba8d1ecabcabbdfde9a179ca5aca82c09114a6877",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+    "tests/isolation.rs": "58e05f1911b90ebac4d6ee949b69d013a44c59f93053a78baae5288ce1b14b71"
+  },
+  "checks": [
+    "private global/table/memory isolated across fork and fresh instance; declared shared memory shared only across fork",
+    "OOB store no partial change; private memory64 and shared memory32 mixed",
+    "aggregate page quota, table quota, null element vs index out-of-bounds typed traps",
+    "restore preserves remaining fuel and restores private state while shared bytes/external Arc effects persist",
+    "shared cancellation across fork and snapshot, fresh instance independent, cancelled guest cannot perform host effect",
+    "exhausted fuel, no ambient host import, initial memory/table quota rejection"
+  ]
+}
