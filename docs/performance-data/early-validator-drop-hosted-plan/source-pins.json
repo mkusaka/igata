@@ -1,0 +1,53 @@
+{
+  "baseline_tree": "6ecb54b5d82c80156caf04275ae1d789ea0c9bca54be804cd63ee753d29fb2cf",
+  "candidate_tree": "a680ca6fe731b68e5ef7e0caf4740f22fc045267aed05febd7296c96eb227993",
+  "fixtures": {
+    "graphviz": {
+      "bytes": 1507296,
+      "path": "goccy/go-graphviz/76e04975df88d41930377420c9a3170ef0031379/internal/wasm/graphviz.wasm",
+      "sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e"
+    },
+    "lua": {
+      "bytes": 520025,
+      "path": "wapm-packages/lua/15bb0e8eff2f598cc2e066e9ea71ee1fcba7d1ca/lua.wasm",
+      "sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+    },
+    "mpy": {
+      "bytes": 1117330,
+      "path": "hd3a/micropython-wasm/1e8d43d77f0e1d87c55d3866ddebaa7dab5eec0a/micropython.wasm",
+      "sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4"
+    },
+    "qjs": {
+      "bytes": 1151919,
+      "path": "fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm",
+      "sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2"
+    },
+    "sqlite3": {
+      "bytes": 909466,
+      "path": "sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm",
+      "sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5"
+    }
+  },
+  "input_pin_digest": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "local_baseline": "313a7b3ae4772410792efff53d59bca2b6ebec53d3d2c15c065e1f312c2c36a8",
+  "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "negative_source_delta": [
+    "src/lower.rs"
+  ],
+  "negative_tree": "73b7e7a2216a248214a55e90063c78d23854b4caee2ab2539ef59d64aa5640a5",
+  "normal_source_delta": [
+    "src/lower.rs",
+    "tests/guests/entry-local-init.wat",
+    "tests/output.rs",
+    "tests/run.rs"
+  ],
+  "patch_sha256": {
+    "early-drop.patch": "b47a5a0cb0cb94700819e6d9ac53d282cf551792532de812f7363aa836094001",
+    "negative.patch": "cf6f6b83b646961b66d3e5eabaa65f828f011a3cd5c6d1192bc6f0037ec930af"
+  },
+  "remote_baseline": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "seeds": [
+    20270112,
+    20270113
+  ]
+}

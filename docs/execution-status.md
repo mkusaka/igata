@@ -149,6 +149,7 @@ and the [proposal inventory](proposals.md).
 
 Evidence and precise limitations: [runtime](runtime.md), [WASI](wasi.md),
 [components](components.md), [threads](threads.md), [differential](differential.md).
+The [current-source opt-in target tests](native-cli-robustness-evidence.json) additionally passed both previously ignored tests using installed wasm32-unknown-unknown and Node: multi-buffer standalone Rust WASI uppercase guest, and actual generated 32-bit Rust/Wasm table-handle checks in Node. No target download, native-architecture claim or new external capability.
 No security guarantee or hard resource bound follows from a passing smoke test.
 
 ## Source-to-crate and maintenance

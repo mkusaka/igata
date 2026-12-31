@@ -1,0 +1,33 @@
+{
+  "actual_build": false,
+  "actual_performance": false,
+  "actual_test": false,
+  "base": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "base_local": "313a7b3ae4772410792efff53d59bca2b6ebec53d3d2c15c065e1f312c2c36a8",
+  "base_tree": "6ecb54b5d82c80156caf04275ae1d789ea0c9bca54be804cd63ee753d29fb2cf",
+  "candidate_adopted": false,
+  "candidate_and_negative_reconstructed": true,
+  "candidate_tree": "a680ca6fe731b68e5ef7e0caf4740f22fc045267aed05febd7296c96eb227993",
+  "guard_exact_previous_actual_AST": true,
+  "materials_sha256": {
+    "README.md": "d01b2fdf3f0a46735069b6b896e75b75c538850608030745707bef259ce3cdba",
+    "driver.py": "a6c5580489088e04e2d08f29540b8d72e11fbac737e15a221f7122b05dd785f6",
+    "early-drop.patch": "b47a5a0cb0cb94700819e6d9ac53d282cf551792532de812f7363aa836094001",
+    "guard.py": "33710e20dd44eedfc9191ae5eb97c73f7067171b8f2963e63869f4e7b39b1024",
+    "input-pins.jsonl": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+    "materials-sha256.json": "36f589d6598d195e957fad5acf62e55cb053dc93cb2b89460d4237569815b502",
+    "negative.patch": "cf6f6b83b646961b66d3e5eabaa65f828f011a3cd5c6d1192bc6f0037ec930af",
+    "run.py": "8498771cebf48b1d534c4f0507c5829de9103c3e9a5af0620a9a45b36a5fedad",
+    "source-pins.json": "09415a975692ac802df494ff98dc382359b3ad3f6b756e75c3da6712a7a49465",
+    "success-report.py": "bd6259e165ad5de635d21691be98d25a2ec7ccb3a68b69fae3bce915dffb8f95",
+    "synthetic-receipt.json": "d841521a2213c135636b5e3cf94c9b3536bada2dfee48c2d50f94ad1abbee744",
+    "synthetic.py": "9677560a77730b0f501b63986b0f5ff62e22c3381a2f809e7596f503536812c1",
+    "witness.py": "85106485d6e131b1d74c80638ac9671f947232f321e19ec07a88c54f8f856e27",
+    "workflow.yml": "3ed055dd4c1bad2c75684fcdf00952bef2dce89cf1ee91c7acb44488a950e8a2"
+  },
+  "negative_tree": "73b7e7a2216a248214a55e90063c78d23854b4caee2ab2539ef59d64aa5640a5",
+  "rustfmt_check": true,
+  "synthetic_receipt_sha256": "d841521a2213c135636b5e3cf94c9b3536bada2dfee48c2d50f94ad1abbee744",
+  "workflow_activated": false,
+  "yaml_and_bash_syntax": true
+}

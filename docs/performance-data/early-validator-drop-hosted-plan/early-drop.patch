@@ -1,0 +1,136 @@
+diff --git a/src/lower.rs b/src/lower.rs
+index b2ae6ba0b27846d5413e00540374622b89219103e3f9d356da50fffe461466ef..a223c2c56d4e89df05173444e41953f707178e27cdf6bf228a103851262b546f 100644
+--- a/src/lower.rs
++++ b/src/lower.rs
+@@ -505,0 +506,5 @@ pub(super) fn lower(
++    // Validation is complete. Only the existing entry-local initialization
++    // needs the validator's local types from here on. Move it into the
++    // first iteration, so every exit from that iteration releases its
++    // allocation scratch before constructing later dispatcher text.
++    let mut entry_validator = Some(v);
+@@ -506,0 +512 @@ pub(super) fn lower(
++        let first_validator = if i == 0 { entry_validator.take() } else { None };
+@@ -592,0 +599 @@ pub(super) fn lower(
++            let v = first_validator.as_ref().expect("entry local types");
+@@ -598,0 +606 @@ pub(super) fn lower(
++        drop(first_validator);
+diff --git a/tests/guests/entry-local-init.wat b/tests/guests/entry-local-init.wat
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..c2bb46dee4da194abf61514aa22d5057683b3982f0e444e507ba87d120c7b5c8
+--- /dev/null
++++ b/tests/guests/entry-local-init.wat
+@@ -0,0 +1,9 @@
++(module
++  (func (export "nullable_default") (result i32) (local externref)
++    local.get 0 ref.is_null)
++  (func (export "scalar_default") (result i32) (local i32)
++    local.get 0)
++  (func (export "nullable_trap") (result i32) (local externref)
++    local.get 0 ref.as_non_null drop i32.const 7)
++  (func (export "first_unreachable") (result i32) (local externref)
++    unreachable))
+diff --git a/tests/output.rs b/tests/output.rs
+index 7985b5801575e0d54bc3ff7f846567581d9bf931444f672c2fdbebb8907e940d..5bba0c7b0277c86dbe84c78225e346aeeed8fb4f0eee6337675ddbbaecc31ba0 100644
+--- a/tests/output.rs
++++ b/tests/output.rs
+@@ -141,0 +142,76 @@ fn symlinks_in_destinations_and_marker_are_rejected() {
++
++#[test]
++fn early_validator_release_preserves_first_error_and_prior_output_across_jobs() {
++    use std::{collections::BTreeMap, path::Path};
++    use wasmparser::{Parser, Payload, Validator};
++    fn snapshot(root: &Path, path: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) {
++        for entry in fs::read_dir(path).unwrap() {
++            let entry = entry.unwrap();
++            let file = entry.path();
++            if entry.file_type().unwrap().is_dir() {
++                snapshot(root, &file, files);
++            } else {
++                assert!(entry.file_type().unwrap().is_file());
++                files.insert(
++                    file.strip_prefix(root).unwrap().to_owned(),
++                    fs::read(file).unwrap(),
++                );
++            }
++        }
++    }
++    let f = Fixture::new("entry-validator-errors");
++    f.compile().unwrap();
++    let mut original = BTreeMap::new();
++    snapshot(&f.out(), &f.out(), &mut original);
++    // The first invalid body is omitted from the call graph, the second
++    // retained. Then make the first valid so the retained body error is
++    // also observed. Raw operators are decodable; the intended errors
++    // occur at type/stack validation, with enough encoded parallel work.
++    for (first, expected_fragment) in [
++        ("i32.add", "nothing on stack"),
++        ("i32.const 0", "expected i32"),
++    ] {
++        let invalid = wat::parse_str(format!(
++            "(module (func (result i32) {} {first}) \
++             (func (export \"second\") (result i32) {} i64.const 0) \
++             (func (export \"good\") (result i32) {} i32.const 7) \
++             (func (result i32) {} i32.const 8))",
++            "nop ".repeat(5000),
++            "nop ".repeat(3000),
++            "nop ".repeat(1000),
++            "nop ".repeat(1000),
++        ))
++        .unwrap();
++        let body_bytes: usize = Parser::new(0)
++            .parse_all(&invalid)
++            .map(|payload| match payload.unwrap() {
++                Payload::CodeSectionEntry(body) => body.as_bytes().len(),
++                _ => 0,
++            })
++            .sum();
++        assert!(body_bytes > 8192);
++        let expected = Validator::new()
++            .validate_all(&invalid)
++            .err()
++            .expect("intended invalid module")
++            .to_string();
++        assert!(expected.contains(expected_fragment), "{expected}");
++        fs::write(f.input(), invalid).unwrap();
++        for jobs in [1, 4, 9, 0] {
++            let err = generate(
++                &f.input(),
++                &f.out(),
++                &Options {
++                    jobs,
++                    ..Default::default()
++                },
++            )
++            .unwrap_err();
++            assert_eq!(expected, err);
++            let mut current = BTreeMap::new();
++            snapshot(&f.out(), &f.out(), &mut current);
++            assert_eq!(original, current);
++            assert!(!f.out().join(".igata-writing").exists());
++        }
++    }
++}
+diff --git a/tests/run.rs b/tests/run.rs
+index 9f23bf4574f75b91a2f2a4ba41f76549ab16540f3bcc01400a0e5a8e9bb82e35..1cb51ab84638d55464e17d0ad72bd85af858adf00d31a0a0ad091d1d2d356777 100644
+--- a/tests/run.rs
++++ b/tests/run.rs
+@@ -480,0 +481,19 @@ fn generated_tables_reject_wide_handles_on_32_bit_targets() {
++
++#[test]
++fn entry_local_defaults_and_traps_survive_early_validator_release() {
++    const GUEST: &str = "tests/guests/entry-local-init.wat";
++    assert_eq!(
++        igata(&["run", GUEST, "nullable_default"], true).stdout,
++        b"[1]\n"
++    );
++    assert_eq!(
++        igata(&["run", GUEST, "scalar_default"], true).stdout,
++        b"[0]\n"
++    );
++    let null = igata(&["run", GUEST, "nullable_trap"], false);
++    assert!(null.stdout.is_empty());
++    assert!(String::from_utf8_lossy(&null.stderr).contains("UninitializedElement"));
++    let unreachable = igata(&["run", GUEST, "first_unreachable"], false);
++    assert!(unreachable.stdout.is_empty());
++    assert!(String::from_utf8_lossy(&unreachable.stderr).contains("Unreachable"));
++}

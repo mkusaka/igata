@@ -210,5 +210,44 @@
         "max_scratch_bytes": 22990848
       }
     }
+  },
+  "same_binary_opt_in": {
+    "status": "verified_actual_installed_wasm32_tests",
+    "test_bin_sha256": "fd61a1485a32e2e42a2b9f74cac39ecb66d37618618d05c35817df716dfc46ca",
+    "command": [
+      "test-bin",
+      "--ignored",
+      "--test-threads=1"
+    ],
+    "toolchain": "same Rust1.101.0, installed wasm32-unknown-unknown, Node24.24.0; root config only target-specific mold, no SDK or toolchain download",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "filtered_out": 16,
+    "names": [
+      "compiled_rust_guest_transforms_multiple_stdin_buffers",
+      "generated_tables_reject_wide_handles_on_32_bit_targets"
+    ],
+    "log_sha256": "9a33eee87f71b2ba42432916a273c01ccc7a6e0243cc19908eddaa2a981e8fb8",
+    "guard": {
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 4.527125959997647,
+      "min_workspace_free": 4510064640,
+      "min_tmp_free": 4417085440,
+      "min_ram_available": 8244129792,
+      "max_scratch_bytes": 6361088
+    },
+    "scope": "Standalone Rust guest compilation and actual generated native stdout; generated Rust compiled to wasm32 and executed by Node. Not native iOS/Android/Windows or all 32-bit portability."
+  },
+  "all_executed_counts": {
+    "passed": 23,
+    "failed": 0,
+    "unexecuted_ignored": 0
+  },
+  "linked_proc_macro_search_identity": {
+    "libserde_derive-dda92b3e83692eb8.so": "4e2939ab331050ad68bffa69485f41ee79edb1b5a0dc7d3940e22d503bfcbd9f"
   }
 }

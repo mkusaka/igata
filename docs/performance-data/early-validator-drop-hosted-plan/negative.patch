@@ -1,0 +1,7 @@
+diff --git a/src/lower.rs b/src/lower.rs
+index a223c2c56d4e89df05173444e41953f707178e27cdf6bf228a103851262b546f..a08e557f5dbe282fcebc19a00e4e3d0fd4e5a6669a61ad4e4c8b59096e662dca 100644
+--- a/src/lower.rs
++++ b/src/lower.rs
+@@ -602 +602 @@ pub(super) fn lower(
+-                    writeln!(block, "x[{j}]=u64::MAX;")?
++                    writeln!(block, "x[{j}]=0;")?
