@@ -31,6 +31,7 @@ ARTIFACTS = {
     'verify_global.py': ('global', 'compiler', 'check_ordinary_control.py', ['--case', 'global']),
     'verify_optimizer_selector.py': ('selector', 'predicate', None, []),
     'verify_optimizer_comparison.py': ('comparison', 'predicate', None, []),
+    'verify_optimizer_take.py': ('optimizer-take', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
@@ -54,19 +55,19 @@ def source_functions(source: str) -> list[tuple[int, str]]:
 
 
 def checked_summary(code: int, log: str, target: Path, source: str,
-                    negative: bool = False) -> dict:
+                    negative: bool = False, minimum: int = MIN_SOURCE_OBLIGATIONS) -> dict:
     matches = SUMMARY.findall(log)
     if len(matches) != 1:
         raise ValueError('expected exactly one Verus result')
     verified, errors = map(int, matches[0])
     diagnostics = list(ERROR.finditer(log))
     if not negative:
-        if code != 0 or errors or diagnostics or verified < MIN_SOURCE_OBLIGATIONS:
+        if code != 0 or errors or diagnostics or verified < minimum:
             raise ValueError('independent source proof too small or failed')
         return {'verified': verified, 'errors': errors, 'exit': code}
     functions = source_functions(source)
     expected = {name for _, name in functions if name.startswith('incorrect_')}
-    if not expected or code != 1 or errors != len(expected) or verified < MIN_SOURCE_OBLIGATIONS:
+    if not expected or code != 1 or errors != len(expected) or verified < minimum:
         raise ValueError('expected exact negative proof count and source obligations')
     failed = []
     for i, error in enumerate(diagnostics):
@@ -181,11 +182,18 @@ def proof_suite(args: argparse.Namespace) -> int:
         raise ValueError('missing registered negative source files or obligations')
     success = True
     # Source files always run, including a failing positive model. Each
-    # negative requires the independent positive baseline and exact location.
-    for path in [positive, *negatives]:
+    # negative requires its corresponding independent model and exact location.
+    pending_positive = VERIFICATION / 'optimizer_pending.rs'
+    pending_negative = VERIFICATION / 'optimizer_pending_negative.rs'
+    if sum(name.startswith('incorrect_') for _, name in source_functions(pending_negative.read_text())) < 4:
+        raise ValueError('missing pending optimizer negative proof obligations')
+    # Keep the stricter Wasm source minimum distinct from the independent
+    # pending-expression model; neither can compensate for the other.
+    source_cuts = [(p, p != positive, MIN_SOURCE_OBLIGATIONS) for p in [positive, *negatives]]
+    source_cuts.extend([(pending_positive, False, 9), (pending_negative, True, 9)])
+    for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
-        is_negative = path != positive
         count = sum(name.startswith('incorrect_') for _, name in source_functions(source))
         log = out / (path.stem + '.log')
         command = [str(args.verus), '--crate-type', 'lib', '--num-threads', '1', '--no-cheating',
@@ -193,7 +201,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         code, text = execute(command, log, args.case_timeout)
         record = {'source_sha256': sha(data), 'log_sha256': sha(text.encode()), 'exit': code}
         try:
-            record.update(checked_summary(code, text, path, source, is_negative))
+            record.update(checked_summary(code, text, path, source, is_negative, minimum))
             record['status'] = 'expected_rejection' if is_negative else 'pass'
         except ValueError as error:
             record.update(status='fail', reason=str(error)); success = False

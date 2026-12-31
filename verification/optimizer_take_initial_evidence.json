@@ -1,0 +1,53 @@
+{
+  "status": "verified_projected_take_fragment",
+  "source_pin": {
+    "commit": "3fb01a1524518458c8d7538550d46e7172a9106708758d726c6440966e52b580",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "take_body_sha256": "644b4d98fa06e575731c4e6575022b14e1ec27bebf034b27abad43f6fdb9b025",
+  "template_sha256": "3fb0d8759f58d269bfd4f95c705400d386fd22031c75dfdc8d47f7cfc2816fda",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 1,
+        "errors": 0,
+        "exit": 0
+      },
+      "sha256": "3054b6acbbc1235b76ffa1416a7bf8fca97b7bf840648f86c57e4f21af1702d8",
+      "log_sha256": "39bb92a9a90e6b82618a4c692bd41c2d80fe2f8df854fd13580c974f171737c4",
+      "expected": "positive"
+    },
+    "wrong_fallback": {
+      "verification": {
+        "verified": 0,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "517aa9478ba26ab1fa20b14e03bb422925deb192ecd11e1cd716834a667042a6",
+      "log_sha256": "b45e1eb3bc986b18f51b2074b6c8e51f419fc3ba4c0905ed47348e8b9d9cafad",
+      "expected": "negative"
+    },
+    "wrong_pending_value": {
+      "verification": {
+        "verified": 0,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "277f1ef72b5869ef5284c8c227208caac8992894a49cf14c52a15983d708fa26",
+      "log_sha256": "f6882d95effa88e8c68ef7fbae73a891d4f0274895988e27bc9562af4a672d69",
+      "expected": "negative"
+    },
+    "wrong_no_pop": {
+      "verification": {
+        "verified": 0,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "21ef9abe35b159e9ae398cb32d2516714957af5864e8e6a2ab7e7c0f65e69898",
+      "log_sha256": "3f49ef5aca1085825a137fdf7985f8b7f8ca010abb5c61b81c696be848f2ecde",
+      "expected": "negative"
+    }
+  }
+}

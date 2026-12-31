@@ -1,0 +1,48 @@
+{
+  "status": "verified_independent_pending_snapshot_conditions",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "scope": "pure abstract expression dependency and ordered flush/local write/tee snapshot under explicit premises; actual emit invariants unproved",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/optimizer_pending.rs"
+    ],
+    "sha256": "a925769a94482fb54dfa3d62b377192bcf6e57d4f68fda2b87fcf1f7c3cf5a1f",
+    "verified": 9,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/optimizer_pending_negative.rs"
+    ],
+    "sha256": "69a9a47b8a1eced9de3e1b29fb23ca888748df9f387d37c22abc24d351e4787c",
+    "verified": 9,
+    "errors": 4,
+    "exit": 1,
+    "intended_properties": [
+      "incorrect_accepts_pending_read_after_overwrite",
+      "incorrect_local_overwrite_before_flush_preserves_old_value",
+      "incorrect_same_index_implies_equal_across_versions",
+      "incorrect_binary_loses_right_read_dependency"
+    ],
+    "unrelated_errors": 0
+  },
+  "receipt_origin": "Recorded from actual local command output; raw logs not archived in this receipt"
+}

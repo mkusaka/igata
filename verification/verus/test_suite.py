@@ -50,6 +50,20 @@ class Checks(unittest.TestCase):
         distinct = log + log.replace(':2:1', ':5:1') + f'verification results:: {MIN_SOURCE_OBLIGATIONS} verified, 2 errors\n'
         self.assertEqual(checked_summary(1, distinct, SOURCE, source, True)['expected_rejections'], ['incorrect_a', 'incorrect_b'])
 
+    def test_independent_pending_cut_has_its_own_minimum(self):
+        path = VERIFICATION / 'optimizer_pending_negative.rs'
+        source = path.read_text()
+        self.assertEqual(checked_summary(0, positive(9), path, source, minimum=9)['verified'], 9)
+        with self.assertRaises(ValueError): checked_summary(0, positive(8), path, source, minimum=9)
+        with self.assertRaises(ValueError): checked_summary(0, positive(9), SOURCE, TEXT)
+        functions = run_suite.source_functions(source)
+        fns = [(line, name) for line, name in functions if name.startswith('incorrect_')]
+        self.assertEqual(len(fns), 4)
+        log = ''.join(f'error: postcondition not satisfied\n --> {path}:{line + 1}:1\nfailed this postcondition\n' for line, _ in fns)
+        log += 'verification results:: 9 verified, 4 errors\n'
+        self.assertEqual(set(checked_summary(1, log, path, source, True, 9)['expected_rejections']), {name for _, name in fns})
+        with self.assertRaises(ValueError): checked_summary(1, log, SOURCE, TEXT, True, 9)
+
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'
         self.assertTrue(run_suite.artifact_version_matches({'verus_version':pin}, 'predicate'))
