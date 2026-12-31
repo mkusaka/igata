@@ -40,4 +40,31 @@ proof fn incorrect_binary_loses_right_read_dependency()
 {
 }
 
+// A suffix of deferred destinations must end immediately below h.
+proof fn incorrect_suffix_allows_wrong_top_slot()
+    ensures pending_suffix_shape(seq![Pending { dst: 2, term: literal_term(1u64) }], 5),
+{
+}
+
+proof fn incorrect_select_loses_condition_dependency()
+    ensures !select_term(slot_term(0), slot_term(1), slot_term(2)).reads.contains(2),
+{
+}
+
+proof fn incorrect_pop_keeps_removed_destination()
+    ensures pending_destination(pending_prefix(seq![
+        Pending { dst: 1, term: slot_term(0) },
+        Pending { dst: 2, term: literal_term(7u64) }
+    ]), 2),
+{
+    let pending = seq![
+        Pending { dst: 1, term: slot_term(0) },
+        Pending { dst: 2, term: literal_term(7u64) }
+    ];
+    lemma_slot_term_sound(0, 3);
+    lemma_literal_term_sound(7u64, 3);
+    assert(pending_sound(pending, 3));
+    lemma_pending_pop_sound(pending, 3);
+}
+
 }

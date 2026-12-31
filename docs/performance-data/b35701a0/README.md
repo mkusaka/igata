@@ -123,3 +123,36 @@ not a comparative performance result. The full test suite and broader
 generated guest workloads were not rerun for this candidate. The
 31 passing focused tests and 16 matching output trees do not substitute
 for a general proof of the automatic worker policy or compiler semantics.
+
+## Combined current-source worker experiment
+
+This separate exact-source comparison rebases the worker-only
+candidate on the fused-memory baseline remote main `913ab5a6`
+(local `2f3c231a439684165d156d6a67539e9ee7d28dc1eb7cadf29bcd46432eb108af`);
+isolated candidate
+`f80ba68d849c7837698f7f95e5857190598b404690baeb8e62532a90fb0c3afc`.
+The [metadata](adaptive-combined/metadata.json) binds both trees and
+release executable SHA-256s. A shared-target attempt returned the same
+binary hash and no root compilation; it was not used. Both measured
+executables came from independent actual release builds.
+
+- [All 100 paired rows](adaptive-combined/all.jsonl), SHA-256
+  `9abad1f0758e8f1012f18b7c82ea613790b8a2d10b1f08a11375ee5414ff0408`.
+- [16 output-tree receipts](adaptive-combined/tree-receipts.jsonl), all
+  equal; SHA-256
+  `acb6b20644c96fad4c03c59224822584cdbb3a4931f91c8fb56f95a58b3c6d5c`.
+- [Summary distributions](adaptive-combined/summary.json), SHA-256
+  `844c4f7a8daa1c45de9a60babbaf990f2dc49cbc49711952c9fa234791cf3444`.
+- [Driver](adaptive-combined/driver.py), SHA-256
+  `b8c7848f0eead833e53cf2fbff85a8153ecb159a4d525728cfd7f9ed83403689`.
+  It checks the historical input and argument identities but compares
+  generated sizes against the new paired baseline.
+
+Every candidate full-module median satisfies the initial three
+generation objectives and all 25 full-module RSS observations meet
+20×. All five workloads have minimum throughput below 10 MB/s. The
+paired time ratios indicate broad regressions compared to the new
+baseline, not just Lua. Graphviz's worker count is unchanged yet its
+timing shifts, suggesting variability in the measurements, not proof
+of a particular cause. Retain all observations, and keep adoption
+open rather than interpreting the earlier run alone as a speedup.

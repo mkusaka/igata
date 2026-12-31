@@ -1,0 +1,15 @@
+[package]
+name = "igata-make-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"guest.c" = "8cb9c0dcfa646c5ce0c64235e6b20ded9205b4129686d1d30c2a8671a95b9cb7"
+"Makefile" = "f2fe6e1ed452aedac54fc01793afb3af995c1546381302f879e29db0e1885ea4"
+"check-toolchain.sh" = "9f38158d417c8369207ed3fd60181cd4cdc57d4ddc6d1571ebebeeb1500b6aaa"
+"smoke.rs" = "4e9b35c2b51612134803262cf7edf1bd6018705c83815e8b2e219d9fafa70f18"
+
+[build]
+system = "make"
+steps = [["sh", "check-toolchain.sh"], ["make", "--no-builtin-rules", "-f", "Makefile", "guest"]]
+rust_tests = ["smoke.rs"]

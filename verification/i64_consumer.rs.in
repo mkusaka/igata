@@ -1,0 +1,35 @@
+//! Ordinary downstream i64 binary regression for exact generated artifacts.
+#![forbid(unsafe_code)]
+use igata_guest::{Instance,Limits,Trap};
+
+const OP:&str="@OP@";
+fn expected(a:u64,b:u64)->u64 {
+    match OP {
+        "add"=>a.wrapping_add(b), "sub"=>a.wrapping_sub(b),
+        "mul"=>a.wrapping_mul(b), "and"=>a&b, "or"=>a|b, "xor"=>a^b,
+        "rotl"=>a.rotate_left(b as u32), "rotr"=>a.rotate_right(b as u32),
+        "shl"=>a.wrapping_shl(b as u32), "shr_u"=>a.wrapping_shr(b as u32),
+        "shr_s"=>(a as i64).wrapping_shr(b as u32) as u64,
+        _=>panic!("unsupported fixture"),
+    }
+}
+fn main() {
+    let mut cases=0;
+    let values=[0,1,63,64,65,1u64<<32,1u64<<63,u64::MAX];
+    for a in values { for b in values { for fuel in 0u64..=5 {
+        let mut vm=Instance::new((),Limits::default()).unwrap();
+        vm.rt.limits.fuel=fuel;
+        let memory=vm.rt.memory.clone();let globals=vm.rt.globals.clone();
+        let result=vm.invoke(OP,&[a,b]);
+        if fuel>=4 {
+            assert_eq!(result,Ok(vec![expected(a,b)]));
+            assert_eq!(vm.rt.limits.fuel,fuel-4);
+        } else {
+            assert_eq!(result,Err(Trap::FuelExhausted));
+            assert_eq!(vm.rt.limits.fuel,if fuel<3 {fuel}else{0});
+        }
+        assert_eq!(vm.rt.memory,memory);assert_eq!(vm.rt.globals,globals);
+        cases+=1;
+    }}}
+    println!("i64 {OP}: {cases} ordinary result/fuel/state cases pass");
+}

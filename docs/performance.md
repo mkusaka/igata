@@ -475,6 +475,87 @@ record the exact scope. These tests do not establish general compiler
 equivalence or cover all generated crates, all tests, or formal proof.
 Adoption is a separate decision.
 
+### Repeated experiment on the fused-memory baseline
+
+The preceding measurements isolate the worker policy on the older
+`b35701a0` compiler sources. A new paired experiment uses main
+`913ab5a61912c56073a761d6e4cb2ea7c2f677156471469d7da5be9e7d1c243a`
+(equivalent local source `2f3c231a439684165d156d6a67539e9ee7d28dc1eb7cadf29bcd46432eb108af`,
+tree `c5fab32622377ee6e2b39e9536d7811b3908d44ed1986b69e30e7e2d02ed59e0`).
+The isolated combined candidate
+`f80ba68d849c7837698f7f95e5857190598b404690baeb8e62532a90fb0c3afc`
+(tree `c5f2b33cd8b273fccc0be599237028d0e2eaa2dcca9ed16aa8f72b6c5e9965b3`)
+reapplies the exact worker-selection patch; the new fused-memory
+runtime and lowering sources, manifest and lock are identical in the
+two compared checkouts. The baseline and candidate were built separately
+with locked, offline, release Cargo, one build job, Rust/Cargo 1.101,
+mold 3.1, thin LTO and one codegen unit. A first attempt using a shared
+target completed in 0.02 seconds and returned the identical baseline
+binary hash; this did not establish candidate compilation and was
+excluded entirely. The independent fresh candidate build actually
+compiled Igata and returned a different binary hash. Baseline build
+2m 08s, candidate build 2m 06s.
+
+- Baseline binary SHA-256:
+  `e45b409443d0c4d150e02f9b17e65707b74c0b07ea9f8c1a331e14df9fb491ba`.
+- Candidate binary SHA-256:
+  `60a845b9bf849507fdf753039f6819380128def290b24da90da8fa176647844b`.
+
+The same five Wasm hashes, two scopes and arguments were used on the
+nine-CPU Linux host, with compiler and scope order alternating over
+five paired rounds. No other local build or verifier ran during timing.
+All ten strict report validators passed, all 100 measured source-size
+comparisons agreed within pairs, and all sixteen full output trees
+agreed outside timing (default for all five inputs and both scopes, plus
+Lua's explicit workers 1, 4 and 9 for both scopes). Source size is
+compared to the new baseline, not forced to equal the earlier source
+revision. See the
+[complete raw reports and tree receipts](performance-data/b35701a0/README.md#combined-current-source-worker-experiment).
+
+Full-module generation:
+
+| Input | Baseline median MB/s | Candidate MB/s median [min, max] | Baseline median RSS/Wasm | Candidate RSS/Wasm median [min, max] | Paired time ratio | Paired peak ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| MicroPython | 16.69 | 12.17 [5.43, 16.82] | 13.516 | 12.739 [12.416, 13.201] | 1.371 | 0.940 |
+| QuickJS | 17.08 | 11.84 [5.09, 16.72] | 15.055 | 13.380 [13.270, 14.170] | 1.465 | 0.924 |
+| Graphviz | 17.85 | 13.67 [9.87, 17.01] | 10.555 | 10.000 [9.767, 10.242] | 1.172 | 0.970 |
+| SQLite | 12.98 | 10.46 [6.88, 12.14] | 14.871 | 13.691 [13.408, 14.065] | 1.370 | 0.905 |
+| Lua | 12.66 | 10.62 [8.98, 11.20] | 23.165 | 18.841 [18.085, 19.085] | 1.280 | 0.807 |
+
+Entry-filtered generation:
+
+| Input | Baseline median MB/s | Candidate MB/s median [min, max] | Baseline median RSS/Wasm | Candidate RSS/Wasm median [min, max] | Paired time ratio | Paired peak ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| MicroPython | 57.59 | 45.06 [21.42, 62.96] | 6.437 | 6.199 [6.104, 6.419] | 1.278 | 0.971 |
+| QuickJS | 55.06 | 62.31 [47.54, 66.53] | 6.411 | 5.942 [5.821, 6.052] | 0.945 | 0.937 |
+| Graphviz | 55.06 | 54.78 [38.65, 57.69] | 5.968 | 5.872 [5.728, 5.910] | 1.005 | 0.967 |
+| SQLite | 47.63 | 41.11 [28.72, 45.31] | 8.080 | 7.593 [7.481, 7.791] | 1.177 | 0.934 |
+| Lua | 51.84 | 42.66 [22.32, 45.03] | 12.161 | 11.555 [10.830, 12.122] | 1.186 | 0.950 |
+
+The candidate's full-module medians again meet the initial throughput,
+RSS and size objectives for all five inputs. All 25 full-module RSS
+observations meet the 20× objective; Lua's median is 18.841 and maximum
+19.085. But each candidate workload has at least one throughput
+observation below 10 MB/s. Full-module Rust/Wasm ratios are unchanged
+within this comparison (11.155, 10.811, 9.517, 11.461, 9.498).
+The longer-term throughput and RSS objectives remain unmet.
+
+Unlike the older comparison, this round set shows broad timing
+regression, including paired median time ratios of 1.371, 1.465, 1.172,
+1.370 and 1.280 across the full modules. Filtered MicroPython, SQLite
+and Lua also have larger paired median time ratios (1.278, 1.177 and
+1.186). Graphviz's automatic worker count is unchanged at nine and
+still shows a time-ratio shift; several rounds have considerable
+host timing variability, so the two distributions do not isolate
+every cause. That uncertainty is not a reason to ignore the measured
+regressions or select only the earlier favorable run. The combined
+candidate should not be counted as an accepted improvement without
+an explicit performance decision and additional controlled evidence.
+A possible next check uses adjacent randomized compiler pairs and
+baseline-versus-baseline controls. This run remains recorded in full.
+Generation results and output equality do not replace ordinary
+runtime/Trap/fuel testing or the required formal proof obligations.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

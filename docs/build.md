@@ -123,6 +123,40 @@ updating the recipe input hash preceded the successful replay. This is
 local pinned-fixture evidence, not a hosted or cross-platform reproducibility
 claim, nor coverage of every Cargo/custom project.
 
+### Locked direct C/C++ and Make examples
+
+The original direct C and C++ recipes, `recipes/add` and `recipes/handles`,
+now lock all source/header/smoke inputs explicitly, and include the generated
+Igata lock for the pinned WASI SDK 35.0 result. The default unlocked example
+commands remain portable; use the same SDK for `--locked` replay. The
+`recipes/make` example uses an explicit Make command array, checks exact GNU
+Make 4.4.1 and WASI SDK/LLVM revision, and compiles a tiny C guest. Its lock
+and source pin are checked before the normal emitted Cargo crate is tested.
+Run the same three source-build, test and package stages for each recipe:
+
+```sh
+igata build recipes/add/igata.toml --locked
+igata test recipes/add/igata.toml --locked
+igata package recipes/add/igata.toml --locked
+igata build recipes/handles/igata.toml --locked
+igata test recipes/handles/igata.toml --locked
+igata package recipes/handles/igata.toml --locked
+igata build recipes/make/igata.toml --locked
+igata test recipes/make/igata.toml --locked
+igata package recipes/make/igata.toml --locked
+```
+
+Local pinned source build, locked Rust test and offline package verification
+all succeeded for each fixture (one integration test each; direct C scalar
+and status mapping, C++ typed opaque handle lifetime and destructor, and
+12 Make-compiled guest export calls). The two direct binding packages
+contain 17 verified package files, the Make package 16; their locked Wasm and
+API digests, SBOM, Cargo lock, binding source where applicable, license
+notices and test source were checked inside the actual crate archives.
+See [complete local recipe receipt](recipe-evidence/clang-make.json).
+General projects, remaining build backends and cross-platform reproductions
+remain distinct acceptance gates.
+
 ## Bindings
 
 The generator walks the Clang JSON AST, removes source locations and emits

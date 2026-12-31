@@ -278,4 +278,211 @@ pub proof fn lemma_tee_alias_before_later_write(old: u64, new: u64)
     assert(final_slots =~= seq![new, old]);
 }
 
+// Pure unary and select expressions preserve declared dependencies.
+// Select includes reads of all candidate and condition terms. This is
+// deliberately an over-approximation; earlier guest effects must have
+// been evaluated/materialized before a term can enter this model.
+pub open spec fn unary_term(input: PureTerm, op: spec_fn(u64) -> u64) -> PureTerm {
+    PureTerm { reads: input.reads, evaluate: |slots: Seq<u64>| op((input.evaluate)(slots)) }
+}
+
+pub open spec fn select_term(then_term: PureTerm, else_term: PureTerm, condition: PureTerm) -> PureTerm {
+    PureTerm {
+        reads: then_term.reads.union(else_term.reads).union(condition.reads),
+        evaluate: |slots: Seq<u64>| if (condition.evaluate)(slots) as u32 != 0u32 {
+            (then_term.evaluate)(slots)
+        } else {
+            (else_term.evaluate)(slots)
+        },
+    }
+}
+
+pub proof fn lemma_unary_term_sound(input: PureTerm, op: spec_fn(u64) -> u64, slot_count: nat)
+    requires term_sound(input, slot_count),
+    ensures term_sound(unary_term(input, op), slot_count),
+{
+    let result = unary_term(input, op);
+    assert forall |a: Seq<u64>, b: Seq<u64>| a.len() == slot_count && b.len() == slot_count
+        && #[trigger] same_reads(result.reads, a, b)
+        implies (result.evaluate)(a) == (result.evaluate)(b) by {
+        assert((input.evaluate)(a) == (input.evaluate)(b));
+    }
+}
+
+pub proof fn lemma_select_term_sound(then_term: PureTerm, else_term: PureTerm, condition: PureTerm, slot_count: nat)
+    requires term_sound(then_term, slot_count), term_sound(else_term, slot_count), term_sound(condition, slot_count),
+    ensures term_sound(select_term(then_term, else_term, condition), slot_count),
+{
+    let result = select_term(then_term, else_term, condition);
+    assert forall |i: nat| #[trigger] result.reads.contains(i) implies i < slot_count by {
+        assert(then_term.reads.contains(i) || else_term.reads.contains(i) || condition.reads.contains(i));
+    }
+    assert forall |a: Seq<u64>, b: Seq<u64>| a.len() == slot_count && b.len() == slot_count
+        && #[trigger] same_reads(result.reads, a, b)
+        implies (result.evaluate)(a) == (result.evaluate)(b) by {
+        assert forall |i: nat| #[trigger] then_term.reads.contains(i) implies
+            i < a.len() && a[i as int] == b[i as int] by { assert(result.reads.contains(i)); }
+        assert forall |i: nat| #[trigger] else_term.reads.contains(i) implies
+            i < a.len() && a[i as int] == b[i as int] by { assert(result.reads.contains(i)); }
+        assert forall |i: nat| #[trigger] condition.reads.contains(i) implies
+            i < a.len() && a[i as int] == b[i as int] by { assert(result.reads.contains(i)); }
+        assert(same_reads(then_term.reads, a, b) && same_reads(else_term.reads, a, b)
+            && same_reads(condition.reads, a, b));
+        assert((then_term.evaluate)(a) == (then_term.evaluate)(b));
+        assert((else_term.evaluate)(a) == (else_term.evaluate)(b));
+        assert((condition.evaluate)(a) == (condition.evaluate)(b));
+    }
+}
+
+pub open spec fn pending_prefix(pending: Seq<Pending>) -> Seq<Pending> {
+    if pending.len() == 0 { pending } else { pending.subrange(0, pending.len() as int - 1) }
+}
+
+// This gives the dependency premise required by a LocalSet/LocalTee
+// after taking the last pending term. It connects the structural pop
+// cut to the independent snapshot model under their correspondence.
+pub proof fn lemma_pending_pop_sound(pending: Seq<Pending>, slot_count: nat)
+    requires pending.len() > 0, pending_sound(pending, slot_count),
+    ensures pending_sound(pending_prefix(pending), slot_count),
+        term_sound(pending.last().term, slot_count),
+        reads_untouched_by_pending(pending.last().term, pending_prefix(pending)),
+        !pending_destination(pending_prefix(pending), pending.last().dst),
+{
+    let prefix = pending_prefix(pending);
+    let top_index = pending.len() as int - 1;
+    let top = pending[top_index];
+    assert(0 <= top_index < pending.len());
+    assert(pending.last() == top);
+    assert(pending[top_index].dst < slot_count && term_sound(pending[top_index].term, slot_count));
+    assert(term_sound(top.term, slot_count));
+    assert forall |i: int| 0 <= i < prefix.len()
+        implies #[trigger] prefix[i].dst < slot_count && term_sound(prefix[i].term, slot_count) by {
+        assert(prefix[i] == pending[i]);
+        assert(pending[i].dst < slot_count && term_sound(pending[i].term, slot_count));
+    }
+    assert forall |i: int, j: int| #![trigger prefix[i].dst, prefix[j].term]
+        0 <= i < j < prefix.len()
+        implies prefix[i].dst < prefix[j].dst && !prefix[j].term.reads.contains(prefix[i].dst) by {
+        assert(prefix[i] == pending[i] && prefix[j] == pending[j]);
+    }
+    assert forall |i: int| 0 <= i < prefix.len()
+        implies #[trigger] prefix[i].dst != top.dst by {
+        assert(prefix[i] == pending[i]);
+        assert(pending[i].dst < pending[top_index].dst);
+    }
+    assert(!pending_destination(prefix, top.dst));
+    assert forall |d: nat| #[trigger] top.term.reads.contains(d)
+        implies !pending_destination(prefix, d) by {
+        assert forall |i: int| 0 <= i < prefix.len()
+            implies #[trigger] prefix[i].dst != d by {
+            assert(prefix[i] == pending[i]);
+            assert(!pending[top_index].term.reads.contains(pending[i].dst));
+        }
+    }
+}
+
+pub proof fn lemma_local_write_after_pending_take(
+    pending: Seq<Pending>, slots: Seq<u64>, local: nat,
+)
+    requires pending.len() > 0, pending_sound(pending, slots.len()), local < slots.len(),
+        !pending_destination(pending, local),
+    ensures flush_then_local_write(pending_prefix(pending), slots, local, pending.last().term)[local as int]
+            == (pending.last().term.evaluate)(slots),
+        forall |i: int| 0 <= i < pending_prefix(pending).len()
+            ==> #[trigger] flush_then_local_write(pending_prefix(pending), slots, local, pending.last().term)
+                [pending_prefix(pending)[i].dst as int] == (pending_prefix(pending)[i].term.evaluate)(slots),
+{
+    lemma_pending_pop_sound(pending, slots.len());
+    let prefix = pending_prefix(pending);
+    assert forall |i: int| 0 <= i < prefix.len() implies #[trigger] prefix[i].dst != local by {
+        assert(prefix[i] == pending[i]);
+    }
+    assert(!pending_destination(prefix, local));
+    lemma_flush_then_local_write(prefix, slots, local, pending.last().term);
+}
+
+// Abstract stack layout: deferred entries form a contiguous suffix of
+// materialized slot numbers ending just below the current stack height.
+// The actual compiler must preserve this invariant at its emit calls.
+pub open spec fn pending_suffix_shape(pending: Seq<Pending>, height: nat) -> bool {
+    pending.len() <= height && forall |i: int| 0 <= i < pending.len()
+        ==> #[trigger] pending[i].dst == ((height as int) - (pending.len() as int) + i) as nat
+}
+
+pub proof fn lemma_suffix_pop(pending: Seq<Pending>, height: nat)
+    requires pending_suffix_shape(pending, height), pending.len() > 0,
+    ensures height > 0, pending.last().dst == (height - 1) as nat,
+        pending_suffix_shape(pending_prefix(pending), (height - 1) as nat),
+{
+    let prefix = pending_prefix(pending);
+    let i = pending.len() as int - 1;
+    assert(pending.last() == pending[i]);
+    assert(pending[i].dst == ((height as int) - (pending.len() as int) + i) as nat);
+    assert forall |j: int| 0 <= j < prefix.len() implies #[trigger] prefix[j].dst
+        == (((height - 1) as int) - (prefix.len() as int) + j) as nat by {
+        assert(prefix[j] == pending[j]);
+        assert(pending[j].dst == ((height as int) - (pending.len() as int) + j) as nat);
+    }
+}
+
+pub proof fn lemma_suffix_push(pending: Seq<Pending>, height: nat, term: PureTerm)
+    requires pending_suffix_shape(pending, height),
+    ensures pending_suffix_shape(pending.push(Pending { dst: height, term }), height + 1),
+{
+    let after = pending.push(Pending { dst: height, term });
+    assert forall |i: int| 0 <= i < after.len() implies #[trigger] after[i].dst
+        == (((height + 1) as int) - (after.len() as int) + i) as nat by {
+        if i < pending.len() {
+            assert(after[i] == pending[i]);
+            assert(pending[i].dst == ((height as int) - (pending.len() as int) + i) as nat);
+        } else {
+            assert(i == pending.len());
+            assert(after[i].dst == height);
+        }
+    }
+}
+
+pub proof fn lemma_pending_push_sound(pending: Seq<Pending>, next: Pending, slot_count: nat)
+    requires pending_sound(pending, slot_count), next.dst < slot_count, term_sound(next.term, slot_count),
+        forall |i: int| 0 <= i < pending.len()
+            ==> #[trigger] pending[i].dst < next.dst && !next.term.reads.contains(pending[i].dst),
+    ensures pending_sound(pending.push(next), slot_count),
+{
+    let after = pending.push(next);
+    assert forall |i: int| 0 <= i < after.len() implies
+        #[trigger] after[i].dst < slot_count && term_sound(after[i].term, slot_count) by {
+        if i < pending.len() {
+            assert(after[i] == pending[i]);
+            assert(pending[i].dst < slot_count && term_sound(pending[i].term, slot_count));
+        } else {
+            assert(after[i] == next);
+        }
+    }
+    assert forall |i: int, j: int| #![trigger after[i].dst, after[j].term]
+        0 <= i < j < after.len() implies after[i].dst < after[j].dst
+            && !after[j].term.reads.contains(after[i].dst) by {
+        assert(after[i] == pending[i]);
+        if j < pending.len() {
+            assert(after[j] == pending[j]);
+        } else {
+            assert(after[j] == next);
+        }
+    }
+}
+
+pub proof fn lemma_local_read_disjoint_suffix(pending: Seq<Pending>, height: nat, local: nat)
+    requires pending_suffix_shape(pending, height), local < height - pending.len(),
+    ensures reads_untouched_by_pending(slot_term(local), pending),
+        reads_untouched_by_pending(word_term(local), pending),
+{
+    assert forall |i: int| 0 <= i < pending.len()
+        implies #[trigger] pending[i].dst != local by {
+        assert(pending[i].dst == ((height as int) - (pending.len() as int) + i) as nat);
+    }
+    assert(!pending_destination(pending, local));
+    assert forall |d: nat| #[trigger] slot_term(local).reads.contains(d)
+        implies !pending_destination(pending, d) by { assert(d == local); }
+    assert(slot_term(local).reads == word_term(local).reads);
+}
+
 }

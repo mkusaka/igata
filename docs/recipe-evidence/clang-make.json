@@ -1,0 +1,179 @@
+{
+  "scope": "local Linux x86_64 pinned direct C/C++ and Make tiny examples, source build, locked generated Rust tests, offline package verification; no general or cross-platform claim",
+  "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+  "compiler_source": "913ab5a61912c56073a761d6e4cb2ea7c2f677156471469d7da5be9e7d1c243a",
+  "rust": "1.101.0",
+  "cargo": "1.101.0",
+  "wasi_sdk": "35.0, clang 23.1.6-wasi-sdk, LLVM 5b10d2d74929eae78912771222c9855af97496f4",
+  "make": "GNU Make 4.4.1",
+  "recipes": {
+    "add": {
+      "source_sha256": {
+        "add.c": "d8e48b463059b17214c9ad2ed0b7dfa64c75b4d6019e173d45b10f7eba7be91a",
+        "add.h": "8e8719188d0ec32a5358c976fa2692eabc7f135e31af3e9d5ab34b2161429a8f",
+        "smoke.rs": "404415673d8da171351fbe94990d4b00a1a43ae04dd09853fde6c75b30b39d0f"
+      },
+      "manifest_sha256": "760df2049568e5ae3afe483a19d02cd40f8f29bf87d735cb10b27f13e4d678de",
+      "lock_sha256": "1eeb6e1d4c4495679d2cd6a6d8efd7e63860359da7edfb2d7c56334f7dfe47b1",
+      "locked_tool": "clang 23.1.6",
+      "wasm_sha256": "5f577e7d0530bd0bf1c58be5c7ca638de7d80668c43c30be8eacd8115a893161",
+      "api_sha256": "c549334bccd5184913343b52f39a0f150a127be566badab8143d68b05db57513",
+      "sbom_sha256": "dab0fa8a371ee263f662a635b0a39ea06b663a62f96868a999ea4d6cd07717f2",
+      "generated_cargo_lock_sha256": "0b3dd305060f8aaf74ae482ad7a978d350df3b38eff9c5d1458bc09b25be173f",
+      "crate_sha256": "19740eac32022e0615e1e7f0080dbbe09ea5581b7cca7881274187398a501e44",
+      "crate_members": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "Cargo.toml.orig",
+        "LICENSE-IGATA",
+        "api.json",
+        "bom.cdx.json",
+        "igata.lock",
+        "src/bindings.rs",
+        "src/component_state.rs",
+        "src/fibers.rs",
+        "src/gc.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+        "src/runtime.rs",
+        "src/threads.rs",
+        "src/wasi.rs",
+        "tests/recipe_0.rs"
+      ],
+      "test_result": {
+        "passed": 1,
+        "failed": 0,
+        "scope": "C typed scalar wraparound, float and status/error mapping"
+      },
+      "commands": {
+        "build": {
+          "command": "igata build recipes/add/igata.toml",
+          "exit": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "test": {
+          "command": "igata test recipes/add/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "ccec42f8dd0689b08cf6530ebae24540d60458c57cffb9884be29a099aa3588e"
+        },
+        "package": {
+          "command": "igata package recipes/add/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "d2b27028813144805b99c62a70003f7c1a508a03b70f70175406ace0946f9c85"
+        }
+      }
+    },
+    "handles": {
+      "source_sha256": {
+        "handle.cpp": "544b0e2399a3bd32943129e3cb8cd136d61330b758ab872776f84aff2b9dc543",
+        "handle.h": "6941a37b814114e2f80ca8de79e2189a0c191050478d3e748855bd28c3cc9dbe",
+        "smoke.rs": "9aa87fc36fa47521d3a301b6f19978aa73b25b5b749abedb18ba62cc89da5362"
+      },
+      "manifest_sha256": "036b08bdd40827c9b266b849c05a89eaf99e34e2362125cfe56f7b000c2e05c3",
+      "lock_sha256": "f1a1aef22e4ff0e3d215bfc77c0d8fa59204ad0e87e9613a399353cf818826e8",
+      "locked_tool": "clang++ 23.1.6",
+      "wasm_sha256": "fe986bcc6f2cb00ac9acdb43dd62519e0207679318c1ee6ee158971eb7c76be4",
+      "api_sha256": "a6565718afc6aaf2193514eaa9225be2d8ffec13206ef1b8c3bde00642458fd1",
+      "sbom_sha256": "95dc16b5da6065c9a986bada9006a24b898114f1b98f7d1ff7fba2e593be8fab",
+      "generated_cargo_lock_sha256": "5d4a0ce1d4b22f08c98d5f27792df9a369a77504202476d29ca854fa7b98361a",
+      "crate_sha256": "ee768ee54bad8bdee5781ef370c7b7075595551c7be6e3e074bf6f38610c02ea",
+      "crate_members": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "Cargo.toml.orig",
+        "LICENSE-IGATA",
+        "api.json",
+        "bom.cdx.json",
+        "igata.lock",
+        "src/bindings.rs",
+        "src/component_state.rs",
+        "src/fibers.rs",
+        "src/gc.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+        "src/runtime.rs",
+        "src/threads.rs",
+        "src/wasi.rs",
+        "tests/recipe_0.rs"
+      ],
+      "test_result": {
+        "passed": 1,
+        "failed": 0,
+        "scope": "C++ handle ownership, mutation, wrapping arithmetic and RAII release (three initial values)"
+      },
+      "commands": {
+        "build": {
+          "command": "igata build recipes/handles/igata.toml",
+          "exit": 0,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "test": {
+          "command": "igata test recipes/handles/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "54b5400c31697f2d61eb49dc0616119cda365e7a09e6fd4864202ee74f29e935"
+        },
+        "package": {
+          "command": "igata package recipes/handles/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "90d259e13d4c7d86dd118c85d567b5854d59c50cdbbbea62115bbdde96ae43e4"
+        }
+      }
+    },
+    "make": {
+      "source_sha256": {
+        "guest.c": "8cb9c0dcfa646c5ce0c64235e6b20ded9205b4129686d1d30c2a8671a95b9cb7",
+        "Makefile": "f2fe6e1ed452aedac54fc01793afb3af995c1546381302f879e29db0e1885ea4",
+        "check-toolchain.sh": "9f38158d417c8369207ed3fd60181cd4cdc57d4ddc6d1571ebebeeb1500b6aaa",
+        "smoke.rs": "4e9b35c2b51612134803262cf7edf1bd6018705c83815e8b2e219d9fafa70f18"
+      },
+      "manifest_sha256": "b9cd7b8ecff2159129b9f8a3e88f5829b930e01804ccafcfd842e6879591740a",
+      "lock_sha256": "7480af4dcfd0cb8243d1f6969a2f5f6a6f18a769fb28075cfe99cc9028c2a8f2",
+      "locked_tool": "make",
+      "wasm_sha256": "e0e27325504df277bd7e055022c7868498557dc13515c8c738a140968ed08e75",
+      "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sbom_sha256": "62938293d5f95fe5c5bf5c83d39a7dd676a8796768d72019eb46f699c4a33301",
+      "generated_cargo_lock_sha256": "93a92beaddad0cfaba197956746f0c2ea6c1a36e880319e39b07603653c73cba",
+      "crate_sha256": "7b2b9a580d4aa2fb2a08e05300e14568ea84a0ee7ef445a6a1cc09e1f71c4c77",
+      "crate_members": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "Cargo.toml.orig",
+        "LICENSE-IGATA",
+        "api.json",
+        "bom.cdx.json",
+        "igata.lock",
+        "src/component_state.rs",
+        "src/fibers.rs",
+        "src/gc.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+        "src/runtime.rs",
+        "src/threads.rs",
+        "src/wasi.rs",
+        "tests/recipe_0.rs"
+      ],
+      "test_result": {
+        "passed": 1,
+        "failed": 0,
+        "scope": "12 exact export invocations for arithmetic boundary values"
+      },
+      "commands": {
+        "build": {
+          "command": "igata build recipes/make/igata.toml",
+          "exit": 0,
+          "log_sha256": "ac4d220e253c9d6d9a494918c04d82e7fc7f0bcb59acb6d806f8964dfc591aac"
+        },
+        "test": {
+          "command": "igata test recipes/make/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "dd578f31503a510c6d6d775e5a5fb93ca9d29c4e750fee316fa1a928d941fead"
+        },
+        "package": {
+          "command": "igata package recipes/make/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "3d292fe09b6435c6a83bf8066cea59ac80d608f608b6c438f2ec9fdbae094540"
+        }
+      }
+    }
+  }
+}

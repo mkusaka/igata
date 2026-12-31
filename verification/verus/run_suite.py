@@ -21,17 +21,21 @@ VERIFICATION = ROOT / 'verification'
 VERSION = '0.2026.12.27.fb52791'
 MIN_SOURCE_OBLIGATIONS = 144
 MIN_NEGATIVE_OBLIGATIONS = 51
+MIN_PENDING_OBLIGATIONS = 17
+MIN_PENDING_NEGATIVES = 7
 # Artifact procedures deliberately register their normal consumer.
 # A new verify_*.py runner must be registered, not silently skipped.
 ARTIFACTS = {
     'verify_chain.py': ('chain', 'compiler', 'check_ordinary_chain.py', []),
     'verify_i32.py': ('i32', 'compiler', 'check_ordinary_i32.py', []),
+    'verify_i64.py': ('i64', 'compiler', 'check_ordinary_i64.py', []),
     'verify_control.py': ('control', 'compiler', 'check_ordinary_control.py', ['--case', 'branch']),
     'verify_countdown.py': ('countdown', 'compiler', 'check_ordinary_control.py', ['--case', 'countdown']),
     'verify_global.py': ('global', 'compiler', 'check_ordinary_control.py', ['--case', 'global']),
     'verify_optimizer_selector.py': ('selector', 'predicate', None, []),
     'verify_optimizer_comparison.py': ('comparison', 'predicate', None, []),
     'verify_optimizer_take.py': ('optimizer-take', 'predicate', None, []),
+    'verify_optimizer_take_bridge.py': ('optimizer-take-bridge', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
@@ -185,12 +189,12 @@ def proof_suite(args: argparse.Namespace) -> int:
     # negative requires its corresponding independent model and exact location.
     pending_positive = VERIFICATION / 'optimizer_pending.rs'
     pending_negative = VERIFICATION / 'optimizer_pending_negative.rs'
-    if sum(name.startswith('incorrect_') for _, name in source_functions(pending_negative.read_text())) < 4:
+    if sum(name.startswith('incorrect_') for _, name in source_functions(pending_negative.read_text())) < MIN_PENDING_NEGATIVES:
         raise ValueError('missing pending optimizer negative proof obligations')
     # Keep the stricter Wasm source minimum distinct from the independent
     # pending-expression model; neither can compensate for the other.
     source_cuts = [(p, p != positive, MIN_SOURCE_OBLIGATIONS) for p in [positive, *negatives]]
-    source_cuts.extend([(pending_positive, False, 9), (pending_negative, True, 9)])
+    source_cuts.extend([(pending_positive, False, MIN_PENDING_OBLIGATIONS), (pending_negative, True, MIN_PENDING_OBLIGATIONS)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

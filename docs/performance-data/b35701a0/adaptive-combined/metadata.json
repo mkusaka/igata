@@ -1,0 +1,20 @@
+{
+  "affinity_cpu_count": 9,
+  "arch": "x86_64",
+  "baseline_commit": "2f3c231a439684165d156d6a67539e9ee7d28dc1eb7cadf29bcd46432eb108af",
+  "baseline_input_receipt_sha256": "284f464ff0bac5a25fafce9026b710028749509be282d4830f76dc5925fd8983",
+  "baseline_tree": "c5fab32622377ee6e2b39e9536d7811b3908d44ed1986b69e30e7e2d02ed59e0",
+  "candidate_commit": "f80ba68d849c7837698f7f95e5857190598b404690baeb8e62532a90fb0c3afc",
+  "candidate_tree": "c5f2b33cd8b273fccc0be599237028d0e2eaa2dcca9ed16aa8f72b6c5e9965b3",
+  "compiler_sha256": {
+    "adaptive": "60a845b9bf849507fdf753039f6819380128def290b24da90da8fa176647844b",
+    "baseline": "e45b409443d0c4d150e02f9b17e65707b74c0b07ea9f8c1a331e14df9fb491ba"
+  },
+  "cpu_count_api": 9,
+  "disk_free_at_start": 4905123840,
+  "measurement": "generation only, fresh output, same pinned compiler args",
+  "os": "Linux",
+  "release": "6.18.64",
+  "release_profile": "locked offline, thin LTO, codegen-units=1",
+  "scope_and_compiler_orders": "alternating; round 1 baseline then adaptive, filtered first"
+}

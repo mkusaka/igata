@@ -1,0 +1,55 @@
+{
+  "status": "verified_projected_take_pending_bridge",
+  "source_pin": {
+    "commit": "cfb6db5e94d78552db4b5109cd1302538e3f1b7f758bbb0236b620596945c7ee",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "take_body_sha256": "644b4d98fa06e575731c4e6575022b14e1ec27bebf034b27abad43f6fdb9b025",
+  "take_template_sha256": "3fb0d8759f58d269bfd4f95c705400d386fd22031c75dfdc8d47f7cfc2816fda",
+  "pending_model_sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9",
+  "bridge_template_sha256": "0892449a22b6452a4b3a9a84a1fa8a0454e026b72e7c2bac49324a2141fe902b",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 19,
+        "errors": 0,
+        "exit": 0
+      },
+      "sha256": "8168de916697bfd4d5ce8d1928b0b1197d40e3f507f81b0d5612220aae6a8a15",
+      "log_sha256": "962a143a8d1de47a045aabbeb445533abbed782a29fbdbeb0e02b61d24713132",
+      "expected": "positive"
+    },
+    "wrong_fallback": {
+      "verification": {
+        "verified": 18,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "f32948fca9abf719cd92c159c882212d06cc125d0600ce54c9017ab9a10c2b38",
+      "log_sha256": "fee7ab3258d34b48173d61e96c85f4d2a1b813174afc45ba8932224d0434f7bf",
+      "expected": "negative"
+    },
+    "wrong_pending_value": {
+      "verification": {
+        "verified": 18,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "af83425df45462c1dd25a70a56585faf332340f4446afa82a0a31ee637a8c252",
+      "log_sha256": "49526d2f8cf827d692572adab090de5a3b150d4e47aec1d3971cff97cc6d88cc",
+      "expected": "negative"
+    },
+    "wrong_no_pop": {
+      "verification": {
+        "verified": 18,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "fe6d962d2050abdc53b3f1171a1181b9fdd04d75d5ac0d179038720ee52e010f",
+      "log_sha256": "d0c3195b90fb7e52ff1ebd763fee399de8bd817d1e255afeb954ac060b9765d0",
+      "expected": "negative"
+    }
+  }
+}

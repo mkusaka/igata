@@ -1,0 +1,89 @@
+// Proof-only glue between the exact projected take body and the
+// independent pure pending expression state model.
+use optimizer_pending as p;
+
+verus! {
+
+pub open spec fn projected_term(value: Value, opaque: spec_fn(u64) -> p::PureTerm) -> p::PureTerm {
+    match value {
+        Value::Slot(index) => p::slot_term(index as nat),
+        Value::Word(index) => p::word_term(index as nat),
+        Value::Bits(bits) => p::literal_term(bits),
+        Value::Term(token) => opaque(token),
+        Value::Choice(token) => opaque(token),
+        Value::WordChoice(token) => opaque(token),
+    }
+}
+
+pub open spec fn projected_pending_matches(
+    actual: Seq<(usize, Value)>, pending: Seq<p::Pending>, opaque: spec_fn(u64) -> p::PureTerm,
+) -> bool {
+    actual.len() == pending.len()
+        && forall |i: int| 0 <= i < pending.len() ==> #[trigger] actual[i].0 as nat == pending[i].dst
+            && projected_term(actual[i].1, opaque) == pending[i].term
+}
+
+impl Expressions {
+    // This wrapper verifies the structural actual take against the
+    // abstract stack suffix and read-dependency conditions. Actual emit
+    // still must establish this projection and invariant at its callers.
+    pub fn take_with_model(
+        &mut self, slot: usize, Ghost(height): Ghost<nat>, Ghost(slot_count): Ghost<nat>,
+        Ghost(pending): Ghost<Seq<p::Pending>>, Ghost(opaque): Ghost<spec_fn(u64) -> p::PureTerm>,
+    ) -> (result: Value)
+        requires height > 0, slot as nat == (height - 1) as nat, (slot as nat) < slot_count,
+            p::pending_suffix_shape(pending, height), p::pending_sound(pending, slot_count),
+            projected_pending_matches(old(self).pending@, pending, opaque),
+        ensures final(self).ops == old(self).ops
+            && projected_pending_matches(final(self).pending@, p::pending_prefix(pending), opaque)
+            && p::pending_suffix_shape(p::pending_prefix(pending), (height - 1) as nat)
+            && p::pending_sound(p::pending_prefix(pending), slot_count)
+            && projected_term(result, opaque) == if pending.len() == 0 { p::slot_term(slot as nat) }
+                else { pending.last().term }
+            && p::term_sound(projected_term(result, opaque), slot_count)
+            && p::reads_untouched_by_pending(projected_term(result, opaque), p::pending_prefix(pending)),
+    {
+        let ghost before = self.pending@;
+        proof {
+            if pending.len() > 0 {
+                p::lemma_suffix_pop(pending, height);
+                p::lemma_pending_pop_sound(pending, slot_count);
+                let last = pending.len() as int - 1;
+                assert(before[last].0 as nat == pending[last].dst);
+                assert(pending.last() == pending[last] && before.last() == before[last]);
+                assert(before.last().0 == slot);
+            } else {
+                assert(before.len() == 0);
+                p::lemma_slot_term_sound(slot as nat, slot_count);
+            }
+        }
+        let result = self.take(slot);
+        proof {
+            let prefix = p::pending_prefix(pending);
+            let after = self.pending@;
+            if pending.len() > 0 {
+                let last = pending.len() as int - 1;
+                assert(projected_term(before[last].1, opaque) == pending[last].term);
+                assert(projected_term(result, opaque) == pending.last().term);
+                assert(after.len() == prefix.len());
+                assert forall |i: int| 0 <= i < prefix.len() implies
+                    #[trigger] after[i].0 as nat == prefix[i].dst
+                        && projected_term(after[i].1, opaque) == prefix[i].term by {
+                    assert(after[i] == before[i] && prefix[i] == pending[i]);
+                    assert(before[i].0 as nat == pending[i].dst);
+                    assert(projected_term(before[i].1, opaque) == pending[i].term);
+                }
+            } else {
+                assert(after.len() == 0 && prefix.len() == 0);
+                assert(result == Value::Slot(slot));
+                assert(projected_term(result, opaque) == p::slot_term(slot as nat));
+                assert(p::pending_suffix_shape(prefix, (height - 1) as nat));
+                assert(p::pending_sound(prefix, slot_count));
+                assert(p::reads_untouched_by_pending(projected_term(result, opaque), prefix));
+            }
+        }
+        result
+    }
+}
+
+}

@@ -1,0 +1,51 @@
+{
+  "status": "verified_pending_prefix_suffix_conditions",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "scope": "17 independent pending-model obligations incl unary/select dependency, ordered flush, take prefix, suffix shape, local write; actual emit invariants remain unproved",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/optimizer_pending.rs"
+    ],
+    "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9",
+    "verified": 17,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/optimizer_pending_negative.rs"
+    ],
+    "sha256": "3c10e37a469a12808cdb99dfd39a9bba13861f43b7cf8711427d3e89173b38c0",
+    "verified": 17,
+    "errors": 7,
+    "exit": 1,
+    "intended_properties": [
+      "incorrect_accepts_pending_read_after_overwrite",
+      "incorrect_local_overwrite_before_flush_preserves_old_value",
+      "incorrect_same_index_implies_equal_across_versions",
+      "incorrect_binary_loses_right_read_dependency",
+      "incorrect_suffix_allows_wrong_top_slot",
+      "incorrect_select_loses_condition_dependency",
+      "incorrect_pop_keeps_removed_destination"
+    ],
+    "unrelated_errors": 0
+  },
+  "receipt_origin": "Recorded from actual local command results; raw logs not archived in this receipt"
+}

@@ -3,6 +3,11 @@ name = "igata-handles"
 version = "0.1.0"
 license = "MIT"
 
+[source.sha256]
+"handle.cpp" = "544b0e2399a3bd32943129e3cb8cd136d61330b758ab872776f84aff2b9dc543"
+"handle.h" = "6941a37b814114e2f80ca8de79e2189a0c191050478d3e748855bd28c3cc9dbe"
+"smoke.rs" = "9aa87fc36fa47521d3a301b6f19978aa73b25b5b749abedb18ba62cc89da5362"
+
 [build]
 system = "clang++"
 files = ["handle.cpp"]

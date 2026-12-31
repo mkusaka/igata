@@ -34,6 +34,20 @@ Under the explicit old-pending-top precondition (empty or top destination equals
 python3 verification/verify_optimizer_take.py --verus /path/to/verus --out /fresh/path/optimizer-take
 ```
 
+## Extended dependency, suffix, pop and local-write bridge
+
+The second independent proof slice adds pure unary and select composition, retaining dependencies of both candidate terms and the condition. It proves that removing the last entry from any sound ordered pending sequence leaves a sound prefix and a sound right-side term with **no read of a prefix destination**. The derived property establishes rather than re-assumes the pending RHS read-disjointness premise for the abstract local-write theorem. The contiguous stack-suffix model derives that an abstract top destination is exactly height−1, preserves suffix shape across push/pop, and proves sound append given a sound term with increasing destination and read-disjointness. A local slot below the pending suffix has no conflict with deferred destinations. The actual emit call sites must still establish this layout, pure term mapping, and operand/effect premisses.
+
+Rechecking the full independent pending model: **17 verified, 0 errors**, exit 0. All seven false properties rejected exactly (**17 verified, 7 errors**, exit 1): the four prior controls and a wrong top slot, missing select condition dependency, and retaining the removed destination after pop. Receipt `optimizer_pending_prefix_evidence.json` retains current file hashes; the earlier 9/4 receipt is historical.
+
+`verify_optimizer_take_bridge.py` additionally verifies a wrapper around the **unchanged exact actual projected Expressions::take body**. The wrapper assumes the projected token pending vector matches the pure model and the contiguous suffix invariant holds. It derives the actual top-index precondition, calls the already verified body, and proves that the result corresponds to the previous top term (or materialized slot if empty), the new vector corresponds to the sound prefix and one-lower suffix, and the result is sound and reads no earlier pending destination. Unknown textual term tokens are mapped by an explicit opaque decoder parameter, not a proof of actual string contents. This connects the actual projected pop operation to the abstract local-write dependency cut; it does not prove the real caller establishes the model relation.
+
+The combined local verification has **19 verified/0 errors, exit 0**: 17 independent pending obligations, the exact projected take, and this bridge wrapper. The same three deliberate actual-body mutations each reject exactly the take projection postcondition (**18 verified/1 error, exit 1**). Source and model/template hashes are recorded in `optimizer_take_bridge_initial_evidence.json`.
+
+```sh
+python3 verification/verify_optimizer_take_bridge.py --verus /path/to/verus --out /fresh/path/optimizer-take-bridge
+```
+
 ## Still not proven
 
 The generic pending theorem is conditional on the dependency/ordered-destination/purity premises, and the exact projected take proof assumes the pending-top index. Establishing these from every real Expressions::emit call site, local version changes, materialized register lifetimes, correct Value/Term rendering, all trapping operations and effect/host/call/CFG barriers remains open. The native compiler's actual Vec/string allocation/ownership failures, general source-to-emitted refinement and metering equivalence remain distinct obligations. No normal Cargo dependency or compiler/runtime change is introduced.

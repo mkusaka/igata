@@ -1,0 +1,15 @@
+{
+  "api_sha256": "a6565718afc6aaf2193514eaa9225be2d8ffec13206ef1b8c3bde00642458fd1",
+  "format": 2,
+  "git": null,
+  "igata": "0.1.0",
+  "inputs": {
+    "recipe/smoke.rs": "9aa87fc36fa47521d3a301b6f19978aa73b25b5b749abedb18ba62cc89da5362",
+    "source/handle.cpp": "544b0e2399a3bd32943129e3cb8cd136d61330b758ab872776f84aff2b9dc543",
+    "source/handle.h": "6941a37b814114e2f80ca8de79e2189a0c191050478d3e748855bd28c3cc9dbe"
+  },
+  "recipe_sha256": "036b08bdd40827c9b266b849c05a89eaf99e34e2362125cfe56f7b000c2e05c3",
+  "revision": null,
+  "tool": "clang++ 23.1.6",
+  "wasm_sha256": "fe986bcc6f2cb00ac9acdb43dd62519e0207679318c1ee6ee158971eb7c76be4"
+}

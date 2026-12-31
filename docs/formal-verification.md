@@ -528,6 +528,48 @@ model, not the full compiler or general runtime. Kani's modeled library
 and CBMC checks are separate from the Verus proof trust base. This overlap
 is intentional independent coverage.
 
+### Actual i64 nontrapping arithmetic and shifts
+
+`verification/verify_i64.py` generates independent two-operand Wasm
+programs for 11 i64 operators (add, sub, mul, and, or, xor, rotl, rotr,
+shl, shr_u, shr_s), compiles each through the ordinary Igata CLI and
+extracts the *actual* emitted leaf or structured dispatcher and the
+deterministic tail of the native tick implementation. The positive
+proofs use `--no-cheating` and import a previously verified export of
+the independent source semantics, not an expected-output oracle generated
+from the compiler. The artifacts, input WAT, native source fragment,
+compiler and proof/ordinary output identities are recorded in
+`verification/i64_initial_evidence.json`.
+
+The initial verified source export (revision `6cc173f`) discharged 144
+obligations with no errors. All 11 positive actual-artifact proofs
+discharged 5--8 obligations per operator (62 total) with no errors; both
+intentional wrong-value and wrong-fuel variants per operator were rejected
+at precisely their expected obligation, for 22 negative controls.
+In particular signed shift uses a proven bounded masked shift amount,
+rather than an assumed relationship between signed and unsigned shifts.
+Proofs check result, unchanged modeled memory/globals/high slots, and
+fuel debit (entry 3, exit 1). When fuel is exactly 3, the leaf shape
+has already copied its result to slot zero whereas the structured shift
+shape has only set the scratch slot before the terminal tick traps.
+The contracts explicitly distinguish these observable frame effects.
+The ordinary consumer run verifies 384 result/fuel/state cases per exact
+artifact (8 × 8 boundary operand pairs and 6 fuel values, 4,224 total);
+no verifier dependency is in the ordinary guest Cargo graph.
+
+This result covers these named fixed input programs and actual extracted
+bodies, not all possible i64 lowering or every compiler optimization.
+Real runtime cancellation/deadline polling, actual host dispatch/link,
+native div/rem traps and the general frame/control-flow refinement remain
+separate unproved obligations.
+
+```sh
+cargo build --locked --bin igata
+python3 verification/verify_i64.py --igata-bin target/debug/igata \
+    --verus /path/to/verus --output /tmp/igata-i64-proof
+python3 verification/check_ordinary_i64.py /tmp/igata-i64-proof
+```
+
 ### Coverage expansion and acceptance
 
 - Prove original typed integer instruction semantics, including wrapping,

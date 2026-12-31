@@ -3,6 +3,11 @@ name = "igata-add"
 version = "0.1.0"
 license = "MIT"
 
+[source.sha256]
+"add.c" = "d8e48b463059b17214c9ad2ed0b7dfa64c75b4d6019e173d45b10f7eba7be91a"
+"add.h" = "8e8719188d0ec32a5358c976fa2692eabc7f135e31af3e9d5ab34b2161429a8f"
+"smoke.rs" = "404415673d8da171351fbe94990d4b00a1a43ae04dd09853fde6c75b30b39d0f"
+
 [build]
 system = "clang"
 files = ["add.c"]

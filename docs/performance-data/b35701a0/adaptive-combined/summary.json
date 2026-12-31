@@ -1,0 +1,482 @@
+[
+  {
+    "adaptive": {
+      "ms": {
+        "max": 205.805,
+        "median": 91.795,
+        "min": 66.414
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 13.201,
+        "median": 12.739,
+        "min": 12.416
+      },
+      "wasm_mb_per_s": {
+        "max": 16.823779,
+        "median": 12.172027,
+        "min": 5.429075
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 156.907,
+        "median": 66.951,
+        "min": 63.984
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 13.85,
+        "median": 13.516,
+        "min": 13.303
+      },
+      "wasm_mb_per_s": {
+        "max": 17.462701,
+        "median": 16.688694,
+        "min": 7.12098
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.9922843758611187,
+      "median": 0.9399513118744929,
+      "min": 0.8965060878771837
+    },
+    "paired_time_ratio": {
+      "max": 3.216507251812953,
+      "median": 1.3710773550805815,
+      "min": 0.5271402805483503
+    },
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 52.16,
+        "median": 24.794,
+        "min": 17.747
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 6.419,
+        "median": 6.199,
+        "min": 6.104
+      },
+      "wasm_mb_per_s": {
+        "max": 62.957359,
+        "median": 45.063946,
+        "min": 21.42108
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 31.522,
+        "median": 19.401,
+        "min": 17.128
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 6.58,
+        "median": 6.437,
+        "min": 6.349
+      },
+      "wasm_mb_per_s": {
+        "max": 65.235807,
+        "median": 57.591471,
+        "min": 35.44556
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.9898247597512719,
+      "median": 0.9705542725173211,
+      "min": 0.9420612813370474
+    },
+    "paired_time_ratio": {
+      "max": 3.015028901734104,
+      "median": 1.2779753620947374,
+      "min": 0.5630036165217943
+    },
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 226.426,
+        "median": 97.324,
+        "min": 68.911
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 14.17,
+        "median": 13.38,
+        "min": 13.27
+      },
+      "wasm_mb_per_s": {
+        "max": 16.71602,
+        "median": 11.835908,
+        "min": 5.087391
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 127.219,
+        "median": 67.443,
+        "min": 65.568
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 15.422,
+        "median": 15.055,
+        "min": 13.978
+      },
+      "wasm_mb_per_s": {
+        "max": 17.568269,
+        "median": 17.079876,
+        "min": 9.054594
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.9572627830068685,
+      "median": 0.924165120593692,
+      "min": 0.8605026516024902
+    },
+    "paired_time_ratio": {
+      "max": 1.7798127638167254,
+      "median": 1.4649507036953413,
+      "min": 0.6580500381970971
+    },
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 24.233,
+        "median": 18.486,
+        "min": 17.314
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 6.052,
+        "median": 5.942,
+        "min": 5.821
+      },
+      "wasm_mb_per_s": {
+        "max": 66.529517,
+        "median": 62.312704,
+        "min": 47.53522
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 31.732,
+        "median": 20.921,
+        "min": 15.728
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 6.475,
+        "median": 6.411,
+        "min": 6.28
+      },
+      "wasm_mb_per_s": {
+        "max": 73.240954,
+        "median": 55.059144,
+        "min": 36.301602
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.9637599093997735,
+      "median": 0.9372246696035242,
+      "min": 0.9079312257348863
+    },
+    "paired_time_ratio": {
+      "max": 1.184766022380468,
+      "median": 0.9446748144914885,
+      "min": 0.5497920080675659
+    },
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 152.692,
+        "median": 110.266,
+        "min": 88.634
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 10.242,
+        "median": 10.0,
+        "min": 9.767
+      },
+      "wasm_mb_per_s": {
+        "max": 17.005753,
+        "median": 13.669588,
+        "min": 9.87148
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 130.308,
+        "median": 84.424,
+        "min": 78.301
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 10.734,
+        "median": 10.555,
+        "min": 9.875
+      },
+      "wasm_mb_per_s": {
+        "max": 19.250023,
+        "median": 17.853813,
+        "min": 11.567161
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 1.0222894881673088,
+      "median": 0.9703913491246138,
+      "min": 0.9210661199384931
+    },
+    "paired_time_ratio": {
+      "max": 1.4082323341975198,
+      "median": 1.1717776345274273,
+      "min": 0.8679045461253332
+    },
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 38.995,
+        "median": 27.518,
+        "min": 26.13
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 5.91,
+        "median": 5.872,
+        "min": 5.728
+      },
+      "wasm_mb_per_s": {
+        "max": 57.685035,
+        "median": 54.775044,
+        "min": 38.65384
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 39.521,
+        "median": 27.373,
+        "min": 24.67
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 6.076,
+        "median": 5.968,
+        "min": 5.87
+      },
+      "wasm_mb_per_s": {
+        "max": 61.099123,
+        "median": 55.064123,
+        "min": 38.139365
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 1.0069444444444444,
+      "median": 0.9673231871083259,
+      "min": 0.9599271402550091
+    },
+    "paired_time_ratio": {
+      "max": 1.5463774437879207,
+      "median": 1.0052971906623316,
+      "min": 0.7417069406138508
+    },
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 132.247,
+        "median": 86.976,
+        "min": 74.899
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 14.065,
+        "median": 13.691,
+        "min": 13.408
+      },
+      "wasm_mb_per_s": {
+        "max": 12.142586,
+        "median": 10.456477,
+        "min": 6.877025
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 96.534,
+        "median": 70.072,
+        "min": 55.85
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 15.38,
+        "median": 14.871,
+        "min": 14.673
+      },
+      "wasm_mb_per_s": {
+        "max": 16.284171,
+        "median": 12.979089,
+        "min": 9.421246
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.9585635359116023,
+      "median": 0.9048316251830161,
+      "min": 0.9015748031496063
+    },
+    "paired_time_ratio": {
+      "max": 1.5573142345568487,
+      "median": 1.3699525555762737,
+      "min": 0.9451104251908216
+    },
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 31.668,
+        "median": 22.123,
+        "min": 20.071
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 7.791,
+        "median": 7.593,
+        "min": 7.481
+      },
+      "wasm_mb_per_s": {
+        "max": 45.313389,
+        "median": 41.109827,
+        "min": 28.718834
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 31.129,
+        "median": 19.096,
+        "min": 18.06
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 8.165,
+        "median": 8.08,
+        "min": 8.039
+      },
+      "wasm_mb_per_s": {
+        "max": 50.3569,
+        "median": 47.626247,
+        "min": 29.216264
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.9542195256480971,
+      "median": 0.9342177998894416,
+      "min": 0.9258639910813824
+    },
+    "paired_time_ratio": {
+      "max": 1.658357771260997,
+      "median": 1.1769102990033222,
+      "min": 0.7106877830961483
+    },
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 57.92,
+        "median": 48.986,
+        "min": 46.416
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 19.085,
+        "median": 18.841,
+        "min": 18.085
+      },
+      "wasm_mb_per_s": {
+        "max": 11.203456,
+        "median": 10.615785,
+        "min": 8.978379
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 45.233,
+        "median": 41.073,
+        "min": 32.941
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 23.354,
+        "median": 23.165,
+        "min": 22.74
+      },
+      "wasm_mb_per_s": {
+        "max": 15.786442,
+        "median": 12.66097,
+        "min": 11.496547
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 0.8255536626916524,
+      "median": 0.8067453625632378,
+      "min": 0.7857871472288337
+    },
+    "paired_time_ratio": {
+      "max": 1.4841383078837922,
+      "median": 1.2804810647093936,
+      "min": 1.1589930440543226
+    },
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "adaptive": {
+      "ms": {
+        "max": 23.299,
+        "median": 12.191,
+        "min": 11.549
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 12.122,
+        "median": 11.555,
+        "min": 10.83
+      },
+      "wasm_mb_per_s": {
+        "max": 45.0271,
+        "median": 42.657959,
+        "min": 22.319778
+      }
+    },
+    "baseline": {
+      "ms": {
+        "max": 10.69,
+        "median": 10.031,
+        "min": 9.744
+      },
+      "peak_rss_per_wasm_byte": {
+        "max": 12.579,
+        "median": 12.161,
+        "min": 11.957
+      },
+      "wasm_mb_per_s": {
+        "max": 53.366215,
+        "median": 51.843227,
+        "min": 48.64726
+      }
+    },
+    "paired_rss_ratio": {
+      "max": 1.0138339920948616,
+      "median": 0.9501295336787565,
+      "min": 0.8609893550407013
+    },
+    "paired_time_ratio": {
+      "max": 2.2640171023224176,
+      "median": 1.185652709359606,
+      "min": 1.1728445211739615
+    },
+    "scope": "entry-filtered",
+    "workload": "lua"
+  }
+]
