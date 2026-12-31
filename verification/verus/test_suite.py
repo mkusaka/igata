@@ -317,6 +317,17 @@ class Checks(unittest.TestCase):
         for change in [lambda q:q['historical_provenance']['intervals'].update(f3=[632,844]),lambda q:q['historical_provenance'].update(wat_sha256='0'*64),lambda q:q['source_sha256'].update({'w03_realloc_slots_witness.rs':'0'*64})]:
             q=copy.deepcopy(j);change(q);self.assertFalse(run_suite.check_recorded_realloc_origin(q))
 
+    def test_historical_generated_contract_mixed_client_strict(self):
+        path=VERIFICATION/'w03_realloc_contract_evidence.json'
+        self.assertEqual(run_suite.sha(path.read_bytes()),'96ce0069008d51f16c3ec2e20d715cd4c61eff779870bfee172bae56af129033')
+        doc=json.loads(path.read_text());self.assertTrue(run_suite.check_recorded_realloc_contract(doc))
+        target=VERIFICATION/'w03_realloc_contract_consumer_negative.rs';raw=doc['negative_verifier']['raw_output']
+        log=raw.replace('--> '+target.name+':','--> '+str(target)+':').replace('::: w03_realloc_contract.rs:','::: '+str(VERIFICATION/'w03_realloc_contract.rs')+':')
+        for bad in (log.replace(':7:5',':7:6',1),log.replace('precondition not satisfied','postcondition not satisfied',1),log.replace(':10:14',':10:15',1),log.replace('186 verified','185 verified'),log.replace('postcondition not satisfied','assertion failed',1)):
+            with self.assertRaises(ValueError):checked_summary(1,bad,target,target.read_text(),True,186)
+        for field in ('raw_sha256','source_sha256','exit'):
+            bad=copy.deepcopy(doc);bad['negative_verifier'][field]='wrong';self.assertFalse(run_suite.check_recorded_realloc_contract(bad))
+
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'
         self.assertTrue(run_suite.artifact_version_matches({'verus_version':pin}, 'predicate'))

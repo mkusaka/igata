@@ -207,6 +207,14 @@ HISTORICAL_EXECUTABLE_NEGATIVES = {
         ('incorrect_widest_tag', 33, 13),
     )),
 }
+# Separate exact proof-source consumer family: one precondition plus two
+# postconditions. No wider admission for precondition failures.
+HISTORICAL_CONTRACT_CLIENT_NEGATIVES = {
+    'w03_realloc_contract_consumer_negative.rs': ('5ad4ad9f953527106271d5df2288457ed1f60e3d439a03590f90380b5424c754', (
+        ('incorrect_short_access',7,5), ('incorrect_arithmetic',11,13),
+        ('incorrect_unrelated_slot_overwritten',15,13),
+    )),
+}
 EXECUTABLE_NEGATIVE_FN = re.compile(r'(?m)^fn\s+([A-Za-z_]\w*)\s*\(')
 
 
@@ -288,7 +296,7 @@ ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECOR
 def named_negative_record(target: Path):
     if target.resolve() in ABSTRACT_NEGATIVE_RECORDS:
         return ABSTRACT_NEGATIVE_RECORDS[target.resolve()]
-    return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name)
+    return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name) or HISTORICAL_CONTRACT_CLIENT_NEGATIVES.get(target.name)
 
 
 def negative_source_functions(target: Path, source: str):
@@ -297,7 +305,7 @@ def negative_source_functions(target: Path, source: str):
         # The registered digest and exact target path/span remain mandatory.
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in re.finditer(r'(?m)^    fn\s+([A-Za-z_]\w*)\s*\(', source)]
-    if target.name in HISTORICAL_EXECUTABLE_NEGATIVES:
+    if target.name in HISTORICAL_EXECUTABLE_NEGATIVES or target.name in HISTORICAL_CONTRACT_CLIENT_NEGATIVES:
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in EXECUTABLE_NEGATIVE_FN.finditer(source)]
     return source_functions(source)
@@ -343,6 +351,7 @@ def checked_summary(code: int, log: str, target: Path, source: str,
     # unrestricted positive and a concrete positive witness for its mutants.
     # The prior cast-advice/rlimit runs were not accepted. Never count them here.
     realloc_minima={'w03_realloc_slots.rs':182,'w03_realloc_slots_witness.rs':187,'w03_realloc_slots_negative.rs':187}
+    realloc_minima.update({'w03_realloc_contract.rs':184,'w03_realloc_contract_consumer.rs':186,'w03_realloc_contract_consumer_negative.rs':186})
     if target.name in realloc_minima:
         if verified!=realloc_minima[target.name] or re.search(r'(?mi)^\s*(warning:|note: recommendation not met:)|rlimit',log):
             raise ValueError('historical realloc slice has unexpected count or advice/limit diagnostic')
@@ -362,7 +371,8 @@ def checked_summary(code: int, log: str, target: Path, source: str,
         category = error.group(1)
         if category.startswith('aborting due to '):
             continue
-        if category != 'postcondition not satisfied':
+        mixed_client = target.name in HISTORICAL_CONTRACT_CLIENT_NEGATIVES
+        if category != 'postcondition not satisfied' and not (mixed_client and category == 'precondition not satisfied'):
             raise ValueError('negative produced an unrelated diagnostic: ' + category)
         block = log[error.end():diagnostics[i+1].start() if i+1 < len(diagnostics) else len(log)]
         loc = LOCATION.search(block)
@@ -378,7 +388,20 @@ def checked_summary(code: int, log: str, target: Path, source: str,
             raise ValueError('negative failed outside its admitted source file')
         line = int(line)
         containing = [name for start, name in functions if start <= line]
-        if not containing or containing[-1] not in expected or 'failed this postcondition' not in block:
+        if not containing or containing[-1] not in expected:
+            raise ValueError('negative did not fail its intended obligation')
+        if mixed_client and containing[-1] == 'incorrect_short_access':
+            if category != 'precondition not satisfied' or 'failed precondition' not in block:
+                raise ValueError('historical realloc client did not reject short access')
+            origin = re.search(r'(?m)^\s*::: (.+?):10:14\s*$', block)
+            if not origin:
+                raise ValueError('historical realloc client missing exact producer precondition')
+            producer = Path(origin.group(1))
+            if not producer.is_absolute():
+                producer = ROOT / producer
+            if producer.resolve() != (VERIFICATION/'w03_realloc_contract.rs').resolve():
+                raise ValueError('historical realloc client failed a different producer precondition')
+        elif category != 'postcondition not satisfied' or 'failed this postcondition' not in block:
             raise ValueError('negative did not fail its intended postcondition')
         if named_spans and named_spans[containing[-1]] != (line, int(column)):
             raise ValueError('named negative failed outside its exact primary source span')
@@ -993,6 +1016,25 @@ def check_recorded_realloc_origin(doc):
     except (KeyError,TypeError,ValueError,OSError):return False
 
 
+def check_recorded_realloc_contract(doc):
+    try:
+        pins=doc['source_sha256']
+        expected={'generate_w03_realloc_contract.py','w03_realloc_contract.rs','w03_realloc_contract_consumer.rs','w03_realloc_contract_consumer_negative.rs','w03_realloc_slots.rs','wasm_semantics.rs','check_w03_realloc_slots.py'}
+        if set(pins)!=expected or any(sha((VERIFICATION/n).read_bytes())!=h for n,h in pins.items()):return False
+        controls=doc['derivation']['controls']
+        if len(controls)!=15 or len(set(controls))!=15 or doc['derivation']['overlay_sha256']!=pins['w03_realloc_contract.rs']:return False
+        for kind,name,count,code in [('overlay_verifier','w03_realloc_contract.rs',184,0),('client_verifier','w03_realloc_contract_consumer.rs',186,0),('negative_verifier','w03_realloc_contract_consumer_negative.rs',186,1)]:
+            run=doc[kind];target=VERIFICATION/name;raw=run['raw_output']
+            if run['source']!=name or run['source_sha256']!=pins[name] or sha(raw.encode())!=run['raw_sha256'] or run['exit']!=code or run['expected_exit']!=code or run['guard'] is not None:return False
+            # Recorded run from the proof directory used basenames. Only map
+            # these exact diagnostic path spellings for the common parser.
+            log=raw.replace('--> '+name+':','--> '+str(target)+':').replace('::: w03_realloc_contract.rs:','::: '+str(VERIFICATION/'w03_realloc_contract.rs')+':')
+            result=checked_summary(code,log,target,target.read_text(),bool(code),count)
+            if result['verified']!=count:return False
+        return doc['strict_negative_sites']==[['7','5'],['11','13'],['15','13']]
+    except (KeyError,TypeError,ValueError,OSError):return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -1070,6 +1112,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_relaxed_dot_add.rs',244,[(VERIFICATION / 'wasm_simd_relaxed_dot_add_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_standard_dot.rs',253,[(VERIFICATION / 'wasm_simd_standard_dot_negative.rs',4)]),
         (VERIFICATION / 'wasm_simd_integer_unary_avg.rs',208,[(VERIFICATION / 'wasm_simd_integer_unary_avg_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_integer_reductions.rs',209,[(VERIFICATION / 'wasm_simd_integer_reductions_negative.rs',7)]),
+        (VERIFICATION / 'wasm_simd_integer_reduction_steps.rs',212,[(VERIFICATION / 'wasm_simd_integer_reduction_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_relaxed_int_steps.rs',265,[(VERIFICATION / 'wasm_simd_relaxed_int_steps_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge.rs', 217, [(VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
@@ -1233,6 +1277,15 @@ def proof_suite(args: argparse.Namespace) -> int:
     realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
     if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
     source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])
+    contract_bytes=(VERIFICATION/'w03_realloc_contract_evidence.json').read_bytes()
+    contract_doc=json.loads(contract_bytes)
+    contract_code,contract_log=execute([sys.executable,'-B',str(VERIFICATION/'generate_w03_realloc_contract.py')],out/'w03-realloc-contract-origin.log',args.case_timeout)
+    try:contract_mark=json.loads(contract_log)
+    except ValueError:contract_mark={}
+    contract_ok=realloc_ok and sha(contract_bytes)=='96ce0069008d51f16c3ec2e20d715cd4c61eff779870bfee172bae56af129033' and check_recorded_realloc_contract(contract_doc) and contract_code==0 and contract_mark=={'actual_guest_rechecked':False,'overlay_sha256':contract_doc['derivation']['overlay_sha256'],'plan':contract_doc['derivation']['plan'],'rejected_controls':contract_doc['derivation']['controls']}
+    receipt['historical_executable_fragments']['w03_realloc_contract']={'scope':'historical exact WAT11 and emitted slice, generated overlay, proof-source consumer (not source-free); no fresh guest, whole compiler, native or fuel','receipt_sha256':sha(contract_bytes),'origin_log_sha256':sha(contract_log.encode()),'origin_exit':contract_code,'status':'recorded_origin_pass' if contract_ok else 'fail'}
+    success=success and contract_ok
+    source_cuts.extend([(VERIFICATION/'w03_realloc_contract.rs',False,184),(VERIFICATION/'w03_realloc_contract_consumer.rs',False,186),(VERIFICATION/'w03_realloc_contract_consumer_negative.rs',True,186)])
     if len(expected_negative_functions(SPOOL_NEGATIVE_PATH, SPOOL_NEGATIVE_PATH.read_text())) != 5:
         raise ValueError('abstract spool negative source obligations mismatch')
     source_cuts.extend([(SPOOL_NEGATIVE_PATH.with_name('positive.rs'), False, 11), (SPOOL_NEGATIVE_PATH, True, 11)])

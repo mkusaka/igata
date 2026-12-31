@@ -1,0 +1,142 @@
+{
+  "status": "verified_independent_simd_integer_reductions",
+  "scope": "Standard v128.any_true (any nonzero byte), i8/i16/i32/i64 lane all_true (each nonzero), bitmask with exactly the input lane sign bit at each low result index and all unmatched high result bits zero for all 32 positions. Returns i32 bit-pattern option for valid shape. Independent mathematical source model, no actual guest/native mapping, frame, fuel or general compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "any_true reduces v128 by nonzero; all_true reduces lanes by nonzero; bitmask indexes sign bits of source lanes in i32 in increasing lane order."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_integer_evidence.json",
+  "base_verified_obligations": 199,
+  "observed_additional_logical_obligations": 10,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "4ca989bd247c8eda1d735613cae7edb40a4af58e9b7ba82eae4036c35543bb21",
+      "log_sha256": "ec11cb5767e2c02d8ff41ff5ea014bfc3fe124cb7c3efd33a78c117f749d0e73",
+      "exit": 1,
+      "verified": 208,
+      "errors": 1,
+      "error": "lane count n*w=16 assertion not discharged",
+      "correction": "Case split each of four admitted widths to establish exact lane count; no math contract changed."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_integer_reductions.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_integer_reductions.rs"
+    ],
+    "sha256": "e30a4ed39d6d2b83fc1471edde198d8634fca50cc9d7548e27c7aaa97e80558f",
+    "verified": 209,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "2de7b4e3020f38aecc73d7431531f23b529f32597d001e88bf70aa99d0a14108"
+  },
+  "negative_acceptance": "exit1 exactly seven named incorrect postconditions; other errors/recommendation-not-met absent",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_integer_reductions_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_integer_reductions_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_integer_reductions_negative.rs"
+      ],
+      "sha256": "f3834ef26cab9a8ad69858d0f29248cf01b41f895e7627bf42ac98391daa88a8",
+      "verified": 209,
+      "errors": 7,
+      "exit": 1,
+      "log_sha256": "b5691edd6c8a86c6ca2ced524b6400febabb6a802fdbe7cbaa570efb8de07ec6",
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_any_true_misses_nonzero",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_any_true_zero_vector_is_true",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_all_true_accepts_zero_lane",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "function": "incorrect_all_true_nonzero_is_false",
+          "line": 23,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitmask_drops_negative_lane",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitmask_sets_nonnegative_lane",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitmask_sets_unused_high_lane",
+          "line": 35,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

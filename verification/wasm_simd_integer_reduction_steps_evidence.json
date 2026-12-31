@@ -1,0 +1,140 @@
+{
+  "status": "verified_independent_simd_vector_to_i32_reduction_step",
+  "scope": "Independent projected typed SimdFrame vector-to-i32 reduction transition. AnyTrue, AllTrue admitted width, Bitmask admitted width use previously verified value relation. Proper type/width/shape consumes top vector, pushes exactly Int(Value::I32(result)), pc+1, stack length and prefix, locals and Store unchanged. Empty/malformed/type/width input invalid. No actual emitted/native frame, fuel, actual runtime trap, general compiler-correctness claim.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "any_true reduces v128 by nonzero; all_true reduces lanes by nonzero; bitmask indexes sign bits of source lanes in i32 in increasing lane order."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_integer_reductions.rs": {
+      "sha256": "e30a4ed39d6d2b83fc1471edde198d8634fca50cc9d7548e27c7aaa97e80558f"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_integer_reductions_evidence.json",
+  "base_verified_obligations": 209,
+  "observed_additional_logical_obligations": 3,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "e6bade01cf8b57fba66e63cbdc9df230126ae6ad95d88bc98922193528bf8bb4",
+      "log_sha256": "c7764792e5b72b0067445750d2532eb8ae26790b1ad74acc878371492c92d110",
+      "exit": 1,
+      "verified": null,
+      "errors": null,
+      "error": "mismatched closing delimiter, no solver result",
+      "correction": "One closing parenthesis on Next(simd_advance(...)); no math contract change."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_integer_reduction_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_integer_reduction_steps.rs"
+    ],
+    "sha256": "666929cb23f8d7733c17336215479610eb56b1100a1c443685fcb7dfbdff5b0e",
+    "verified": 212,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "e6ab3199ba511049db21aabccd63885cf31cedf958685197ae801521c690bf4c"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/recommendation-not-met absent",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_integer_reduction_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_integer_reduction_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_integer_reduction_steps_negative.rs"
+      ],
+      "sha256": "96aaeaf342fc223616770ef332d23c271a153905ab86fc41ad9b444fc2e67e65",
+      "verified": 212,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "1c1af40c458c717495755b12938c5a47f41995358aea02aef0250018ec2dc656",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_reduction_step_keeps_pc",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_reduction_step_changes_store",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_reduction_step_discards_prefix",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_reduction_step_produces_vector",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_reduction_step_produces_i64",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_reduction_step_accepts_invalid",
+          "line": 30,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

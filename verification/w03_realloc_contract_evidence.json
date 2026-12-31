@@ -1,0 +1,318 @@
+{
+  "schema": 1,
+  "classification": "Narrow proof-overlay derivation for the pinned historical WAT stack slice plus typed emitted slot expressions, matched to the independent source interpreter. Downstream client in verification-source graph; no new binary sidecar or arbitrary-CFG coverage.",
+  "source_sha256": {
+    "generate_w03_realloc_contract.py": "ea5de9438104617a798f993725b02e041ef42d371cf030b73609b05c1c5fe46c",
+    "w03_realloc_contract.rs": "e86895dbb9246d0ce3f2421f7003c18d2e5d6ab873bf3f9db746e725d324ae58",
+    "w03_realloc_contract_consumer.rs": "cc51cacd73e052f9a80fe144bdbcd151dba9bd2e8a4af85da0e50c9d9c1e1c7f",
+    "w03_realloc_contract_consumer_negative.rs": "5ad4ad9f953527106271d5df2288457ed1f60e3d439a03590f90380b5424c754",
+    "w03_realloc_slots.rs": "3e06df93676e3d6b9bf93508e43e4f496746bdfaa9a76e1ae9e10d84b3b617c2",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "check_w03_realloc_slots.py": "4243ffcd5a58f63d6bb0ca773d5631d616614f877af3a3200e50e70f06b611de"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "derivation": {
+    "plan": {
+      "source_ops": [
+        "Instr::LocalGet(2)",
+        "Instr::I32Const(1)",
+        "Instr::I32Sub",
+        "Instr::I32Add",
+        "Instr::I32Const(0)",
+        "Instr::LocalGet(2)",
+        "Instr::I32Sub",
+        "Instr::I32And",
+        "Instr::ExtraControl(ExtraControlOp::LocalTee(4))",
+        "Instr::LocalGet(3)",
+        "Instr::I32Add"
+      ],
+      "source_terms": [
+        [
+          "and",
+          [
+            "add",
+            [
+              "var",
+              "top"
+            ],
+            [
+              "sub",
+              [
+                "var",
+                "arg2"
+              ],
+              [
+                "const",
+                1
+              ]
+            ]
+          ],
+          [
+            "sub",
+            [
+              "const",
+              0
+            ],
+            [
+              "var",
+              "arg2"
+            ]
+          ]
+        ],
+        [
+          "add",
+          [
+            "and",
+            [
+              "add",
+              [
+                "var",
+                "top"
+              ],
+              [
+                "sub",
+                [
+                  "var",
+                  "arg2"
+                ],
+                [
+                  "const",
+                  1
+                ]
+              ]
+            ],
+            [
+              "sub",
+              [
+                "const",
+                0
+              ],
+              [
+                "var",
+                "arg2"
+              ]
+            ]
+          ],
+          [
+            "var",
+            "arg3"
+          ]
+        ]
+      ],
+      "entry_roles": {
+        "top": 5,
+        "arg2": 2,
+        "arg3": 3
+      },
+      "writes": [
+        4,
+        5
+      ],
+      "minimum_slots": 6,
+      "emitted_block_sha256": "68d1c3bebafcfd2e7607cb36acd90e3ec728e459d4cecc783cb0c54d8f2bfb2a"
+    },
+    "controls": [
+      "wrong-WAT-identity",
+      "wrong-emitted-part-identity",
+      "stale-proof-profile",
+      "unknown-op",
+      "source-stack-underflow",
+      "changed-source-operation",
+      "missing-tee",
+      "substituted-local",
+      "swapped-statements",
+      "changed-output-slot",
+      "changed-input-slot",
+      "changed-bit-op",
+      "unknown-width",
+      "extra-statement",
+      "same-grammar-different-profile"
+    ],
+    "actual_and_recorded_exact_match": true,
+    "guest_file_sha256": "ea6c80c41129a7ee749ba25d982a0610bbbb69cb040a713614a00d24790f2414",
+    "wat_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "overlay_sha256": "e86895dbb9246d0ce3f2421f7003c18d2e5d6ab873bf3f9db746e725d324ae58"
+  },
+  "historical_provenance": {
+    "receipt": "docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json",
+    "revision": "dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8",
+    "receipt_sha256": "eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2",
+    "manifest_sha256": "4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9",
+    "compiler_sha256": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "file": "src/part0.rs",
+    "intervals": [
+      [
+        632,
+        845
+      ],
+      [
+        2916,
+        3129
+      ]
+    ],
+    "original_source_bytes": 213
+  },
+  "overlay_verifier": {
+    "source": "w03_realloc_contract.rs",
+    "source_sha256": "e86895dbb9246d0ce3f2421f7003c18d2e5d6ab873bf3f9db746e725d324ae58",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_contract.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4314927104,
+    "min_ram_available": 7547928576,
+    "max_lane_bytes": 2281472,
+    "elapsed_s": 15.372,
+    "raw_sha256": "20505908f0e39bc763b4d16022f403f26079dbfce40083631e0258f3eb1e9e87",
+    "summary": [
+      "verification results:: 184 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 184 verified, 0 errors\n"
+  },
+  "client_verifier": {
+    "source": "w03_realloc_contract_consumer.rs",
+    "source_sha256": "cc51cacd73e052f9a80fe144bdbcd151dba9bd2e8a4af85da0e50c9d9c1e1c7f",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_contract_consumer.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4314095616,
+    "min_ram_available": 7755595776,
+    "max_lane_bytes": 2301952,
+    "elapsed_s": 16.048,
+    "raw_sha256": "328fc28c7700bbebe8873508182e082edb9e6a94054b46b01a8a2c764634416f",
+    "summary": [
+      "verification results:: 186 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 186 verified, 0 errors\n"
+  },
+  "negative_verifier": {
+    "source": "w03_realloc_contract_consumer_negative.rs",
+    "source_sha256": "5ad4ad9f953527106271d5df2288457ed1f60e3d439a03590f90380b5424c754",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_realloc_contract_consumer_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4313972736,
+    "min_ram_available": 7745282048,
+    "max_lane_bytes": 2310144,
+    "elapsed_s": 16.172,
+    "raw_sha256": "f31b51feab0de43b65197f6c269a54e1a1c05269c10d888241f64ce6c2374c31",
+    "summary": [
+      "verification results:: 186 verified, 3 errors"
+    ],
+    "errors": [
+      "error: precondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: precondition not satisfied\n  --> w03_realloc_contract_consumer_negative.rs:7:5\n   |\n 7 |     generated::run(x);\n   |     ^^^^^^^^^^^^^^^^^\n   |\n  ::: w03_realloc_contract.rs:10:14\n   |\n10 |     requires old(x)@.len()>=6,\n   |              ---------------- failed precondition\n\nerror: postcondition not satisfied\n  --> w03_realloc_contract_consumer_negative.rs:11:13\n   |\n 9 | fn incorrect_arithmetic(x:&mut [u64])\n   | ------------------------------------- at the end of the function body\n10 |     requires old(x)@.len()>=6,old(x)@[2]==4u64,old(x)@[3]==9u64,old(x)@[5]==256u64,\n11 |     ensures final(x)@[5]==264u64,\n   |             ^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_realloc_contract_consumer_negative.rs:15:13\n   |\n13 | fn incorrect_unrelated_slot_overwritten(x:&mut [u64])\n   | ----------------------------------------------------- at the end of the function body\n14 |     requires old(x)@.len()>=7,old(x)@[6]==13u64,\n15 |     ensures final(x)@[6]==42u64,\n   |             ^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 186 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_sites": [
+    [
+      "7",
+      "5"
+    ],
+    [
+      "11",
+      "13"
+    ],
+    [
+      "15",
+      "13"
+    ]
+  ],
+  "prior_attempts": [
+    {
+      "explanation": "Unchanged validated generator and client contract/body; added five ground arithmetic proof calculations, no claim on the original client result.",
+      "earlier_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -1,7 +1,6 @@\n //! Ordinary Cargo is unchanged; this is a distinct proof client of the generated overlay.\n #[path=\"w03_realloc_contract.rs\"] pub mod generated;\n use vstd::prelude::*;\n-use generated::reference::wasm::{i32_add,i32_sub,i32_and};\n verus! {\n pub fn guarded(x:&mut [u64])->(used:bool)\n     ensures if old(x)@.len()<6 {!used && final(x)@==old(x)@} else {used && generated::contract(old(x)@,final(x)@)},\n@@ -13,12 +12,5 @@\n     ensures final(x)@[4]==256u64 && final(x)@[5]==265u64 && final(x)@[6]==old(x)@[6],\n {\n     generated::run(x);\n-    proof {\n-        assert(i32_sub(4u32,1u32)==3u32) by(compute_only);\n-        assert(i32_add(256u32,3u32)==259u32) by(compute_only);\n-        assert(i32_sub(0u32,4u32)==4294967292u32) by(compute_only);\n-        assert(i32_and(259u32,4294967292u32)==256u32) by(compute_only);\n-        assert(i32_add(256u32,9u32)==265u32) by(compute_only);\n-    }\n }\n } // verus!\n",
+      "earlier_run": {
+        "source": "w03_realloc_contract_consumer.rs",
+        "source_sha256": "2d1fcc5295bb322c851d9dd3f71f22c62f5caf7aff033a90a65d00b22a9cecf8",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "w03_realloc_contract_consumer.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4314767360,
+        "min_ram_available": 7734734848,
+        "max_lane_bytes": 2289664,
+        "elapsed_s": 15.38,
+        "raw_sha256": "5035e17ee37235d46f3a3b2c428440eb138282e608151fc9cc1f140c83ee9223",
+        "summary": [
+          "verification results:: 185 verified, 1 errors"
+        ],
+        "errors": [
+          "error: postcondition not satisfied",
+          "error: aborting due to 1 previous error"
+        ],
+        "expected_exit": 0,
+        "raw_output": "error: postcondition not satisfied\n  --> w03_realloc_contract_consumer.rs:12:13\n   |\n10 | pub fn known_case(x:&mut [u64])\n   | ------------------------------- at the end of the function body\n11 |     requires old(x)@.len()>=7,old(x)@[2]==4u64,old(x)@[3]==9u64,old(x)@[5]==256u64,\n12 |     ensures final(x)@[4]==256u64 && final(x)@[5]==265u64 && final(x)@[6]==old(x)@[6],\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 185 verified, 1 errors\nerror: aborting due to 1 previous error\n\n"
+      }
+    }
+  ],
+  "limits": "One historical fixture with two occurrences; no full globals, fuel, runtime, CFG, loop or compiler refinement, and no source-free proof package. 15 source/shape/identity controls are not additional Verus runs.",
+  "guard_scope": "Single verifier thread, --no-cheating and 90s fail-closed timeout; 2.5MiB tmpfs scratch cap, 4GiB tmpfs and RAM floors, 4.2GiB normal filesystem free. Ordinary Cargo untouched."
+}
