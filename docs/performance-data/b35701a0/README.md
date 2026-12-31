@@ -19,3 +19,23 @@ Each file is the unmodified ten-row stdout from one invocation of the paired wor
 | 5 | filtered-first | `96bd059e657e9a4c4eea7576731ece1134d877de7c800fa80403b4732f68123e` |
 
 See [the performance results](../../performance.md#local-repeated-paired-generation-baseline-on-2026-12-31-utc) for medians and ranges.
+
+## Lua worker-count diagnostic
+
+Using the same compiler and pinned Lua input, `lua-worker-probe.py` measures
+full-module generation with explicit candidate worker counts against the
+default. Each candidate uses five pairs, alternating invocation order. The
+Linux `generation-time.c` launcher reports elapsed and peak RSS; every output
+tree is hashed outside the timer. For example, run the script with
+`--compiler` pointing to the release compiler, `--wasm` to the pinned Lua
+input, and `--timer-source scripts/workloads/generation-time.c`. Run
+`--sample-phase` separately for a diagnostic Linux `/proc` sampler; those
+rows are not formal timings. Both raw pair files and phase observations are
+retained.
+
+| File | SHA-256 |
+|---|---|
+| `lua-worker-pairs.jsonl` | `046cea67ba505e46029ee3ae5d5589b1fbffe692802013ba3107c53dc48f8b60` |
+| `lua-worker-extra-pairs.jsonl` | `aa5c0748416936ba7453550b23ef67d9354cb7354743ff2b460fb1dc6a95dde7` |
+| `lua-worker-phase.jsonl` | `bacab7226fdfbca46082f2b227ee0279e74265d8d8e079d5c9a8499181bcf370` |
+| `lua-worker-probe.py` | `29bbe1115b3e2e6750bb4b34340e4573e71fe2f3fff9500a75c62ecfca986951` |

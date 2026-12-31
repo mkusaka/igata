@@ -316,6 +316,54 @@ The filtered measurements are not substitutes for full-module throughput
 or memory objectives. Runtime, startup, fuel overhead and final guest
 correctness require independent measurements.
 
+### Lua peak-RSS worker-count diagnostic
+
+The same release compiler and pinned 520,025-byte Lua module were used
+for five paired trials each at one, two, three, four and five explicit
+workers versus the default. Pair order alternated. The compiler's
+[wait4 launcher](../scripts/workloads/generation-time.c) measured formal
+translator peak RSS, with complete output trees hashed outside the timer.
+All 50 output trees had SHA-256
+`77823f0e9552cffd412ae8b3e72dc53bf89e339832830e4efd2774644f0fec1b`
+under this harness's path-and-content encoding and 4,937,470 generated
+Rust bytes. See the [raw paired and diagnostic reports](performance-data/b35701a0/README.md#lua-worker-count-diagnostic).
+
+| Explicit workers | MB/s median [min, max] | Peak RSS / Wasm median [min, max] | Paired time ratio | Paired peak ratio |
+|---:|---:|---:|---:|---:|
+| 1 | 6.17 [3.17, 7.18] | 16.61 [16.35, 16.93] | 1.913 | 0.734 |
+| 2 | 9.10 [8.61, 9.56] | 17.19 [16.95, 17.30] | 1.549 | 0.754 |
+| 3 | 10.80 [9.36, 11.85] | 18.30 [17.88, 18.90] | 1.357 | 0.805 |
+| 4 | 12.06 [10.33, 13.10] | 19.23 [18.24, 20.01] | 1.010 | 0.852 |
+| 5 | 13.23 [11.45, 14.33] | 19.53 [19.23, 20.69] | 1.128 | 0.872 |
+
+Four workers offer the best observed balance here: both initial medians
+are satisfied, all five throughput samples exceed 10 MB/s, and the paired
+median peak is 85.2% of the default. One four-worker RSS observation was
+20.01×, just above the objective; therefore this is not proof that every
+trial satisfies the ceiling. Three workers reduce RSS further but one
+throughput observation falls below 10 MB/s. Five workers have a larger
+RSS tail. Different paired baseline runs also vary in time.
+
+The separate Linux process sampler observed the first sampled maximum
+`VmHWM` with more than one thread in all nine runs using default, two or
+four workers. The compiler's only parallel lowering `thread::scope` is
+in `partition::lower_batch`; this associates the sampled high-water mark
+with parallel lowering, not a Cargo build or guest execution. Sampling may
+miss short-lived peaks (one default diagnostic run substantially
+under-observed the formal RSS), so it is not allocation-level attribution
+and is not used for throughput or peak-target scoring.
+
+A candidate policy for later testing is to cap automatically chosen
+workers by the number of 128 KiB units of total encoded function-body
+bytes, rounded up, with at least one worker. This is half the current
+per-worker encoded batch budget. On the pinned inputs this predicts
+8 workers for MicroPython (1,043,353 body bytes), 8 for QuickJS
+(1,025,521), 9 for Graphviz (1,064,272), 7 for SQLite (794,463) and 4 for
+Lua (496,713) on the nine-worker host. Explicit worker arguments would be
+unchanged. This policy is a proposal, not an implemented or verified
+improvement; compare its actual behavior on all five workloads before
+changing the default.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

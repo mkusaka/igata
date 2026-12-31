@@ -117,7 +117,7 @@ and the [proposal inventory](proposals.md).
 | C07 | P0 | VERIFIED | Host import interface and typed signatures on core fixtures; extend cross-module combinations with C03. |
 | C08 | P0 | VERIFIED | Split large outputs and compile generated guests; baseline GoogleSQL and large guest jobs pass. |
 | C09 | P0 | INTEGRATED | Bounded parallel generation; [worker comparison](performance.md#parallel-generation). Re-run fixed whole-module matrix with serial and multiple workers. |
-| C10 | P0 | INTEGRATED | Stable generated file trees and deterministic failure order; repeat whole-module outputs across worker counts, cold/warm generation and supported hosts. |
+| C10 | P0 | INTEGRATED | Stable generated file trees and deterministic failure order; actual Lua default/explicit worker sweep had all 50 full-module output tree hashes identical. Repeat other workloads, cold/warm generation and supported hosts. |
 | C11 | P1 | INTEGRATED | Reachability from selected exports/start and indirect-call targets; measure retained size and preserve original identity on larger graphs. |
 | C12 | P1 | INTEGRATED | Byte-identical regenerated files retain mtimes. Incremental publication still validates/lowers/stages; measure real incremental build time and avoid claiming incremental lowering. |
 | C13 | P1 | DETAIL_DEFERRED | Inspect names, hints and Wasm offsets; full source-level debug mapping/reconstruction remains open. |
@@ -256,7 +256,19 @@ hashes, exact source tree and raw report checksums are in
 throughput medians, not every trial, reach the initial goal; Lua peak
 memory and long-term throughput/RSS fail. No cross-environment causal
 comparison, runtime, startup, fuel overhead or generated-Cargo execution
-claim follows from this generation-only baseline. See
+claim follows from this generation-only baseline.
+
+The follow-up Lua worker diagnostic on the same binary/input recorded 50
+paired full-module observations with identical complete path/content tree
+hash. Explicit 1/2/3/4/5 worker median throughput was 6.17/9.10/10.80/
+12.06/13.23 MB/s, median RSS ratios 16.61/17.19/18.30/19.23/19.53.
+Four explicit workers balanced observed throughput and memory: all five
+throughputs exceeded 10 MB/s, but the maximum RSS was still 20.01×.
+Sampled process high water was associated with parallel lowering and is
+not allocation-level attribution. A proposed automatic worker cap is
+not an implemented or verified improvement. Compare all five fixed inputs
+and output identity, retain explicit worker overrides, and remeasure
+actual default behavior before accepting a change. See
 [performance](performance.md#full-module-generation) and
 [output storage](output.md#peak-memory-on-the-pinned-lua-module).
 
