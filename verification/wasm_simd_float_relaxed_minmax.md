@@ -1,0 +1,7 @@
+# Restricted independent SIMD relaxed min/max
+
+The [fixed-parameter rule](https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed) of WebAssembly 3.0 governs [relaxed min](https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-min) and [relaxed max](https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-max). This source model takes a shared configuration with separate fixed min/max parameters, not a fresh choice per lane. Deterministic execution uses index 0 and proves the standard relation for all inputs. Ordinary index 0 also uses that relation. For ordinary indices 1–3 only the all-non-NaN case is modeled: opposite zeros keep first, second, or the operation-preferred sign, while other non-NaN inputs use standard min/max. On the modeled domain there is a total witness; whole 16-byte uniqueness holds for deterministic or wholly non-NaN lanes. Left/right opposite-zero witnesses are provably distinct.
+
+Ordinary indices 1–3 with NaN operands remain explicitly unsupported in this mathematical cut; the omitted alternatives are not treated as arbitrary admissible results. The model is not a claim that an actual executable maintains a fixed process configuration.
+
+Pinned Verus: 438/0 (430 base rechecked, eight additional) and 438/7 strict. Original iff proof failure 437/1 is retained by source/log digests; only proof hints in that lemma changed. Seven exact false postconditions include denied out-of-domain ordinary NaN claim. No actual emitter, native, frame/fuel, or general compiler proof.

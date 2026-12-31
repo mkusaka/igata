@@ -108,7 +108,7 @@ class Checks(unittest.TestCase):
         minima = {'w03_seed_frame_negative.rs': 4, 'w03_string_frame_negative.rs': 9,
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
-                  'w03_utf16_scalar_negative.rs': 23}
+                  'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -168,8 +168,29 @@ class Checks(unittest.TestCase):
         self.assertEqual(run_suite.expected_negative_functions(SOURCE, TEXT),
                          {name for _, name in run_suite.source_functions(TEXT) if name.startswith('incorrect_')})
 
+    def test_normalized_abstract_spool_exact_registered_obligations(self):
+        import base64
+        path=run_suite.SPOOL_NEGATIVE_PATH
+        doc=json.loads(path.with_name('receipt.json').read_text())
+        for name,meta in doc['files'].items():
+            data=base64.b64decode(doc['raw_logs'][name]['content'],validate=True) if name.endswith('.log') else (path.parent/name).read_bytes()
+            self.assertEqual(run_suite.sha(data),meta['sha256'])
+            self.assertEqual(len(data),meta['bytes'])
+        self.assertTrue(doc['publication_history']['normalized_fresh_actual'])
+        self.assertTrue(doc['publication_history']['raw_log_hashes_byte_equal'])
+        digest,spans=run_suite.SPOOL_NEGATIVE_RECORD
+        self.assertEqual([(z['name'],z['line'],z['column']) for z in doc['actual']['negative']['intended']],list(spans))
+        raw=base64.b64decode(doc['raw_logs']['negative.log']['content'],validate=True).decode()
+        projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
+        got=checked_summary(1,projected,path,path.read_text(),True,11)
+        self.assertEqual(got['expected_rejections'],sorted(name for name,_,_ in spans))
+        with self.assertRaises(ValueError): checked_summary(1,projected,path,path.read_text()+'\n',True,11)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace(':6:13',':6:14',1),path,path.read_text(),True,11)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace(str(path),str(path.with_name('other.rs')),1),path,path.read_text(),True,11)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace('5 errors','4 errors',1),path,path.read_text(),True,11)
+
     def test_historical_executable_mutant_names_and_exact_spans(self):
-        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs'})
+        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs'})
         path = VERIFICATION/'w03_discriminant_negative.rs'
         source = path.read_text()
         doc = json.loads((VERIFICATION/'w03_discriminant_evidence.json').read_text())
@@ -210,6 +231,24 @@ class Checks(unittest.TestCase):
                          lambda d:d['final_hardened_package_checks'].update(stale_digest='accepted')]:
             bad=copy.deepcopy(doc);mutation(bad)
             self.assertFalse(run_suite.check_recorded_w03_sidecar(bad))
+
+    def test_historical_component_debit_exact_mutant_contract(self):
+        path=VERIFICATION/'w03_debit_negative.rs'
+        source=path.read_text()
+        doc=json.loads((VERIFICATION/'w03_debit_evidence.json').read_text())
+        digest,spans=run_suite.HISTORICAL_EXECUTABLE_NEGATIVES[path.name]
+        self.assertEqual(run_suite.sha(source.encode()),digest)
+        self.assertEqual(run_suite.source_functions(source),[])
+        self.assertEqual([(x['name'],x['line'],x['column']) for x in doc['executable_mutants']],list(spans))
+        self.assertTrue(all(x['same_result_contract'] for x in doc['executable_mutants']))
+        raw=doc['negative']['raw_output'];self.assertEqual(run_suite.sha(raw.encode()),doc['negative']['raw_sha256'])
+        projected=raw.replace('--> '+path.name+':','--> '+str(path)+':')
+        got=checked_summary(1,projected,path,source,True,8)
+        self.assertEqual(got['expected_rejections'],sorted(name for name,_,_ in spans))
+        self.assertEqual(got['verified'],8)
+        for bad in [projected.replace(':12:13',':12:14',1),projected.replace('8 verified','7 verified',1),projected.replace('postcondition not satisfied','assertion failed',1),projected.replace('3 errors','2 errors',1)]:
+            with self.assertRaises(ValueError):checked_summary(1,bad,path,source,True,8)
+        with self.assertRaises(ValueError):checked_summary(1,projected,path,source.replace('checked_sub(0)','checked_sub(cost)',1),True,8)
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'

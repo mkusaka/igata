@@ -1,0 +1,24 @@
+{
+  "scope": "Recorded historical debit helper erasure and exact executable mutation classifier; normalized independent spool and source-math negative parser controls. No fresh compiler/guest/native/solver or ordinary Cargo run in registry check.",
+  "debit_receipt_sha256": "fe4b97c47a2232679cf22846bcdfe3008cf0ea60db6f8735bb93383065bccc7a",
+  "recorded_debit_checker": {
+    "exit": 0,
+    "output": "recorded erasure, support declarations and exact executable mutations matched; no guest supplied",
+    "source_sha256": "e119136097fb1b6e6d0d38c6b181db811a4d37a8cca9409a32fb4dbbc558cb96"
+  },
+  "normalized_spool_receipt_sha256": "8bc40a14dc255ef6ca8b22489173d3c85681e12868bd394e1741a4cbc30926b6",
+  "actual_synthetic_parser_tests": {
+    "command": [
+      "python3",
+      "-B",
+      "verification/verus/test_suite.py"
+    ],
+    "passed": 22,
+    "failed": 0,
+    "exit": 0,
+    "elapsed_seconds": 0.048,
+    "registry_sha256": "ad5605709b01545d066ee3aca07abf82c693b05bd8af25aa1e4dc62c1f425987",
+    "test_suite_sha256": "9697925629feb6b78983562a366fe574b921b93370ca6a7f1ca95bea4a57aa1d"
+  },
+  "limits": "Debit source proof is historical component work/allocation budget, not native instruction fuel or all caller error effects. Spool model exact reference payload/descriptor coverage are premises, not implementation. Original whitespace rejection retained in normalized actual receipt."
+}

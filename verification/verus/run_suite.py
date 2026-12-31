@@ -106,6 +106,12 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_lone_high_is_a_scalar', 16, 13),
         ('incorrect_post_surrogate_bmp_is_two_units', 20, 13),
     )),
+    'w03_utf16le_stream_negative.rs': ('773affb2c0d7310e63358d9a3aba2f77cccdd364ffda17129a46d4f3bc7423e0', (
+        ('incorrect_endian_swap_is_invisible', 8, 13),
+        ('incorrect_trailing_odd_byte_is_ignored', 12, 13),
+        ('incorrect_split_surrogate_is_complete', 20, 13),
+        ('incorrect_empty_stream_has_terminator', 24, 13),
+    )),
     'w03_argument_list_negative.rs': ('0f5953e74dd50d86b7337fb40504a1a65be709384f63fbdabc1e9077d0d45292', (
         ('incorrect_outer_counts_utf8_bytes', 36, 13),
         ('incorrect_inner_counts_scalars', 42, 13),
@@ -120,6 +126,11 @@ NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
 # A separate historical executable body-mutation family, not a proof-fn
 # false-contract family. Its exact negative overlay is admitted by digest.
 HISTORICAL_EXECUTABLE_NEGATIVES = {
+    'w03_debit_negative.rs': ('f336ef3bcefbc028a04c0dfde4dc6dbc1e0e25f37c4c1c357e5d2d307371803a', (
+        ('incorrect_free_debit', 12, 13),
+        ('incorrect_error_kind', 19, 13),
+        ('incorrect_error_writes_zero', 26, 13),
+    )),
     'w03_discriminant_negative.rs': ('5c06bea270b55c237633516795db5c99e814928a0b87ff7e3399c287529562b1', (
         ('incorrect_shrink_at_256', 9, 13),
         ('incorrect_shrink_at_65536', 21, 13),
@@ -129,7 +140,20 @@ HISTORICAL_EXECUTABLE_NEGATIVES = {
 EXECUTABLE_NEGATIVE_FN = re.compile(r'(?m)^fn\s+([A-Za-z_]\w*)\s*\(')
 
 
+# Separate abstract spool-math family retains original source module names.
+SPOOL_NEGATIVE_PATH = VERIFICATION / 'spool-math' / 'negative.rs'
+SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba260600d5acfb16d', (
+    ('wrong_arrival_order', 6, 13),
+    ('wrong_duplicate_ordinal', 12, 13),
+    ('wrong_missing_ordinal', 18, 13),
+    ('wrong_truncated_descriptor', 24, 13),
+    ('wrong_offset_payload', 31, 13),
+))
+
+
 def named_negative_record(target: Path):
+    if target.resolve() == SPOOL_NEGATIVE_PATH.resolve():
+        return SPOOL_NEGATIVE_RECORD
     return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name)
 
 
@@ -162,7 +186,8 @@ def expected_negative_functions(target: Path, source: str) -> set[str]:
     witnesses = NAMED_NEGATIVE_WITNESSES.get(target.name, set())
     admitted = expected | witnesses
     actual = [name for _, name in functions]
-    if (target.resolve() != (VERIFICATION / target.name).resolve()
+    admitted_path = SPOOL_NEGATIVE_PATH if pinned == SPOOL_NEGATIVE_RECORD else VERIFICATION / target.name
+    if (target.resolve() != admitted_path.resolve()
             or sha(source.encode()) != digest or len(actual) != len(admitted)
             or set(actual) != admitted or len(spans) != len(expected) or expected & witnesses):
         raise ValueError('exact named negative source identity or obligation mismatch: ' + target.name)
@@ -804,6 +829,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_misc_whole.rs', 430, [(VERIFICATION / 'wasm_simd_float_misc_whole_basic_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge.rs', 433, [(VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_pseudo_minmax.rs', 425, [(VERIFICATION / 'wasm_simd_float_pseudo_minmax_negative.rs', 5)]),
+        (VERIFICATION / 'wasm_simd_float_relaxed_minmax.rs', 438, [(VERIFICATION / 'wasm_simd_float_relaxed_minmax_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
@@ -818,6 +844,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_utf8_text.rs', 35, [(VERIFICATION / 'w03_utf8_text_negative.rs', 3)]),
         (VERIFICATION / 'w03_argument_list.rs', 42, [(VERIFICATION / 'w03_argument_list_negative.rs', 3)]),
         (VERIFICATION / 'w03_utf16_scalar.rs', 23, [(VERIFICATION / 'w03_utf16_scalar_negative.rs', 4)]),
+        (VERIFICATION / 'w03_utf16le_stream.rs', 34, [(VERIFICATION / 'w03_utf16le_stream_negative.rs', 4)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -887,12 +914,30 @@ def proof_suite(args: argparse.Namespace) -> int:
         'origin_exit': checker_code, 'status': 'recorded_origin_pass' if checker_ok else 'fail'}}
     success = success and checker_ok
     source_cuts.extend([(historical_pos, False, 3), (historical_neg, True, 3)])
+    debit_pos = VERIFICATION / 'w03_debit.rs'
+    debit_neg = VERIFICATION / 'w03_debit_negative.rs'
+    if len(expected_negative_functions(debit_neg, debit_neg.read_text())) != 3:
+        raise ValueError('historical component work-budget debit mutation count mismatch')
+    debit_checker = VERIFICATION / 'check_w03_debit.py'
+    debit_code, debit_log = execute([sys.executable, '-B', str(debit_checker)], out/'w03-debit-origin.log', args.case_timeout)
+    debit_ok = debit_code == 0 and debit_log.strip() == 'recorded erasure, support declarations and exact executable mutations matched; no guest supplied'
+    receipt['historical_executable_fragments']['w03_debit'] = {
+        'scope':'historical component work/allocation budget helper, not Wasm instruction fuel or native Instance; no fresh emitted tree',
+        'origin_checker_sha256':sha(debit_checker.read_bytes()), 'origin_log_sha256':sha(debit_log.encode()),
+        'origin_exit':debit_code, 'status':'recorded_origin_pass' if debit_ok else 'fail'}
+    success = success and debit_ok
+    # The separate mutation crate contains one extra true constant obligation.
+    source_cuts.extend([(debit_pos, False, 7), (debit_neg, True, 8)])
+    if len(expected_negative_functions(SPOOL_NEGATIVE_PATH, SPOOL_NEGATIVE_PATH.read_text())) != 5:
+        raise ValueError('abstract spool negative source obligations mismatch')
+    source_cuts.extend([(SPOOL_NEGATIVE_PATH.with_name('positive.rs'), False, 11), (SPOOL_NEGATIVE_PATH, True, 11)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
         count = (len(expected_negative_functions(path, source)) if is_negative else
                  sum(name.startswith('incorrect_') for _, name in source_functions(source)))
-        log = out / (path.stem + '.log')
+        source_label = 'spool-math-'+path.name if path.parent == SPOOL_NEGATIVE_PATH.parent else path.name
+        log = out / (Path(source_label).stem + '.log')
         command = [str(args.verus), '--crate-type', 'lib', '--num-threads', '1', '--no-cheating',
                    '--multiple-errors', str(max(10, count)), str(path)]
         code, text = execute(command, log, args.case_timeout)
@@ -902,9 +947,9 @@ def proof_suite(args: argparse.Namespace) -> int:
             record['status'] = 'expected_rejection' if is_negative else 'pass'
         except ValueError as error:
             record.update(status='fail', reason=str(error)); success = False
-        if path in (historical_pos, historical_neg):
+        if path in (historical_pos, historical_neg, debit_pos, debit_neg):
             record['classification'] = 'historical_exact_executable_fragment_body_mutation' if is_negative else 'historical_exact_executable_fragment_contract'
-        receipt['source'][path.name] = record
+        receipt['source'][source_label] = record
         write_json(out / 'proof-suite.json', receipt)
     present = {p.name for p in VERIFICATION.glob('verify_*.py')}
     registered = set(ARTIFACTS) | set(ATTACHMENT_ENTRYPOINTS) | DEPENDENT_ARTIFACTS

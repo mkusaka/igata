@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "classification": "verified independent source mathematics only",
+  "scope": "Independent mathematical arbitrary-length UTF-16LE byte stream, strict checked prefix, no read of missing units in model, both canonical round-trip directions; no executable Rust, memory or runtime refinement.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_utf8_scalar.rs": "41d0ede971c60ccd857ff517cd008f4e50f989f0f840ca50577d2ad2a22fb662",
+    "w03_utf16_scalar.rs": "a8bdef14c79318176c1e5ddf8439677f3c2b711b272e375636b44f0b9a9204e7",
+    "w03_utf16le_stream.rs": "5458a6c32caaa7e0243a69e65bfeb3ab81969173bf177cfb9874802f04e3dd9b",
+    "w03_utf16le_stream_negative.rs": "773affb2c0d7310e63358d9a3aba2f77cccdd364ffda17129a46d4f3bc7423e0"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "sources": [
+      "w03_utf8_scalar.rs",
+      "w03_utf16_scalar.rs"
+    ],
+    "prior_verified_count": 23,
+    "included_in_current_totals": true
+  },
+  "positive": {
+    "source": "w03_utf16le_stream.rs",
+    "source_sha256": "5458a6c32caaa7e0243a69e65bfeb3ab81969173bf177cfb9874802f04e3dd9b",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_utf16le_stream.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4301754368,
+    "min_ram_available": 7993520128,
+    "max_lane_bytes": 671744,
+    "elapsed_s": 2.354,
+    "raw_sha256": "16bc550f4224db0ad9b6c2551a1468e0ef510d6f028f6ef7b56260e0e3c70201",
+    "summary": [
+      "verification results:: 34 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 34 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_utf16le_stream_negative.rs",
+    "source_sha256": "773affb2c0d7310e63358d9a3aba2f77cccdd364ffda17129a46d4f3bc7423e0",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_utf16le_stream_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4301746176,
+    "min_ram_available": 7977578496,
+    "max_lane_bytes": 679936,
+    "elapsed_s": 1.952,
+    "raw_sha256": "157317d9624f9179064d3fc86cf341fe527abe2292fbdbaaf2e5fc063c53791e",
+    "summary": [
+      "verification results:: 34 verified, 4 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 4 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_utf16le_stream_negative.rs:8:13\n  |\n7 | proof fn incorrect_endian_swap_is_invisible()\n  |       --------------------------------------- at the end of the function body\n8 |     ensures head(seq![0x00u8,0x41u8])==Some((0x41u32,2nat)),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf16le_stream_negative.rs:12:13\n   |\n11 | proof fn incorrect_trailing_odd_byte_is_ignored()\n   |       ------------------------------------------- at the end of the function body\n12 |     ensures decode(seq![0x41u8,0u8,0xffu8])==Some(seq![0x41u32]),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf16le_stream_negative.rs:20:13\n   |\n19 | proof fn incorrect_split_surrogate_is_complete()\n   |       ------------------------------------------ at the end of the function body\n20 |     ensures head(seq![0x3cu8,0xd8u8,0x49u8]).is_some(),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf16le_stream_negative.rs:24:13\n   |\n23 | proof fn incorrect_empty_stream_has_terminator()\n   |       ------------------------------------------ at the end of the function body\n24 |     ensures encode(Seq::<u32>::empty())==Some(seq![0u8,0u8]),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 34 verified, 4 errors\nerror: aborting due to 4 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "incorrect_endian_swap_is_invisible",
+      "line": 8
+    },
+    {
+      "name": "incorrect_trailing_odd_byte_is_ignored",
+      "line": 12
+    },
+    {
+      "name": "incorrect_split_surrogate_is_complete",
+      "line": 20
+    },
+    {
+      "name": "incorrect_empty_stream_has_terminator",
+      "line": 24
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build.",
+  "separate_runtime_evidence": "No ordinary build or runtime test performed by this cut. Historical W03 two-child UTF-8 regression and the F9 scalar-unit model have different subjects."
+}

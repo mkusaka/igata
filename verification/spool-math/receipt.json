@@ -1,0 +1,136 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_arrival_order"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 12,
+          "name": "wrong_duplicate_ordinal"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 18,
+          "name": "wrong_missing_ordinal"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 24,
+          "name": "wrong_truncated_descriptor"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 31,
+          "name": "wrong_offset_payload"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 11
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 11
+    }
+  },
+  "files": {
+    "negative.log": {
+      "bytes": 2261,
+      "sha256": "57e164b9055c76612875165c8fa4ce4da76eb94624a5200f5827184fda299163"
+    },
+    "negative.rs": {
+      "bytes": 1257,
+      "sha256": "669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba260600d5acfb16d"
+    },
+    "positive.log": {
+      "bytes": 45,
+      "sha256": "db3fea737d252bcc8af8fb7ca04457da6d2414c9531a3eedbbd8bc37b7be9ed1"
+    },
+    "positive.rs": {
+      "bytes": 5813,
+      "sha256": "2a031ca4813f7f391fe135b39a4aacd34b74f1090f9bb50331a29405288f4763"
+    }
+  },
+  "limits": [
+    "mathematical integers only; no machine integer arithmetic proof",
+    "does not implement validation, immutable spool lifetime, stale/truncated/mutating read detection, ownership or cleanup",
+    "does not verify actual source-linked emitter or worker scheduling, error selection, shard/file placement, performance, native code or runtime",
+    "requires exact reference bytes as a precondition: does not prove how an actual emitter generates correct fragment payloads"
+  ],
+  "mathematical_preconditions": [
+    "every row maps a valid ordinal to an in-bounds mathematical byte range with exact reference bytes",
+    "each reference ordinal occurs in at least one row",
+    "any two rows sharing an ordinal are the same row"
+  ],
+  "prior_actual_receipt_sha256": "f4859c266c060e5b6c88cfaaa0350c0c273a85dab570a7393c481fbbe7106e04",
+  "properties": [
+    "lookup existence and uniqueness",
+    "canonical prefixes equal reference concatenation",
+    "arbitrary two valid spool schedules produce the same bytes",
+    "empty slice is empty",
+    "duplicate/missing ordinal, invalid range, and nonmatching payload incompatible with valid()",
+    "concrete reversed-arrival non-vacuity witness"
+  ],
+  "publication_history": {
+    "diff_check_rejected": [
+      "one trailing space in positive.rs line116",
+      "raw negative.log extra EOF blank line"
+    ],
+    "negative_source_unchanged": true,
+    "new_source_change": "exact deletion of one ASCII space immediately before LF following lemma_concrete_reversed_arrivals() declaration; no logical change",
+    "normalized_fresh_actual": true,
+    "prior_actual_source_sha256": "1110a4d836e526fbdc63bd3d649e0a417b6ae075f91b588ca872f6199c16021c",
+    "raw_log_hashes_byte_equal": true
+  },
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 2261,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfYXJyaXZhbF9vcmRlcigpCiAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKNiB8ICAgICBlbnN1cmVzIHNlcSFbMnU4LDF1OF0gPT0gcmVmZXJlbmNlX3ByZWZpeChzZXEhW3NlcSFbMXU4XSxzZXEhWzJ1OF1dLDIpCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjEyOjEzCiAgIHwKMTAgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZHVwbGljYXRlX29yZGluYWwoZHM6U2VxPERlc2NyaXB0b3I+LHJlZnM6U2VxPFNlcTx1OD4+LHNwOlNlcTxTZXE8dTg+PixvOmludCxqOmludCxrOmludCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMSB8ICAgICByZXF1aXJlcyBoYXNfb3JkaW5hbChkcyxvLGopLCBoYXNfb3JkaW5hbChkcyxvLGspLCBqICE9IGsKMTIgfCAgICAgZW5zdXJlcyB2YWxpZChyZWZzLHNwLGRzKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTg6MTMKICAgfAoxNiB8IHB1YiBwcm9vZiBmbiB3cm9uZ19taXNzaW5nX29yZGluYWwoZHM6U2VxPERlc2NyaXB0b3I+LHJlZnM6U2VxPFNlcTx1OD4+LHNwOlNlcTxTZXE8dTg+PixvOmludCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTcgfCAgICAgcmVxdWlyZXMgMDw9bzxyZWZzLmxlbigpLCBmb3JhbGx8ajppbnR8ICEjW3RyaWdnZXJdIGhhc19vcmRpbmFsKGRzLG8saikKMTggfCAgICAgZW5zdXJlcyB2YWxpZChyZWZzLHNwLGRzKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjQ6MTMKICAgfAoyMiB8IHB1YiBwcm9vZiBmbiB3cm9uZ190cnVuY2F0ZWRfZGVzY3JpcHRvcihkczpTZXE8RGVzY3JpcHRvcj4scmVmczpTZXE8U2VxPHU4Pj4sc3A6U2VxPFNlcTx1OD4+LGo6aW50KQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjIzIHwgICAgIHJlcXVpcmVzIDAgPD0gaiA8IGRzLmxlbigpLCAhaW5fYm91bmRzKHNwLGRzW2pdKQoyNCB8ICAgICBlbnN1cmVzIHZhbGlkKHJlZnMsc3AsZHMpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczozMToxMwogICB8CjI4IHwgcHViIHByb29mIGZuIHdyb25nX29mZnNldF9wYXlsb2FkKGRzOlNlcTxEZXNjcmlwdG9yPixyZWZzOlNlcTxTZXE8dTg+PixzcDpTZXE8U2VxPHU4Pj4sajppbnQpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKLi4uCjMxIHwgICAgIGVuc3VyZXMgdmFsaWQocmVmcyxzcCxkcykKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDExIHZlcmlmaWVkLCA1IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDUgcHJldmlvdXMgZXJyb3JzCgo=",
+      "encoding": "base64",
+      "sha256": "57e164b9055c76612875165c8fa4ce4da76eb94624a5200f5827184fda299163"
+    },
+    "positive.log": {
+      "bytes": 45,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMSB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "encoding": "base64",
+      "sha256": "db3fea737d252bcc8af8fb7ca04457da6d2414c9531a3eedbbd8bc37b7be9ed1"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8105568,
+    "mem_available_kib_before": 8168364,
+    "scratch_total_bytes_after_solver": 9376,
+    "tmp_free_bytes_after": 4301451264,
+    "tmp_free_bytes_before": 4301467648,
+    "workspace_free_bytes_after": 4510064640,
+    "workspace_free_bytes_before": 4510064640
+  },
+  "scope": "Independent conditional abstract byte-sequence proof; no igata source modification, generated artifact, emitter/runtime, performance or IO/failure-path claim.",
+  "strict_log_gate": "Fresh actual positive exit0/11/0 and unchanged negative exit1/11/5, exact five expected named spans, unrelated0; raw positive and negative bytes identical to previous run.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu (existing pinned installed tool)",
+    "verus": "0.2026.12.27.fb52791 (existing pinned installed tool)"
+  }
+}

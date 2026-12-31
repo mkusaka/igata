@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "classification": "verified exact executable fragment from a historical emitted component; not source Wasm translation validation or native runtime verification",
+  "scope": "Canonical component work/allocation budget: successful decrement or exactly ResourceLimitExceeded with original budget retained. Not Wasm instruction fuel.",
+  "source_sha256": {
+    "w03_debit.rs": "76ce1b0110064e993c216de0a4ca54b2279d3839703ee978b0f3a74222a26d9f",
+    "w03_debit_negative.rs": "f336ef3bcefbc028a04c0dfde4dc6dbc1e0e25f37c4c1c357e5d2d307371803a",
+    "check_w03_debit.py": "e119136097fb1b6e6d0d38c6b181db811a4d37a8cca9409a32fb4dbbc558cb96",
+    "w03_discriminant_origin.json": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f"
+  },
+  "historical_origin": {
+    "source_kind": "historical real split0 ordinary guest",
+    "receipt_path": "docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json",
+    "receipt_revision": "dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8",
+    "receipt_sha256": "eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2",
+    "wasm_text_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "compiler_sha256": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "emitted_manifest_sha256": "4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9",
+    "separately_pinned_consumer_inputs": {
+      "Cargo.lock": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+      "src/main.rs": "11779802976bd1140526036e421abd0a9d5e468aacad417b167637b86e637333"
+    },
+    "complete_exact_tree_checked_at_verification": true,
+    "positive_ghost_erasure": "fn debit(budget: &mut usize, cost: usize) -> R<()> {\n    *budget = budget.checked_sub(cost).ok_or(LIMIT)?;\n    Ok(())\n}\n",
+    "byte_ranges": [
+      {
+        "item": "trap",
+        "file": "src/runtime.rs",
+        "start": 140,
+        "end_exclusive": 783,
+        "sha256": "a82d8ffee03fab35846a6fb8b1b8a69019973a1b85edc1f5fa2ae247d793b8bd"
+      },
+      {
+        "item": "result",
+        "file": "src/lib.rs",
+        "start": 32815,
+        "end_exclusive": 32844,
+        "sha256": "25712188e2e161f7992428faaae9cda641c53b93d94ed775f76a3cd8412ea276"
+      },
+      {
+        "item": "limit",
+        "file": "src/lib.rs",
+        "start": 32929,
+        "end_exclusive": 32978,
+        "sha256": "46d1d54ea22100c0cc04a4c824172f2fe6764be743be1d29faf010d7c09bd35c"
+      },
+      {
+        "item": "debit",
+        "file": "src/lib.rs",
+        "start": 39142,
+        "end_exclusive": 39262,
+        "sha256": "735a3fe449552abdf1b38d5dc793db71879a701943e47da56a86d11a7a24c959"
+      }
+    ]
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "w03_debit.rs",
+    "source_sha256": "76ce1b0110064e993c216de0a4ca54b2279d3839703ee978b0f3a74222a26d9f",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_debit.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4301393920,
+    "min_ram_available": 8080453632,
+    "max_lane_bytes": 716800,
+    "elapsed_s": 1.478,
+    "raw_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b",
+    "summary": [
+      "verification results:: 7 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 7 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_debit_negative.rs",
+    "source_sha256": "f336ef3bcefbc028a04c0dfde4dc6dbc1e0e25f37c4c1c357e5d2d307371803a",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_debit_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4301373440,
+    "min_ram_available": 8052142080,
+    "max_lane_bytes": 724992,
+    "elapsed_s": 1.382,
+    "raw_sha256": "993d393838fc77e61f9521be598961fe73ca261c9a6da6a4f2d5af4034dabe3f",
+    "summary": [
+      "verification results:: 8 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_debit_negative.rs:12:13\n   |\n12 |     ensures debit_outcome(*old(budget),cost,*final(budget),r),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n...\n15 |     Ok(())\n   |     ------ at the end of the function body\n\nerror: postcondition not satisfied\n  --> w03_debit_negative.rs:19:13\n   |\n19 |     ensures debit_outcome(*old(budget),cost,*final(budget),r),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n20 |  {\n21 |     *budget = budget.checked_sub(cost).ok_or(Trap::IntegerOverflow)?;\n   |                                                                    - at this exit\n\nerror: postcondition not satisfied\n  --> w03_debit_negative.rs:26:13\n   |\n26 |     ensures debit_outcome(*old(budget),cost,*final(budget),r),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n...\n29 |     *budget = budget.checked_sub(cost).ok_or(LIMIT)?;\n   |                                                    - at this exit\n\nverification results:: 8 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "executable_mutants": [
+    {
+      "name": "incorrect_free_debit",
+      "line": 12,
+      "column": 13,
+      "old": "checked_sub(cost)",
+      "new": "checked_sub(0)",
+      "same_result_contract": true
+    },
+    {
+      "name": "incorrect_error_kind",
+      "line": 19,
+      "column": 13,
+      "old": ".ok_or(LIMIT)",
+      "new": ".ok_or(Trap::IntegerOverflow)",
+      "same_result_contract": true
+    },
+    {
+      "name": "incorrect_error_writes_zero",
+      "line": 26,
+      "column": 13,
+      "old": "    *budget = budget.checked_sub",
+      "new": "    if cost > *budget { *budget = 0; }\n    *budget = budget.checked_sub",
+      "same_result_contract": true
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build.",
+  "ordinary_and_proof_boundary": "Historical whole component ordinary regression 26 assertions. No new ordinary run, direct call-site coverage, current compiler regeneration, native allocation or caller integration claim."
+}

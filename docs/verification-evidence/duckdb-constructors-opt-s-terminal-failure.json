@@ -1,0 +1,181 @@
+{
+  "status": "unaccepted",
+  "scope": "one opt-s-only actual giant DuckDB constructor validation after measured representative margin; same source and official oracle, no production/default profile change",
+  "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "profile": "s",
+  "giant_build_budget_s": 7200,
+  "giant_target_cap_bytes": 17179869184,
+  "final_receipt_sha256": "4968460ad875acf2c4ffaf2488667cba4a8bde86d44463afd8f7a84825681cc9",
+  "tiny": {
+    "actual_library_count": 4,
+    "profile": {
+      "opt_level": "s",
+      "debuginfo": 0,
+      "debug_assertions": true,
+      "overflow_checks": true
+    },
+    "test_binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+    "test_binary_bytes": 2104720,
+    "oracle": {
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0,
+      "filtered_out": 0,
+      "required_case": "generated_guest_calls_only_known_constructor_hooks",
+      "test_names": [
+        "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+        "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+        "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+        "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+        "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+        "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+        "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+        "generated_guest_calls_only_known_constructor_hooks"
+      ],
+      "log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+    },
+    "generated_manifest_sha256": "2b623af0a13f997e12d87b51565db71002d7639d239739ac3c425407c8aac974",
+    "actual_cargo_profile_receipt_sha256": "1ac777d2389080b940947abd69e6f8a5f0e27364b0a26aa38854b16418051d24"
+  },
+  "official": null,
+  "stages": {
+    "compiler-build": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 92.569,
+      "max_child_rss_kib": 1082756,
+      "disk_free_before": 90371760128,
+      "disk_free_after": 90202779648,
+      "watched_bytes_final": 176689152
+    },
+    "tiny-generate": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 0.005,
+      "max_child_rss_kib": 7432,
+      "disk_free_before": 90202763264,
+      "disk_free_after": 90202492928,
+      "watched_bytes_final": 241664
+    },
+    "tiny-lock": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 0.033,
+      "max_child_rss_kib": 80420,
+      "disk_free_before": 90202456064,
+      "disk_free_after": 90202443776,
+      "watched_bytes_final": 274432
+    },
+    "tiny-metadata": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 0.066,
+      "max_child_rss_kib": 96136,
+      "disk_free_before": 90202439680,
+      "disk_free_after": 90202419200,
+      "watched_bytes_final": 274432
+    },
+    "tiny-build": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 5.524,
+      "max_child_rss_kib": 295436,
+      "disk_free_before": 90202406912,
+      "disk_free_after": 90196287488,
+      "watched_bytes_final": 5971968
+    },
+    "tiny-execute": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 0.067,
+      "max_child_rss_kib": 20180,
+      "disk_free_before": 90196279296,
+      "disk_free_after": 90196258816,
+      "watched_bytes_final": 5971968
+    },
+    "official-generate": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 8.965,
+      "max_child_rss_kib": 391812,
+      "disk_free_before": 90196250624,
+      "disk_free_after": 89701474304,
+      "watched_bytes_final": 493621248
+    },
+    "official-lock": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 0.075,
+      "max_child_rss_kib": 80484,
+      "disk_free_before": 89701470208,
+      "disk_free_after": 89701433344,
+      "watched_bytes_final": 418463744
+    },
+    "official-metadata": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 0.107,
+      "max_child_rss_kib": 96204,
+      "disk_free_before": 89701425152,
+      "disk_free_after": 89700851712,
+      "watched_bytes_final": 418463744
+    },
+    "official-build": {
+      "status": "accepted",
+      "exit": 0,
+      "reason": null,
+      "elapsed_s": 5754.098,
+      "max_child_rss_kib": 2040508,
+      "disk_free_before": 89700659200,
+      "disk_free_after": 88281059328,
+      "watched_bytes_final": 1415122944
+    },
+    "official-execute": {
+      "status": "unaccepted",
+      "exit": 1,
+      "reason": null,
+      "elapsed_s": 0.481,
+      "max_child_rss_kib": 104780,
+      "disk_free_before": 88280997888,
+      "disk_free_after": 88280977408,
+      "watched_bytes_final": 1415127040
+    }
+  },
+  "failure_category": "RuntimeError",
+  "reason": "official-execute not completed",
+  "failure_diagnostic": {
+    "raw_log_sha256": "e64d72e352d0f9cf04bf70c584c74ec35581d288512c706adf8a7addd74de6de",
+    "isolated_relocation_or_linker_excerpt": ""
+  },
+  "run_id": 53012826988,
+  "job_id": 164146656924,
+  "job_conclusion": "failure",
+  "decoded_job_log_sha256": "bd44d8945a8cf7db20413668a3cee2c7e69b8b1bc2f4d57b25dc70377cb90722",
+  "artifact": {
+    "id": 18355412043,
+    "digest": "sha256:43785c4d9b4ae67921715fe2c2d7facd3d4a53d6e5da80802aad6d7d035559fb",
+    "size_bytes": 287352
+  },
+  "evidence_boundary": "Official compact job log and artifact metadata only. The actual guarded giant build returned exit 0 and execution returned exit 1; no official oracle receipt and no further execution failure detail in the compact log. No artifact content accessed, no new retry or source/runtime/default profile change. Prior relocation failures remain separate.",
+  "execution_boundary": {
+    "reported_exit": "guarded Python execute-stage process exit 1, not necessarily the native child return code",
+    "pre_execute_checks": "Control flow reached the official execute stage only after build receipt exit0, mold comment and exact large-model flags, fresh opt-s Cargo 258-library graph and unique test artifact, selected binary SHA matches build receipt, generated source/lock tree unchanged. Exact official binary SHA/bytes not in compact summary (official null).",
+    "compact_diagnostic_source": "official/diagnostics/build-errors.log only, not execute/test.log. Empty excerpt is not evidence of no execution error.",
+    "possible_unresolved_categories": [
+      "prelaunch build receipt or binary identity/filesystem exception",
+      "child launch failure",
+      "native child nonzero exit or signal",
+      "child exit0 but required test/case/minimum parser rejected"
+    ],
+    "oracle": "No accepted official result and actual native child launch/exit/first oracle checkpoint not reported."
+  }
+}
