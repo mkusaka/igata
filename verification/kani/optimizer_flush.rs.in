@@ -22,7 +22,7 @@ impl Expressions {
     fn flush(&mut self, out: &mut Output) -> fmt::Result @FLUSH_BODY@
 }
 
-fn flush_holds(n: usize, old_ops: usize, dst: [usize; 16], values: [u64; 16], fail_at: usize) -> bool {
+fn flush_holds(n: usize, old_ops: usize, dst: [usize; @BOUND@], values: [u64; @BOUND@], fail_at: usize) -> bool {
     let mut pending = Vec::with_capacity(n);
     for i in 0..n {
         pending.push((dst[i], Value { token: values[i] }));
@@ -50,11 +50,11 @@ fn flush_holds(n: usize, old_ops: usize, dst: [usize; 16], values: [u64; 16], fa
 #[kani::proof]
 #[kani::unwind(20)]
 fn prove_flush() {
-    let n = usize::from(kani::any::<u8>() % 17);
-    let fail_at = usize::from(kani::any::<u8>() % 18);
+    let n = usize::from(kani::any::<u8>() % @COUNT_DOMAIN@);
+    let fail_at = usize::from(kani::any::<u8>() % @FAIL_DOMAIN@);
     let old_ops: usize = kani::any();
-    let dst: [usize; 16] = kani::any();
-    let values: [u64; 16] = kani::any();
+    let dst: [usize; @BOUND@] = kani::any();
+    let values: [u64; @BOUND@] = kani::any();
     kani::cover!(n == 0);
     kani::cover!(n >= 2 && fail_at >= n && (dst[0], values[0]) != (dst[1], values[1]));
     kani::cover!(n >= 2 && fail_at == 0);
@@ -69,8 +69,8 @@ fn prove_flush() {
 fn ordinary_wiring() {
     let dst = std::array::from_fn(|i| i * 3 + 1);
     let values = std::array::from_fn(|i| i as u64 * 9 + 17);
-    for n in 0..=16 {
-        for fail_at in 0..18 {
+    for n in 0..=@BOUND@ {
+        for fail_at in 0..@FAIL_DOMAIN@ {
             for old_ops in [0usize, 1, usize::MAX] {
                 assert!(flush_holds(n, old_ops, dst, values, fail_at), "igata_optimizer_flush_order");
             }

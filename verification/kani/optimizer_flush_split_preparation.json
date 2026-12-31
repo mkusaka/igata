@@ -1,0 +1,135 @@
+{
+  "status": "split_runner_prepared_not_model_checked",
+  "prior_hosted_attempt": {
+    "run_id": 52988122016,
+    "job_id": 164063608573,
+    "url": "https://github.com/mkusaka/igata/actions/runs/52988122016/job/164063608573",
+    "status": "runner_shutdown_no_symbolic_flush_result",
+    "runner_shutdown_utc": "2026-12-31T15:14:47Z",
+    "exit": 143,
+    "ordinary_positive_cases": 918,
+    "ordinary_expected_mutant_rejections": 4,
+    "actual_flush_model_check_status": "unknown_not_verified",
+    "observed_by": "independent Hosted job raw-log inspection"
+  },
+  "local_ordinary_preparation": {
+    "4": {
+      "status": "prepared_not_verified",
+      "source_pin": {
+        "commit": "4f2304984e63b88e659c2270b2ffc563c6af214e8b3c64e011df2686b42c93d3",
+        "path": "src/lower/expressions.rs"
+      },
+      "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+      "actual_flush_body_sha256": "9792d3477a93dbc07e7b44624afa705a67c5cb7858e63aae841f1dfd9924c5f6",
+      "template_sha256": "900b76470a9766a70b7dac5330db36eeaab71ac6fbe7e64730417918512ea482",
+      "max_pending_entries": 4,
+      "kani_unwind": 20,
+      "ordinary_cases": 90,
+      "ordinary_rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "scope": "exact projected flush control flow, <=4 deferred tokens and arbitrary destinations/values/ops; injected assign-call observations/failure, not actual String rendering or real pending bound proof",
+      "kani_covers_expected": 5,
+      "candidates": {
+        "positive.rs": "343b5c27c7aa9af3db98e06ed06ee95484866e91a2e95c9c27b19ba799136ba2",
+        "wrong_reverse.rs": "ad75d78b0065739817ae328e58bbfac9a7d7f5e6e002b81d1c4b2cb3ae84c2be",
+        "wrong_empty_drain.rs": "d9b5547ba892cf0142c5486c688e444410a8c07c81c7efe873a9d52ec1743dc6",
+        "wrong_ops.rs": "777dcdfdc1482f4a0f10c3a24f3ca42cb82816832fb8b26a60281911bd3bf5a6",
+        "wrong_failure.rs": "2503cdea7740f6b942570057a1396be512d7539813f36ca98f356a2d0df5606c"
+      },
+      "ordinary": {
+        "positive": {
+          "exit": 0,
+          "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79",
+          "expected_failure": false
+        },
+        "wrong_reverse": {
+          "exit": 101,
+          "log_sha256": "ae8207955662fb1c074cab3e0359a53a00459be4077a96151f71d7130afdc6e5",
+          "expected_failure": true
+        },
+        "wrong_empty_drain": {
+          "exit": 101,
+          "log_sha256": "ed79364a7884e5eded84355391c9ed98ba1ef7f7f6c38eaeb2bcf1f2bb776cac",
+          "expected_failure": true
+        },
+        "wrong_ops": {
+          "exit": 101,
+          "log_sha256": "05f667244a4df14795c910afe3433a257e95857da2a9fcc763738596ce17d0c0",
+          "expected_failure": true
+        },
+        "wrong_failure": {
+          "exit": 101,
+          "log_sha256": "12c69ad5a82220bfdb49cf4f9ae1abdd6282ad607ec799c6db7b8154cb460939",
+          "expected_failure": true
+        }
+      }
+    },
+    "16": {
+      "status": "prepared_not_verified",
+      "source_pin": {
+        "commit": "4f2304984e63b88e659c2270b2ffc563c6af214e8b3c64e011df2686b42c93d3",
+        "path": "src/lower/expressions.rs"
+      },
+      "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+      "actual_flush_body_sha256": "9792d3477a93dbc07e7b44624afa705a67c5cb7858e63aae841f1dfd9924c5f6",
+      "template_sha256": "900b76470a9766a70b7dac5330db36eeaab71ac6fbe7e64730417918512ea482",
+      "max_pending_entries": 16,
+      "kani_unwind": 20,
+      "ordinary_cases": 918,
+      "ordinary_rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "scope": "exact projected flush control flow, <=16 deferred tokens and arbitrary destinations/values/ops; injected assign-call observations/failure, not actual String rendering or real pending bound proof",
+      "kani_covers_expected": 5,
+      "candidates": {
+        "positive.rs": "39f65fa9230839670f6fe727dab29fe23da1d05c7b5e023840286c8884add604",
+        "wrong_reverse.rs": "ac305730ecc2da97d86feccb35dd87da575ebfe1981e436f157216c9bdfea04b",
+        "wrong_empty_drain.rs": "7e43381de21b2d4039370c50e3d6915e98a59b7b1630f4a3e85e51e5031f3cb3",
+        "wrong_ops.rs": "df432f6740c064123bbd77613b47445ac9ed28dd0e56e965097cce7d9ff36802",
+        "wrong_failure.rs": "6c0c3ff4d7fdf9b5b84b21506d306bf6f525dad230803317b50e61b114b5a532"
+      },
+      "ordinary": {
+        "positive": {
+          "exit": 0,
+          "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79",
+          "expected_failure": false
+        },
+        "wrong_reverse": {
+          "exit": 101,
+          "log_sha256": "51cbb2e5b52e4bdb82287992332dea9621fcfc340245852f402bfc8491545ada",
+          "expected_failure": true
+        },
+        "wrong_empty_drain": {
+          "exit": 101,
+          "log_sha256": "99877738a607077e96bfd4495c6fee49c5bd9d14495520b8276cdff71bf2cd3e",
+          "expected_failure": true
+        },
+        "wrong_ops": {
+          "exit": 101,
+          "log_sha256": "0b8dc170e631f292e432008ac3dd87509e9f60690db1839ad347ee6652b29e74",
+          "expected_failure": true
+        },
+        "wrong_failure": {
+          "exit": 101,
+          "log_sha256": "28d73ee03257254b79c927af85eb5b109a8c65025e6362623135541a9ab9b657",
+          "expected_failure": true
+        }
+      }
+    }
+  },
+  "bound16_candidates_identical_to_initial": true,
+  "synthetic_gate_tests": {
+    "command": "python3 -B verification/kani/test_optimizer_flush_runner.py",
+    "test_count": 5,
+    "pass": 5,
+    "fail": 0,
+    "exit": 0,
+    "scope": "synthetic log/receipt gate only; no Kani solver executed",
+    "runner_sha256": "016f8b55f3e56c69ab76f1de689bdfece0b36abeac0401543bce3a80c677b845",
+    "test_sha256": "efc08ba2874a36a115ccfbbd2954f3983c63a528e14fad10feb62142dcb127c7",
+    "strict_shared_parser_sha256": "7aa1b59258059f1e8f9f1d0171c5a1da190460a35c48325706f8844f5d90f3a4"
+  },
+  "symbolic_local": "NOT_EXECUTED",
+  "symbolic_hosted_bound4": "NOT_EXECUTED",
+  "symbolic_hosted_bound16": "prior runner shutdown, NOT_VERIFIED",
+  "unwind": 20,
+  "covers_per_case": 5,
+  "scope_limit": "exact projected control flow only; 4-entry bound is a distinct partial theorem, never proves 16"
+}
