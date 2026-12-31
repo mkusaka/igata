@@ -1,0 +1,40 @@
+//! Ordinary downstream regression for the exact emitted div/rem fixtures.
+#![forbid(unsafe_code)]
+use igata_guest::{Instance, Limits, Trap};
+const OP:&str="@OP@";
+fn expected(a:u64,b:u64)->Result<u64,Trap> {
+    match OP {
+        "i32_div_u" => (a as u32).checked_div(b as u32).map(u64::from).ok_or(Trap::IntegerDivisionByZero),
+        "i32_rem_u" => (a as u32).checked_rem(b as u32).map(u64::from).ok_or(Trap::IntegerDivisionByZero),
+        "i64_div_u" => a.checked_div(b).ok_or(Trap::IntegerDivisionByZero),
+        "i64_rem_u" => a.checked_rem(b).ok_or(Trap::IntegerDivisionByZero),
+        _=>panic!("unsupported fixture"),
+    }
+}
+fn main() {
+    let values = [0,1,2,3,0x7fff_ffff,0x8000_0000,0xffff_ffff,0x1_0000_0000,
+        0xffff_ffff_0000_0000,0x7fff_ffff_ffff_ffff,0x8000_0000_0000_0000,u64::MAX];
+    let mut cases=0;
+    let mut arithmetic_traps=0;
+    for a in values { for b in values { for fuel in 0u64..=5 {
+        let mut vm=Instance::new((),Limits::default()).unwrap();
+        vm.rt.limits.fuel=fuel;
+        let memory=vm.rt.memory.clone();
+        let globals=vm.rt.globals.clone();
+        let observed=vm.invoke(OP,&[a,b]);
+        let (want,remaining)=if fuel<3 {
+            (Err(Trap::FuelExhausted),fuel)
+        } else { match expected(a,b) {
+            Err(trap)=>{arithmetic_traps+=1;(Err(trap),fuel-3)},
+            Ok(_) if fuel==3=>(Err(Trap::FuelExhausted),0),
+            Ok(v)=>(Ok(vec![v]),fuel-4),
+        }};
+        assert_eq!(observed,want,"op={OP} a={a} b={b} fuel={fuel}");
+        assert_eq!(vm.rt.limits.fuel,remaining);
+        assert_eq!(vm.rt.memory,memory);
+        assert_eq!(vm.rt.globals,globals);
+        cases+=1;
+    }}}
+    assert!(arithmetic_traps>0);
+    println!("division {OP}: {cases} ordinary result/fuel/state cases pass ({arithmetic_traps} arithmetic traps)");
+}

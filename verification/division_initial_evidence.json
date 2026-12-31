@@ -1,0 +1,357 @@
+{
+  "scope": "actual emitted i32/i64 unsigned div/rem fixed-op native integer projection and exact dispatcher; deterministic native fuel tick tail; other arms/polling/link/execute unproved",
+  "independent_semantics_sha256": "cbd11de3f42c487126ab328a1201853e6494669ce6c5337eff1dc69bbe85fbc6",
+  "source_semantics_export": {
+    "exit": 0,
+    "verified": 144,
+    "errors": 0,
+    "diagnostics": [],
+    "expected_diagnostic": null,
+    "log_sha256": "279e28d6a0600714a3d5e69f8a0299e779ee9cb90ee4098f643745e6f65b6479"
+  },
+  "source_semantics_artifacts": {
+    "wasm_semantics.vir": "12ab392f5879a188fee5794df8897022d6a9b944abde354cdff407a0175c2dea",
+    "libwasm_semantics.rlib": "20382a55a61e5170895def2e29b899a42322d0ff44c269a8b53a5e582455de5e"
+  },
+  "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "operators": {
+    "i32_div_u": {
+      "input_wat_sha256": "2f060fd77e64404e4c21d9fdbe964357354a71f081630c54e73567c23f6c38db",
+      "part_sha256": "63bc79befb0171d1d3d6ee64f1610fbf409a6c5a4f1a240320334e180675ba47",
+      "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "lib_sha256": "c1520a9a7aa1d3307fbc3d0992aff734edb9a2295906e46369007f8437a61713",
+      "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+      "actual_dispatch_sha256": "23b70b0928cfcb395036bda8997c6d9aec9cb18ea66fc74ad4bfc7d4ac3a4c16",
+      "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+      "selected_native_projection_sha256": "7140dfafcd858680b32a0c3c0c8c20ea30b791f4e0f4e76e4801a2daef98071f",
+      "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+      "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 6,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "bd2903512c3e8c4796d4306546499cb2221a3bb9f529c9edd66c71e9eb52a419"
+        },
+        "wrong_trap": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "a06fb5ca0fbb17c7df32e53fcd093049be998d5ad2ca2cd9105da0b29ee63b6c"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",
+            2
+          ],
+          "log_sha256": "8ecfdc1c0253f019831485398808df3e5fbca46a3b15a0476b428c33f355d1e7"
+        }
+      },
+      "overlapping_selector_negative": "rejected_before_verification"
+    },
+    "i32_rem_u": {
+      "input_wat_sha256": "41ef938807b7eac94ec9fefb81e3eb454aa14a659718de4d9e64dd52871b727b",
+      "part_sha256": "7eeea755d679011506c001829963cd5775816c6969a1af8b18e3b4e3e43cc4aa",
+      "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "lib_sha256": "b8d023cb4d93088c54428b5fbb524c216532edae0c76798d36be0532cabda26a",
+      "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+      "actual_dispatch_sha256": "4bbf2f06b234c2eca1c2e4bd10336a0aa654a271096cba71558eb5c8ee6c1b22",
+      "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+      "selected_native_projection_sha256": "28777c8da51d91fbd1a3d139a87ef287d61de8047ff65afac87b658d033b5cf2",
+      "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+      "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 6,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "99b4666f2ce586b430b32c20308586397e5cfdcc82f0679e42a30fc79310f6cc"
+        },
+        "wrong_trap": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "a06fb5ca0fbb17c7df32e53fcd093049be998d5ad2ca2cd9105da0b29ee63b6c"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",
+            2
+          ],
+          "log_sha256": "8ecfdc1c0253f019831485398808df3e5fbca46a3b15a0476b428c33f355d1e7"
+        }
+      },
+      "overlapping_selector_negative": "rejected_before_verification"
+    },
+    "i64_div_u": {
+      "input_wat_sha256": "a123215e16939e3f472dfeb09f581ed43e38c9ea0ce663a7cc073f8d4d4740ca",
+      "part_sha256": "9103d5389d7563695beef6b23a96e5150b0665e69828ae55e113071a923b487d",
+      "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "lib_sha256": "fcf3f2d59a47503cd4cf6b0061091dec4614a4ad32dfc65cce5a65003f26bd72",
+      "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+      "actual_dispatch_sha256": "bfb50c57e84e792806a609ac49eadc1ec67cc1dc99e8c26375ac81db6c20aa74",
+      "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+      "selected_native_projection_sha256": "9c1411480a0ce8506cd5fa563d8a122ddb102ac8347891308826551823dd5ead",
+      "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+      "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 6,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "41cb981dc4ddba25b7fb1d3d5ee63ff57497f29e202e2072194fb48a2af2814c"
+        },
+        "wrong_trap": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "77c664178c85dbf0bad13531bd7c3af141ac91239f605fd49a735e8b80216e62"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",
+            2
+          ],
+          "log_sha256": "ebe15fa03bacdafd0a26df3f66e89100bd1cbe9fdc1c20bebfc8e55c835c4c92"
+        }
+      },
+      "overlapping_selector_negative": "rejected_before_verification"
+    },
+    "i64_rem_u": {
+      "input_wat_sha256": "eef58a528f415f80fcbba444fb3ed41d75b8f20cf5b2383b09a4d7b38dbe5603",
+      "part_sha256": "29d19e224fba575257d5e009030679de22950ac87110e44f332bb912b5e060b6",
+      "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "lib_sha256": "de4cfcbfab92208496d1de6269e8417071647fe0b4c2373fc49d938f60436011",
+      "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+      "actual_dispatch_sha256": "ef2a87d74cbd5fa133fdadba0974ee7ac508a81533490fe2d602b3ff11ed0177",
+      "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+      "selected_native_projection_sha256": "e54d5c843a52efd2cf2a4ffc5c401b4e9d8c493eebf80de02e66548bd8c747ef",
+      "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+      "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 6,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "053f898a67049337a7c89d3e3a1f9a7139de644347b09223bf942f783ec45ac8"
+        },
+        "wrong_trap": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "77c664178c85dbf0bad13531bd7c3af141ac91239f605fd49a735e8b80216e62"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",
+            2
+          ],
+          "log_sha256": "ebe15fa03bacdafd0a26df3f66e89100bd1cbe9fdc1c20bebfc8e55c835c4c92"
+        }
+      },
+      "overlapping_selector_negative": "rejected_before_verification"
+    }
+  },
+  "independent_semantics_revision": "6cc173fecd8ebe6b5148fbaa88c9dc0f1fb07e88a4df5d99a7d8be3a9fbd041f",
+  "compiler_source_revision": "b4c91aa3ed5167098ca30b1dc0b893f48421bb6cd5e5d0f8f12b20b82b41048d",
+  "ordinary_consumers": {
+    "operators": {
+      "i32_div_u": {
+        "exit": 0,
+        "cases": 864,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "part_sha256": "63bc79befb0171d1d3d6ee64f1610fbf409a6c5a4f1a240320334e180675ba47",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "lib_sha256": "c1520a9a7aa1d3307fbc3d0992aff734edb9a2295906e46369007f8437a61713",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "log_sha256": "387b11f0a1ae15567167d1061b4166d0bd0f19cd47a7ee97a28c5d3cea2a1dbf",
+        "arithmetic_traps": 144
+      },
+      "i32_rem_u": {
+        "exit": 0,
+        "cases": 864,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "part_sha256": "7eeea755d679011506c001829963cd5775816c6969a1af8b18e3b4e3e43cc4aa",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "lib_sha256": "b8d023cb4d93088c54428b5fbb524c216532edae0c76798d36be0532cabda26a",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "log_sha256": "dce6716f90897b3837d5655ed6d46deb4e65522be539ebe71a6fcee7634150bf",
+        "arithmetic_traps": 144
+      },
+      "i64_div_u": {
+        "exit": 0,
+        "cases": 864,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "part_sha256": "9103d5389d7563695beef6b23a96e5150b0665e69828ae55e113071a923b487d",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "lib_sha256": "fcf3f2d59a47503cd4cf6b0061091dec4614a4ad32dfc65cce5a65003f26bd72",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "log_sha256": "583f744146215141943680f52782f5b82db540b6ba4d5c038a83477b7ff7cf93",
+        "arithmetic_traps": 36
+      },
+      "i64_rem_u": {
+        "exit": 0,
+        "cases": 864,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "part_sha256": "29d19e224fba575257d5e009030679de22950ac87110e44f332bb912b5e060b6",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "lib_sha256": "de4cfcbfab92208496d1de6269e8417071647fe0b4c2373fc49d938f60436011",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "log_sha256": "8db4457b23f43c31f5f03290cb69dc2e8d255408968d72fceb05441863d919ca",
+        "arithmetic_traps": 36
+      }
+    },
+    "total_cases": 3456
+  },
+  "signed_native_preflight_unproved": {
+    "i32_DivS": {
+      "exit": 1,
+      "status": "unproved",
+      "reason": "checked_div supported but mathematical contract postcondition not yet discharged",
+      "log_sha256": "b281e0af79e274f640cdafbc5eea3b349bd858383418a6ef97f2855f9750535c"
+    },
+    "i64_DivS": {
+      "exit": 1,
+      "status": "unproved",
+      "reason": "checked_div supported but mathematical contract postcondition not yet discharged",
+      "log_sha256": "ef3ee6502ccbe65012bb568b60d5b9af188b052d4f4e9b84a7e3382b9fde45ce"
+    },
+    "i32_RemS": {
+      "exit": 1,
+      "status": "unproved",
+      "reason": "wrapping_rem unsupported by pinned Verus",
+      "log_sha256": "7d0c1070c6fe3e0b8464711a7b5e6c4cba1192d61c3ad8d7594be1b6fa676025"
+    },
+    "i64_RemS": {
+      "exit": 1,
+      "status": "unproved",
+      "reason": "wrapping_rem unsupported by pinned Verus",
+      "log_sha256": "809d3d60513decd001e598110069978fbca814760d4915d6c750ab2a531b73cb"
+    }
+  }
+}

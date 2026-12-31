@@ -570,6 +570,57 @@ python3 verification/verify_i64.py --igata-bin target/debug/igata \
 python3 verification/check_ordinary_i64.py /tmp/igata-i64-proof
 ```
 
+### Actual unsigned division and remainder trap boundaries
+
+`verification/verify_division.py` emits four exact two-operand i32/i64
+unsigned div/rem fixtures. It proves the actual structured dispatcher
+and selected integer arms of the native `binary` function, under the
+fixed opcode emitted in each dispatcher. Extraction validates that
+omitted setup statements are only the known total primitive casts,
+and every other match selector is disjoint from the fixed opcode.
+The guard, selected arithmetic, fallback and needed casts are actual
+source text, not replacement arithmetic. The entire helper and selected
+projection have separate hashes. An overlapping-arm mutation for each
+opcode must be rejected before verification. The native fuel-update
+tail is copied exactly; native polling and the other arms are not proved.
+
+The actual independent source export (revision `6cc173f`) discharged
+144 obligations. Each of the four actual-artifact proofs discharged
+six obligations (24 total, no errors), including the bridge to the Wasm
+source semantics. All three deliberate mutations per operator
+(wrong value, wrong zero-divisor trap, wrong terminal fuel tick)
+produced exactly one expected failed proof function, 12 in total.
+The contracts distinguish insufficient entry fuel (no debit or scratch
+change), arithmetic trap after debiting 3 fuel and copying operands
+without returning a value, and successful arithmetic followed by a
+terminal-tick fuel trap at fuel 3 (partial scratch retained). Success
+consumes 4 fuel and copies the result. Memory, globals and high slots
+are unchanged under the modeled deterministic tick projection.
+All checks use `--no-cheating`.
+
+The ordinary exact-artifact consumer checked 864 boundary cases per
+operator (12 × 12 operand pairs and 6 fuel values, 3,456 total),
+including 144 actual zero-divisor traps per i32 operator and 36 per
+i64 operator. Raw ordinary output and source/guest/proof digests are
+recorded in `verification/division_initial_evidence.json`; generated
+Cargo has no verifier dependency.
+
+Signed division/remainder are not counted here. The pinned
+[vstd checked_div specification](https://raw.githubusercontent.com/verus-lang/verus/fb52791/source/vstd/std_specs/num.rs)
+ exists but the initial independent signed-math bridge failed its
+postcondition, and pinned Verus rejected the actual signed
+`wrapping_rem` primitive as unsupported. Evidence records the failed
+attempts; no assumed contract was introduced. Full native binary helper,
+other/trapping opcodes, polling, host/link, arbitrary generated programs,
+and whole-compiler correctness remain separate obligations.
+
+```sh
+cargo build --locked --bin igata
+python3 verification/verify_division.py --igata-bin target/debug/igata \
+    --verus /path/to/verus --output /tmp/igata-division-proof
+python3 verification/check_ordinary_division.py /tmp/igata-division-proof
+```
+
 ### Coverage expansion and acceptance
 
 - Prove original typed integer instruction semantics, including wrapping,
