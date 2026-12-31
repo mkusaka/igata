@@ -1,0 +1,23 @@
+{
+  "scope": "actual Bazel7.6.1 tool startup fixed, fresh local repository initialization blocked before any fixture execution",
+  "hosted": {
+    "run": 52990272804,
+    "job": 164070809893,
+    "conclusion": "failure",
+    "artifact": {
+      "id": 18339264136,
+      "name": "pinned-recipe-bazel",
+      "digest": "sha256:39e739176c39dade263c3831f18b29e3e25f2f98e2e113d0bbf7c42c532d675d",
+      "size_in_bytes": 1485,
+      "expired": false
+    },
+    "evidence_source": "actual GitHub Actions raw log and artifact metadata"
+  },
+  "revision": "69b6f7abbfab2d7a4d9289171bd7239b76cb2086ff9f0856e8cd138251aff21c",
+  "sdk_and_bazel_verified": true,
+  "bazel_version": "7.6.1",
+  "diagnostic": "External repository @@bazel_tools not found and fetching repositories is disabled.",
+  "exit": 1,
+  "actual_fixture_build_test_package": "not_executed",
+  "next": "Allow initial embedded local repository materialization only, with repository downloads disabled, rc disabled, reviewed no-external-repository fixture and local-only action. Require subsequent locked test/package --nofetch replay. Any dependency download request remains a hard failure."
+}

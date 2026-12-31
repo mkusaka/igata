@@ -40,6 +40,10 @@ def verify(recipe, compiler, evidence, lock_origin):
     results = re.findall(r'(?m)^test result: ok\. 1 passed; 0 failed; 0 ignored;', test_log)
     if not re.search(name_pattern, test_log) or len(results) != 1:
         raise RuntimeError('required actual generated export integration test did not pass')
+    if recipe == 'bazel':
+        replay = 'Bazel local repository cache replay (--nofetch; repository downloads disabled)'
+        if replay not in test_log or replay not in (evidence / 'package.log').read_text():
+            raise RuntimeError('locked Bazel test/package did not use local nofetch replay')
     package = crate / 'target' / 'package' / f'{name}-{version}.crate'
     if (not package.is_file()) or package.is_symlink():
         raise RuntimeError('expected actual crate archive')

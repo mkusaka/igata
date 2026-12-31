@@ -6,7 +6,7 @@ license = "MIT"
 [source.sha256]
 "BUILD.bazel" = "a4eb50d8166aa9c0e491e93d6e5769acbd675956783bd24b133baa8375331f2d"
 "WORKSPACE.bazel" = "c1d0c00a55aa8ff7f8647f40bd298e8b15f2165f47f0015778e4e7006a2e78af"
-"build.sh" = "3e0423f9faafb858e5133eeebff1c5b42f6ec061875ad3f6de47a1ac5b2312cd"
+"build.sh" = "4aa010d6f1dd6586feb2d123b165e98a3fc11bb1b82d126d5cd6076ea3237c33"
 "check-toolchain.sh" = "409c7084ebbbd46b4c14cb0e4146a1eededf30a5e1a7642de1bb8d342687c289"
 "guest.c" = "f45ab394d752ee98e67147ee0e502cf9a907ea06b960ad96638adcf9d6631d57"
 "smoke.rs" = "78f8827fabc9980c95e8cd1e344ffcd9d207cdc0b4ac542935f2333fa7d88f48"
