@@ -99,6 +99,7 @@ jobs:
             ${{ runner.temp }}/igata-verus/optimizer-take/*.rs
             ${{ runner.temp }}/igata-verus/optimizer-take-bridge/*.rs
             ${{ runner.temp }}/igata-verus/optimizer-emit-push/*.rs
+            ${{ runner.temp }}/igata-verus/tla-wait/upstream/src/igata_wait_*.rs
             ${{ runner.temp }}/igata-verus/downstream-chain/consumer/igata_chain_proof.vir
             ${{ runner.temp }}/igata-verus/downstream-chain/consumer/libigata_chain_proof.rlib
           if-no-files-found: error

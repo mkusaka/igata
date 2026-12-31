@@ -1,0 +1,159 @@
+{
+  "status": "verified_abstract_wait_protocol",
+  "igata_source_pin": {
+    "commit": "1d067c3cf8d34736b116409cfa57e98b8d77daed458e3695a0a37aa4e6ac83e7",
+    "files": {
+      "src/threads.rs": {
+        "sha256": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
+        "bytes": 24089
+      },
+      "src/runtime.rs": {
+        "sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "bytes": 46459
+      }
+    },
+    "mapped_fragments": {
+      "shared_notify": {
+        "path": "src/threads.rs",
+        "sha256": "b564f177a0efe93a6d196f0f937bd811635ed1473f10efa4b906c1ce2647db1a",
+        "bytes": 450
+      },
+      "atomic_notify": {
+        "path": "src/threads.rs",
+        "sha256": "03bbeae231ae39f7ac988a918042fefe0bc55fdec47cfacd3cf0f6881e760914",
+        "bytes": 479
+      },
+      "atomic_wait": {
+        "path": "src/threads.rs",
+        "sha256": "cfe83c926a3aa52d95fb17e661d69bde8af7f5b552b908e7ec14ea6282b51d3b",
+        "bytes": 2887
+      },
+      "runtime_tick": {
+        "path": "src/runtime.rs",
+        "sha256": "3b3897c04cf066c15272cf05a58b91aa0ba76fbfdaed9d6579476ac1cbab56b4",
+        "bytes": 752
+      }
+    },
+    "historical_loom_receipt": {
+      "path": "verification/loom/evidence.json",
+      "sha256": "224c91f9665ff19a32f9cfcfc89c5dc05413f17bf358076e72384daf7703b635",
+      "source_revision": "ae1f51c027805a11e7b05116a86b32534fe3b19c76de04897d45be99cc722dcd",
+      "bounds": {
+        "max_threads": 3,
+        "max_branches_per_permutation": 1000,
+        "max_permutations": null,
+        "preemption_bound": null,
+        "max_duration": null,
+        "checkpoint_file": null,
+        "expect_explicit_explore": false
+      },
+      "scope": "Extracted actual notify method with modeled synchronization, pre-registered waiter and same mutex; no actual timer, cancellation, registration races, or full C11 guarantee. Isolated proof workspace; no runtime dependency.",
+      "rerun": false
+    }
+  },
+  "upstream": {
+    "status": "verified_upstream_library_only",
+    "upstream_commit": "ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8",
+    "upstream_package_version": "0.1.2",
+    "mode": "exact upstream source with installed pinned Verus/vstd, no ordinary Cargo dependency",
+    "sources": {
+      "Cargo.toml": {
+        "git_blob": "48ac00bf011e0d8873211f324f5f7644fc4b75af",
+        "sha256": "9665525c5a58b3e071bcc51056f4814a7db2c404b480323857d19553ed66119d",
+        "bytes": 675
+      },
+      "LICENSE": {
+        "git_blob": "0067ab9bfb6c7116f42cd087e84b6fc6ab342a55",
+        "sha256": "ab893036bd397ac5f2c8914766bb90735b113a1f603e52aee7c7cafddb7dde8f",
+        "bytes": 1071
+      },
+      "README.md": {
+        "git_blob": "de370168c10f68f165c37e0864bc09fd1b7c84dc",
+        "sha256": "a6299a58c57265cbf3cfac95f839a1738ac1c0c093d2bc57a5414f06888fbc4f",
+        "bytes": 2388
+      },
+      "src/action.rs": {
+        "git_blob": "73d40cd15b615ca9cfc2714cce8235515d3d801f",
+        "sha256": "354860507cea3339e1b1411a225065ebbb45b9ee3f1202623a1fd902ea32b164",
+        "bytes": 2197
+      },
+      "src/defs.rs": {
+        "git_blob": "cfc80f5a1e8aa10d62509d46d97eb925cca81577",
+        "sha256": "f38651f1bfa643cbd0a26a88b8c77bb058cdfed52791f80928f3bb767d18e874",
+        "bytes": 10226
+      },
+      "src/lib.rs": {
+        "git_blob": "df2fbdffa609b89854364e8b7e9c9a695c0b555f",
+        "sha256": "ed4787969ae22f38bb3574c521301f138d1fcf89843d17d4f0bdd4f400319763",
+        "bytes": 157
+      },
+      "src/rules.rs": {
+        "git_blob": "ee928b02a9a8625e7dbc31bcef840258482bcf76",
+        "sha256": "89233b0f855cce72f90ed9ea2f97a54220c155c9904ef838fc99d2e4a9e7217a",
+        "bytes": 145654
+      },
+      "src/state_machine.rs": {
+        "git_blob": "392ab20c8218872a738b9e63b3ad51f554e19572",
+        "sha256": "425082b856cfa164f8eb1206f97bddb779b17061c0cf8282bd70bf37e22fda83",
+        "bytes": 2488
+      }
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "exit": 0,
+    "verified": 145,
+    "errors": 0,
+    "log_sha256": "459cd62ae70ebc7d8eb8ac2a42f1e3f5fa0a3ffd905b898036045b7b320cf8b4",
+    "igata_temporal_model": "separate proof obligation"
+  },
+  "prepare_sha256": "46749ee02adc5b4ddc3662255ad641c46e234d181d94c8f37e0c4438ecceefed",
+  "wait_model_sha256": "7f11bc78c706b8d3251cd7946ae5fcdc492fd8121d96a12d2a7ab3bd6d2c0a92",
+  "negative_sha256": {
+    "negative": "06bee5e999ed85271191905c25b7a26ca65fcfa9113f12e3231a6636143e035a",
+    "temporal_negative": "9ba470bd7ec01d7be83350ed22da0625eaf49a8764bdb9deb8f2f26448459c0d"
+  },
+  "upstream_verified": 145,
+  "igata_model_verified": 18,
+  "scope": "distinguished waiter projection for one resolved address; FIFO rank and sampled transition safety; conditional ready-to-return liveness; native synchronization, callsite, actual runtime scheduling and deadline/clock/relaxed observation refinement unproved",
+  "cases": {
+    "positive": {
+      "exit": 0,
+      "verified": 163,
+      "errors": 0,
+      "wrapper_sha256": "1caa0ec1b276cfd0fb3e9b99cea89f333d27490ddd09128c9379c67c814750c7",
+      "log_sha256": "b03373e10b11b8ea384aee936a186f27d832f73c147751a523a4bfe7e8f55722",
+      "intended_rejections": []
+    },
+    "negative": {
+      "exit": 1,
+      "verified": 163,
+      "errors": 10,
+      "wrapper_sha256": "b340f373157c1d0c12071d9308947467d53516f9afc16ac48b0971cf5960e66a",
+      "log_sha256": "59faac26663794be01cba7c74321440f105ba13d97c6d7b22a693deea4453122",
+      "intended_rejections": [
+        "incorrect_notify_uses_full_u64_count",
+        "incorrect_notify_skips_fifo_prefix",
+        "incorrect_foreign_address_notifies",
+        "incorrect_notify_before_registration_is_remembered",
+        "incorrect_zero_timeout_beats_mismatch",
+        "incorrect_mismatch_beats_entry_cancel",
+        "incorrect_ready_beats_cancel",
+        "incorrect_timeout_beats_ready",
+        "incorrect_infinite_timeout_finishes_on_elapsed",
+        "incorrect_finite_timeout_leaves_stale_registration"
+      ]
+    },
+    "temporal_negative": {
+      "exit": 1,
+      "verified": 163,
+      "errors": 3,
+      "wrapper_sha256": "e9b8646d2a16b4df7095a9a9bc3a5129175a68b6a257c591dc1d3b320f31f872",
+      "log_sha256": "d062bc0f84768ddc90f2752873cb033beb658a0b71e7967a2334b6ee52e316ab",
+      "intended_rejections": [
+        "incorrect_unfair_notification_guarantees_progress",
+        "incorrect_cancelled_ready_waiter_removes_another_waiter",
+        "incorrect_cancelled_unnotified_waiter_leaks_registration"
+      ]
+    }
+  },
+  "runner_sha256": "8d4623beac0e73abd4cfd00352337ae7a67acf7fd4755a81a6a715bce93a1647"
+}

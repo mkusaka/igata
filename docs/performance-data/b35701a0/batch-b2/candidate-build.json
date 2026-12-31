@@ -1,0 +1,22 @@
+{
+  "actual_root_compiled": true,
+  "binary_sha256": "b8135b0975a66377d4c51a6be92362c297747e669abb4c2950d19d2c29b9c7fd",
+  "commit": "bfc4d69a13a70b8e151cb0814c5be0852c863ccb5ddf41d90354a4dfcb1a1c21",
+  "exit": 0,
+  "flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "method": "actual one-file Git cherry-pick in same worktree and ordinary Cargo root recompile; old baseline, current baseline and exact B1 binaries separately preserved",
+  "original_candidate_commit": "78356ee3f135d1f8837a7d1cdd12b26b785ced76a15b00210d836ffce10c3d63",
+  "previous_b1_commit": "9a912b8356d77b23dd768962c0675b50cf69e19fc9bedf4947c4566d074e9476",
+  "raw_build_log_sha256": "4896470c1ea56a7b1bdaec441b0411f4a8e38e55f8b379c169b48d12a4bb146a",
+  "source_clean_before_and_after": true,
+  "tree": "f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447"
+}

@@ -745,6 +745,94 @@ not change the B1 performance rejection, substitute for the full
 suite, or establish general compiler proof. See the
 [exact B1 focused receipt](performance-data/b35701a0/README.md#b1-selected-release-tests).
 
+### Independent small-module worker ceiling, experiment B2
+
+The second live-batch experiment uses exactly B1's automatic
+128–512 KiB size window, 128-body cap and 128 KiB encoded-byte
+batch cap. Its only source change relative to B1 is to cap
+automatically selected workers at five *within that window*. The
+explicit-worker policy and out-of-window automatic policy do not
+change. Source-only patch
+`78356ee3f135d1f8837a7d1cdd12b26b785ced76a15b00210d836ffce10c3d63`
+has the same exact tree
+`f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447`
+as actual evaluation commit
+`bfc4d69a13a70b8e151cb0814c5be0852c863ccb5ddf41d90354a4dfcb1a1c21`;
+the post-WASI baseline is unchanged. The B1 release executable
+was separately copied and its SHA-256 preserved before the real
+one-file source cherry-pick and root Cargo recompile at the same
+path. The actual B2 release build completed in 1m 12s, with distinct
+SHA-256
+`b8135b0975a66377d4c51a6be92362c297747e669abb4c2950d19d2c29b9c7fd`.
+Both previous baseline copies and exact B1 binary remained unchanged.
+See the [build receipt and complete raw results](performance-data/b35701a0/README.md#independent-worker-ceiling-b2).
+
+The same A/A baseline control and A/B candidate acceptance protocol
+was prespecified, with seed 20270102, eight rounds and balanced arm
+orientations. An extra tagged family of adjacent B1/B2 Lua-only pairs
+uses the exact B1 executable to isolate the one concurrency change in
+the same timing window. Thus 352 timed rows in 176 pairs comprise
+320 standard A/A and A/B rows plus 32 direct B1/B2 rows; 22 non-timed
+warmups completed. All 32 strict ten-row standard report validators
+passed; the direct Lua rows independently passed exact input,
+argument, metric arithmetic and paired size checks. No observations
+were excluded. The 16 full output-tree comparisons against the exact
+baseline all matched and their receipt digest is identical to B1's
+on the same baseline.
+
+| Input | Scope | A/A time median [min, max] | A/A outside ±5% | A/B time median [min, max] | A/B peak ratio median |
+|---|---|---:|---:|---:|---:|
+| MicroPython | full-module | 0.990 [0.661, 2.457] | 6/8 | 1.021 [0.406, 1.119] | 0.975 |
+| MicroPython | entry-filtered | 0.985 [0.863, 1.341] | 4/8 | 0.994 [0.814, 1.380] | 0.969 |
+| QuickJS | full-module | 1.061 [0.839, 1.552] | 6/8 | 0.982 [0.720, 4.042] | 0.991 |
+| QuickJS | entry-filtered | 0.999 [0.573, 1.134] | 5/8 | 0.961 [0.525, 1.269] | 0.973 |
+| Graphviz | full-module | 1.013 [0.950, 1.185] | 3/8 | 0.992 [0.515, 1.503] | 0.992 |
+| Graphviz | entry-filtered | 0.868 [0.655, 1.458] | 7/8 | 1.008 [0.771, 1.035] | 0.979 |
+| SQLite | full-module | 0.992 [0.677, 1.188] | 3/8 | 0.995 [0.872, 1.661] | 1.009 |
+| SQLite | entry-filtered | 0.964 [0.850, 1.022] | 3/8 | 0.966 [0.543, 1.159] | 0.969 |
+| Lua | full-module | 1.005 [0.920, 1.141] | 5/8 | 1.136 [0.880, 1.656] | 0.815 |
+| Lua | entry-filtered | 0.942 [0.784, 1.053] | 5/8 | 1.034 [0.752, 1.320] | 0.900 |
+
+Full-module B2 results:
+
+| Input | Throughput MB/s median [min, max] | RSS / Wasm median [min, max] | RSS ≤20 observations |
+|---|---:|---:|---:|
+| MicroPython | 16.87 [15.05, 18.94] | 13.422 [12.922, 13.784] | 8/8 |
+| QuickJS | 17.61 [4.60, 19.35] | 14.959 [14.476, 15.706] | 8/8 |
+| Graphviz | 17.71 [12.32, 20.81] | 10.140 [9.815, 10.424] | 8/8 |
+| SQLite | 13.82 [8.98, 16.82] | 14.673 [14.385, 15.326] | 8/8 |
+| Lua | 13.26 [9.16, 15.50] | 19.215 [18.549, 19.739] | 8/8 |
+
+For the direct Lua-only B1/B2 pairs, the full-module paired median
+time ratio is 0.971 (range 0.751–1.276) and peak ratio 0.912
+(range 0.887–1.001); entry-filtered median time ratio is 0.850
+(range 0.482–0.917) and peak ratio 0.922 (range 0.888–1.030).
+All eight direct filtered time ratios are below one. These checks
+demonstrate this experiment's measured improvement over B1, not a
+general guarantee.
+
+All five B2 full-module medians meet the initial speed, RSS and
+source-size targets; all 40 full-module RSS samples are ≤20, including
+Lua's 19.215 median and 19.739 maximum. All four non-Lua workloads
+also meet the provisional ≤1.05 paired median time limit for both
+scopes. Lua's full-module paired time median is 1.136, however, above
+the provisional ≤1.10 adoption limit; its filtered time median is
+1.034. Some full-module speed samples remain below 10 MB/s. The A/A
+same-binary control retains large variability (47 of 80 ratios outside
+±5%, range 0.573–2.457; Lua full control 0.920–1.141). A/A variability
+makes a near-limit result uncertain, not permission to relax the
+limit or omit unfavorable trials. B2 is held pending further
+reproducibility and phase-level evidence. The longer-term speed,
+RSS and size goals remain open. The exact B2 candidate separately completed all 32 selected ordinary
+release tests: partition 3 (including the five-worker-only size window
+test and oversized/contiguous batch checks), output 5 (including the
+actual late validation error across the capped module), runtime 22
+and actual generated CLI FuelExhausted/DeadlineExceeded 2. See
+[the B2 test receipt](performance-data/b35701a0/README.md#b2-selected-release-tests).
+The measured release binary hash was unchanged. These passes do not
+substitute for full-suite or general proof obligations, or resolve the
+performance adoption gate.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

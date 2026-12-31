@@ -1,0 +1,36 @@
+# Atomic wait and notification: distinguished-waiter temporal proof
+
+This is an Igata-specific proof-only abstraction, using the exact upstream [Verus-TLA](https://github.com/anvil-verifier/verus-tla/tree/ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8) 0.1.2 modules. It is separate from the one-request worker/Reply proofs and ordinary Cargo. It is not a whole-program or native synchronization refinement proof.
+
+## Mapped source and abstraction
+
+| Actual source | Abstract transition/contract |
+| --- | --- |
+| [`src/threads.rs`: `Runtime::atomic_wait`](../../src/threads.rs) initial valid shared access, lock-held `tick(0)`, comparison, zero timeout, `push_back` | `Enter` is a single lock-level transition; priority is sampled cancellation, sampled deadline, mismatch (1), zero timeout (2), otherwise queue registration at tail. A mismatch or zero timeout does not register. The finite limit is a strictly positive signed-i64 timeout; a negative timeout is unbounded. |
+| Same method's wait loop | On `Poll`, `tick(0)` is evaluated before readiness before an observed finite timeout. On readiness with successful tick, return woken (0), even if time also elapsed. A failed tick wins over readiness. The cleanup `retain` removes one still-queued invocation, while an already-notified invocation is not removed again. Spurious wake/continued wait is permitted. |
+| [`Shared::notify`](../../src/threads.rs) | `n = min(queue_len, raw_count as u32)`, exact FIFO prefix drain, mark selected ready; new length is old minus n. A distinguished rank below n becomes ready; otherwise its new rank is old rank minus n. A different resolved address has no effect on the tracked invocation/queue; the other address's result is outside this projection. |
+| [`Runtime::atomic_notify`](../../src/threads.rs) | Only notification at a previously validated resolved shared address or foreign-address stuttering is modeled; the actual alignment, address bounds, private/unshared access and memory identity checks are not proved. |
+| [`Runtime::tick(0)`](../../src/runtime.rs) | Sampled owner/request cancellation before deadline, with no zero-cost fuel exhaustion. No eventual visibility of relaxed atomic reads, clock progression, or actual tick callsite correctness is assumed. |
+
+The model covers a **single distinguished invocation at one resolved address** and arbitrary mathematical queue depth. The abstract FIFO sequence lemma uses arbitrary identity tokens and an index, relating exact prefix/suffix to the distinguished rank. Other waiters are anonymous counts, with nondeterministic joins and removals ahead or behind. The initial background queue can be of any finite size; the distinguished waiter registers at most once. This is a projection, not a proof of identities, uniqueness or interleavings of *all* native waiters, or of memory allocation limits. Host `usize` must be at least 32 bits for the count projection. Observed cancel/deadline/elapsed values are inputs, not assertions about the real timer or atomic visibility. Queue length invariants, registration and notification monotonicity, stable terminal outcome, and no loss of a ready waiter before completion are proved in this model.
+
+The checked historical [`verification/loom/evidence.json`](../loom/evidence.json) is source-linked, not rerun by the TLA runner: it used Loom 0.7.3, at most three threads and 1000 branches per permutation, and an exact extraction of `Shared::notify` on pre-registered waiters with a modeled same-lock synchronization. Its two expected positive results and deliberate wrong-count rejection are separate bounded evidence. The model runner checks both the whole `threads.rs` SHA256 and the same 450-byte extracted notify-method SHA256 against that committed receipt (`b564f177…`), plus `atomic_wait`, `atomic_notify`, and `Runtime::tick` hashes and committed file bytes. It does not prove that the executable lock, register/poll/cleanup sequences, conditional-variable wake, relaxed visibility, address/host ownership, or all waiters refine these abstract actions. The native runner sleep/reacquisition, real clock and cancellation progress, private/unshared/invalid accesses, memory64 effective address checks, and execution/host interruption require separate proof or tests.
+
+## Safety and conditional liveness
+
+- Safety: official `init_invariant` yields state invariants over every trace of the abstract `wait_spec`; a separate action theorem establishes invariant-preserving transitions and monotonic registration/notification/terminal phase. Local lemmas prove exact notify count (including truncation), FIFO selected/suffix and rank transport, tail registration, immediate return without registration, and poll priority with exact single cleanup.
+- Liveness: under **explicit generalized weak fairness for a continuously ready waiter eventually getting an abstract Poll**, `ready` leads to `returned`. The result may be woken or a sampled cancellation/deadline trap, never an unconditional successful wake. If notification never occurs, an infinite wait may remain pending. A finite wait needs actual clock progress and polling to observe expiry; the local conditional timeout transition is proved, not real-time eventual timeout. The proof uses the upstream `wf1_variant` rule. An explicit stalled trace is valid without fairness and never returns, while a concrete notified-and-polled trace satisfies the fair specification and returns woken. Thus no unconditional liveness, fairness of the native scheduler/Condvar, or cancellation visibility is asserted.
+
+## Reproducible verification
+
+Use the same pinned Verus `0.2026.12.27.fb52791`, Rust 1.100.1 and bundled Vstd as the other formal models. `verify_wait_protocol.py` uses `prepare.py` to fetch/verify or locally read the exact eight upstream blobs, then validates the upstream 145/0 receipt. It checks the independent model with `--no-cheating --num-threads 1`, and requires exactly 163 positive verification obligations (145 upstream + 18 Igata model), zero errors, then the exact ten local and three temporal/cleanup deliberately incorrect postconditions and no unrelated errors, timeouts, or unknown results. Verification failures, model and source hashes, and separate case counts remain distinct. Generated wrapper roots add modules without modifying pinned upstream artifacts.
+
+```sh
+python3 -B verification/tla/verify_wait_protocol.py --verus /path/to/pinned/verus \
+  --out /fresh/path/igata-wait-verification
+# Optional: --upstream-source /read-only/exact/pinned/upstream/tree
+```
+
+The CLI has no ordinary Cargo dependency. Its checked result is a proof of the above pure projection, not a compiler/runtime equivalence claim.
+
+The actual initial local receipt is [`wait_protocol_initial_evidence.json`](wait_protocol_initial_evidence.json): upstream **145/0**, full wrapper **163/0 exit 0**, local negative wrapper **163/10 exit 1**, and temporal negative wrapper **163/3 exit 1**. All thirteen named incorrect postconditions were rejected with no unrelated diagnostic. The receipt includes the independently checked current source and historical Loom identity, upstream blob hashes, exact wrapper and negative source hashes, log digests and verifier version.

@@ -1,0 +1,46 @@
+{
+  "status": "both_separate_bounds_unverified_runner_shutdown",
+  "run_id": 52989998056,
+  "head_sha": "8ce5a029852b860f7bcfcd9b51a35061536fccf866543cf6cbe20141bc4a6aeb",
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/52989998056",
+  "evidence_source": "independent integration worker D checked the GitHub connector raw Hosted job logs and job metadata; raw log SHA256 was not computed",
+  "root_cause": "unknown; runner shutdown observed, not a proven timeout or semantic counterexample",
+  "separate_chain_job": {
+    "job_id": 164069901400,
+    "conclusion": "success",
+    "scope": "other proof families only; not optimizer flush"
+  },
+  "bounds": {
+    "4": {
+      "job_id": 164069901986,
+      "job_url": "https://github.com/mkusaka/igata/actions/runs/52989998056/job/164069901986",
+      "conclusion": "failure",
+      "step": "Verify all exact original and negative cases for separate bound",
+      "generation_sha256": "c4c961de25b4c81d7a8a6e81fb14d23797ec474cf926ed07a2570e19721deeb0",
+      "positive_candidate_sha256": "343b5c27c7aa9af3db98e06ed06ee95484866e91a2e95c9c27b19ba799136ba2",
+      "started_not_verified_utc": "2026-12-31T15:24:09.444Z",
+      "runner_shutdown_utc": "2026-12-31T15:25:33.979Z",
+      "exit": 143,
+      "raw_log_characters": 24248,
+      "positive_verified": false,
+      "mutants_ran": false,
+      "solver_result": "not produced"
+    },
+    "16": {
+      "job_id": 164069901744,
+      "job_url": "https://github.com/mkusaka/igata/actions/runs/52989998056/job/164069901744",
+      "conclusion": "failure",
+      "step": "Verify all exact original and negative cases for separate bound",
+      "generation_sha256": "e660e8ac5ca4aef84e63321b51dfcfda6a973876108375edbb6fa5a55571a1b5",
+      "positive_candidate_sha256": "39f65fa9230839670f6fe727dab29fe23da1d05c7b5e023840286c8884add604",
+      "started_not_verified_utc": "2026-12-31T15:24:12.544Z",
+      "runner_shutdown_utc": "2026-12-31T15:26:28.305Z",
+      "exit": 143,
+      "raw_log_characters": 24261,
+      "positive_verified": false,
+      "mutants_ran": false,
+      "solver_result": "not produced"
+    }
+  },
+  "disposition": "No same-condition retry. Preserve both original projection bounds as NOT VERIFIED. A separate smaller fixed-length case retaining actual source extraction and safety/unwinding checks may establish an explicitly partial theorem, not the 4/16 original all-length claims."
+}

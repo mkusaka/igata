@@ -1,0 +1,13 @@
+{
+  "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+  "format": 2,
+  "git": null,
+  "igata": "0.1.0",
+  "inputs": {
+    "recipe/smoke.rs": "78f8827fabc9980c95e8cd1e344ffcd9d207cdc0b4ac542935f2333fa7d88f48"
+  },
+  "recipe_sha256": "e221bbbb710f9b3b57270687ab55cc19e208543b0e56c30c4dd6154caf2302fe",
+  "revision": null,
+  "tool": "bazel",
+  "wasm_sha256": "bbadf412d6d60512948911ebcb5807eb48c5aae4385119e908eb6825adc8ee65"
+}

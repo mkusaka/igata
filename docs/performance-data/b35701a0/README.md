@@ -293,3 +293,70 @@ The B1 release compiler SHA-256
 `161f27c9cbb5418bbbe5cba11caf0c1e055ac5e340e1cac50610c4285784ec03`
 remained unchanged. These passes are separate from the failed
 performance-adoption gate and the remaining full-suite/formal obligations.
+
+## Independent worker ceiling B2
+
+Same post-WASI baseline as B1. Source-only patch
+`78356ee3f135d1f8837a7d1cdd12b26b785ced76a15b00210d836ffce10c3d63`;
+actual evaluation
+`bfc4d69a13a70b8e151cb0814c5be0852c863ccb5ddf41d90354a4dfcb1a1c21`
+with identical source tree. The [actual root build receipt](batch-b2/candidate-build.json)
+SHA-256 `3d9107ec110c7465bc55e6291bbcd69f453a1e936d98f39a9c337eb40f2b8655`
+binds the exact new release binary. The prior baseline and independent
+B1 executable hashes were preserved. B2 changes only small automatic
+worker concurrency to at most five, keeping the B1 batch limits.
+
+- [Metadata](batch-b2/metadata.json), [schedule](batch-b2/schedule.json),
+  [warmups](batch-b2/warmup.jsonl), [completion](batch-b2/completion.json),
+  [validator result](batch-b2/validator.txt).
+- Raw 352 rows, eight chronological 44-row files:
+  [1](batch-b2/round-1.jsonl), [2](batch-b2/round-2.jsonl),
+  [3](batch-b2/round-3.jsonl), [4](batch-b2/round-4.jsonl),
+  [5](batch-b2/round-5.jsonl), [6](batch-b2/round-6.jsonl),
+  [7](batch-b2/round-7.jsonl), [8](batch-b2/round-8.jsonl).
+  Concatenation SHA-256
+  `da239bef0081963fb4abff1c4929da64c44e8dfd592d02d0f6cc3ebbbf73ba7b`.
+- [176 paired ratios](batch-b2/pairs.jsonl), SHA-256
+  `35942756515217f9092d1b1d8e65c7d55d752ebd5e4abd206e951282f3e21d07`.
+- [16 equal complete output trees](batch-b2/tree-receipts.jsonl),
+  SHA-256
+  `1bb4a15ca5597db8b7d678cba0511804f79d343b4bd35bc524049050e5c631f7`,
+  identical digest to B1's against the same baseline.
+- [Summary distributions](batch-b2/summary.json), SHA-256
+  `0a04f8607cd45ba694d9d869d2eb84bb58fbacb880d9efd9ac532185ee47528e`.
+- [Driver](batch-b2/driver.py), SHA-256
+  `e3afa404c175d25110e9a75d6224e11f047e102869309a9d94472e6c4f6cb3c8`.
+
+All 40 full-module B2 RSS samples meet 20×; Lua median 19.215
+and maximum 19.739. The four other workloads meet provisional paired
+time limits across both scopes, but Lua full-module paired time
+median 1.136 exceeds the provisional 1.10 limit. The direct B1/B2
+Lua full and filtered paired time medians are 0.971 and 0.850,
+with paired RSS medians 0.912 and 0.922. A/A time control 47/80
+outside ±5%; no samples are excluded. This is a promising but
+not adopted candidate, pending reproducibility of the RSS and time
+results and further phase-level investigation.
+
+### B2 selected release tests
+
+Exact eval `bfc4d69a13a70b8e151cb0814c5be0852c863ccb5ddf41d90354a4dfcb1a1c21`
+(tree `f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447`)
+ran the same four selected test commands as B1, with ordinary root
+recompilation, locked offline Cargo, release profile, one build job and
+one test thread per command. All 32 selected tests passed, zero failures,
+exit zero.
+
+- Partition 3: five-worker ceiling only within small automatic window,
+  explicit limits retained, oversized singleton/contiguous batch.
+- Output 5: actual small-window module's late error equality and prior
+  output preservation across jobs 0, 1, 4, 64.
+- Runtime 22: budget traps and other runtime regressions.
+- CLI exact 2: actual default-generated and built tiny guest,
+  FuelExhausted and DeadlineExceeded.
+
+Raw local log SHA-256
+`b08ab81da2610f742b32975294e16b49a847af06ed5020945733f8fafbdae4d4`.
+The measured B2 release compiler SHA-256
+`b8135b0975a66377d4c51a6be92362c297747e669abb4c2950d19d2c29b9c7fd`
+remained unchanged after tests. The full suite, general formal proof
+and the performance adoption decision remain separate.

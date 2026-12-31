@@ -28,6 +28,11 @@ on:
       - 'Cargo.lock'
       - '.cargo/**'
   workflow_dispatch:
+    inputs:
+      run_flush:
+        description: Explicitly retry the blocked independent optimizer flush proof
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -102,6 +107,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   optimizer-flush:
+    # Prior unchanged bound4/16 runs shut down before solver results.
+    # Only a materially relevant change or explicit manual run retries.
+    if: >-
+      ${{ (github.event_name == 'workflow_dispatch' && inputs.run_flush) ||
+          (github.event_name == 'push' && (
+            contains(toJSON(github.event.commits.*.added), '"src/lower/expressions.rs"') ||
+            contains(toJSON(github.event.commits.*.modified), '"src/lower/expressions.rs"') ||
+            contains(toJSON(github.event.commits.*.removed), '"src/lower/expressions.rs"') ||
+            contains(toJSON(github.event.commits.*.added), '"verification/kani/optimizer_flush.py"') ||
+            contains(toJSON(github.event.commits.*.modified), '"verification/kani/optimizer_flush.py"') ||
+            contains(toJSON(github.event.commits.*.removed), '"verification/kani/optimizer_flush.py"') ||
+            contains(toJSON(github.event.commits.*.added), '"verification/kani/optimizer_flush.rs.in"') ||
+            contains(toJSON(github.event.commits.*.modified), '"verification/kani/optimizer_flush.rs.in"') ||
+            contains(toJSON(github.event.commits.*.removed), '"verification/kani/optimizer_flush.rs.in"') ||
+            contains(toJSON(github.event.commits.*.added), '"verification/kani/test_optimizer_flush_runner.py"') ||
+            contains(toJSON(github.event.commits.*.modified), '"verification/kani/test_optimizer_flush_runner.py"') ||
+            contains(toJSON(github.event.commits.*.removed), '"verification/kani/test_optimizer_flush_runner.py"') ||
+            contains(toJSON(github.event.commits.*.added), '"verification/kani/run.py"') ||
+            contains(toJSON(github.event.commits.*.modified), '"verification/kani/run.py"') ||
+            contains(toJSON(github.event.commits.*.removed), '"verification/kani/run.py"') ||
+            contains(toJSON(github.event.commits.*.added), '"verification/verify_optimizer_selector.py"') ||
+            contains(toJSON(github.event.commits.*.modified), '"verification/verify_optimizer_selector.py"') ||
+            contains(toJSON(github.event.commits.*.removed), '"verification/verify_optimizer_selector.py"'))) }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -150,5 +178,62 @@ jobs:
           path: |
             ${{ runner.temp }}/kani-flush-${{ matrix.bound }}/*.json
             ${{ runner.temp }}/kani-flush-${{ matrix.bound }}/*.log
+          if-no-files-found: error
+          retention-days: 7
+  signed-remainder:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        op: [i32_rem_s, i64_rem_s]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build ordinary compiler and test strict result gates
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold
+          rustup default stable
+          cargo build --locked --bin igata
+          python3 -B verification/kani/test_signed_rem_results.py
+      - name: Install isolated pinned Kani verifier
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+        run: |
+          cargo install --locked --version 0.69.0 --root "$RUNNER_TEMP/kani-cli" kani-verifier
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          bundle="$RUNNER_TEMP/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
+            'https://github.com/model-checking/kani/releases/download/kani-0.69.0/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz' \
+            --output "$bundle"
+          printf '%s  %s\n' '1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35' "$bundle" | sha256sum --check
+          cargo kani setup --use-local-bundle "$bundle"
+          kani --version
+      - name: Verify fixed signed remainder bounded operator
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+          OP: ${{ matrix.op }}
+        run: |
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          python3 verification/kani/signed_rem.py --igata-bin target/debug/igata \
+            --compiler-source-revision "$GITHUB_SHA" --op "$OP" \
+            --output "$RUNNER_TEMP/igata-kani-signed-rem-$OP" --run-kani
+      - name: Preserve exact bounded remainder proof evidence and partial receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kani-signed-remainder-${{ matrix.op }}
+          path: |
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/generation.json
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/kani_progress.json
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/kani_evidence.json
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/*/*.kani.log
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/*/*.kani.receipt.json
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/*/*.ordinary.log
+            ${{ runner.temp }}/igata-kani-signed-rem-${{ matrix.op }}/*/*.rs
           if-no-files-found: error
           retention-days: 7

@@ -148,7 +148,8 @@ def matching_temporal_receipt(prefix: str, data: dict) -> tuple[dict, str]:
     hash must match. Preserve historical receipts instead of replacing them.
     """
     fields = ('source_pin', 'worker_model_sha256', 'negative_sha256', 'template_sha256',
-              'publish_sha256', 'consume_sha256', 'prepare_sha256')
+              'publish_sha256', 'consume_sha256', 'prepare_sha256', 'wait_model_sha256',
+              'upstream_verified', 'igata_model_verified')
     for path in sorted((VERIFICATION / 'tla').glob(prefix + '_*_evidence.json')):
         expected = json.loads(path.read_text())
         if expected.get('status') != data.get('status'):
@@ -182,7 +183,14 @@ def proof_suite(args: argparse.Namespace) -> int:
                'compiler_sha256': sha(args.igata_bin.read_bytes()),
                'source': {}, 'artifacts': {}}
     positive = VERIFICATION / 'wasm_semantics.rs'
-    negatives = sorted(VERIFICATION.glob('wasm_*_negative.rs'))
+    memory_state_positive = VERIFICATION / 'wasm_memory_state.rs'
+    memory_state_negatives = [(VERIFICATION / 'wasm_memory_state_negative.rs', 8),
+                              (VERIFICATION / 'wasm_memory_growth_negative.rs', 9)]
+    memory_state_paths = {p for p, _ in memory_state_negatives}
+    negatives = sorted(p for p in VERIFICATION.glob('wasm_*_negative.rs') if p not in memory_state_paths)
+    for path, minimum_negatives in memory_state_negatives:
+        if sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) < minimum_negatives:
+            raise ValueError('missing memory-state extension negative source obligations')
     total_negatives = sum(sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) for path in negatives)
     if len(negatives) < 12 or total_negatives < MIN_NEGATIVE_OBLIGATIONS:
         raise ValueError('missing registered negative source files or obligations')
@@ -196,6 +204,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     # Keep the stricter Wasm source minimum distinct from the independent
     # pending-expression model; neither can compensate for the other.
     source_cuts = [(p, p != positive, MIN_SOURCE_OBLIGATIONS) for p in [positive, *negatives]]
+    # Memory-state extension reuses the unchanged core model but has its own
+    # stronger total and exact named negative files; no credit twice.
+    source_cuts.append((memory_state_positive, False, 179))
+    source_cuts.extend((path, True, 179) for path, _ in memory_state_negatives)
     source_cuts.extend([(pending_positive, False, MIN_PENDING_OBLIGATIONS), (pending_negative, True, MIN_PENDING_OBLIGATIONS)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
@@ -252,7 +264,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
     tla_scripts = {path.name for path in (VERIFICATION / 'tla').glob('*.py')}
-    if tla_scripts != {'prepare.py', 'verify_worker.py', 'verify_worker_reply.py'}:
+    if tla_scripts != {'prepare.py', 'verify_worker.py', 'verify_worker_reply.py', 'verify_wait_protocol.py'}:
         receipt['temporal_registration_error'] = {'scripts': sorted(tla_scripts)}
         success = False
     tla = out / 'tla-upstream'
@@ -360,13 +372,50 @@ def proof_suite(args: argparse.Namespace) -> int:
     else:
         receipt['temporal_worker_reply'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
         success = False
+    # Independent wait/notify temporal projection with the same upstream
+    # library and historical exact Loom method pin; not native scheduling.
+    wait = out / 'tla-wait'
+    if ok:
+        code, text = execute([sys.executable, str(VERIFICATION / 'tla/verify_wait_protocol.py'),
+                              '--verus', str(args.verus), '--upstream-source', str(tla),
+                              '--out', str(wait)], out / 'tla-wait.log', args.artifact_timeout)
+        wait_evidence = wait / 'wait_protocol_evidence.json'
+        wait_ok = False
+        wait_reason = 'wait runner failed or produced no receipt'
+        if code == 0 and wait_evidence.is_file():
+            try:
+                doc = json.loads(wait_evidence.read_text())
+                tracked, wait_receipt = matching_temporal_receipt('wait_protocol', doc)
+                cases = doc['cases']
+                wait_ok = (doc.get('status') == 'verified_abstract_wait_protocol'
+                    and doc.get('upstream_verified') == 145 and doc.get('igata_model_verified') == 18
+                    and cases['positive']['exit'] == 0 and cases['positive']['verified'] == 163 and cases['positive']['errors'] == 0
+                    and cases['negative']['exit'] == 1 and cases['negative']['verified'] == 163 and cases['negative']['errors'] == 10
+                    and cases['temporal_negative']['exit'] == 1 and cases['temporal_negative']['verified'] == 163 and cases['temporal_negative']['errors'] == 3)
+                wait_reason = 'wait proof outcome differs from admitted obligations'
+            except (ValueError, TypeError, AttributeError, KeyError):
+                wait_ok = False
+                wait_reason = 'invalid or unmatched exact wait receipt'
+        receipt['temporal_wait'] = {'status': 'pass' if wait_ok else 'fail', 'exit': code,
+                                    'log_sha256': sha(text.encode()),
+                                    'scope': 'distinguished waiter abstract projection, not native memory or scheduling proof'}
+        if wait_evidence.is_file():
+            receipt['temporal_wait']['evidence_sha256'] = sha(wait_evidence.read_bytes())
+        if wait_ok:
+            receipt['temporal_wait']['matched_receipt'] = wait_receipt
+        else:
+            receipt['temporal_wait']['reason'] = wait_reason
+        success &= wait_ok
+    else:
+        receipt['temporal_wait'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
+        success = False
     receipt['registered_suite_passed'] = success
     write_json(out / 'proof-suite.json', receipt)
     for scope in ('source', 'artifacts'):
         for name, result in receipt[scope].items():
             if result.get('status') == 'fail':
                 print(f"{scope}/{name}: {result.get('reason', 'receipt did not pass')}", flush=True)
-    for name in ('temporal_upstream', 'temporal_worker', 'temporal_worker_reply'):
+    for name in ('temporal_upstream', 'temporal_worker', 'temporal_worker_reply', 'temporal_wait'):
         if receipt[name]['status'] != 'pass':
             print(f"{name}: {receipt[name]['status']}: {receipt[name].get('reason', 'check case log and receipt')}", flush=True)
     if 'artifact_registration_error' in receipt or 'temporal_registration_error' in receipt:

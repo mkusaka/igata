@@ -1,0 +1,81 @@
+{
+  "status": "verified_independent_memory_state_extension",
+  "scope": "pure extra source model: resolved data segment/memory identities, memory.init/data.drop, typed size and nondeterministic grow with declared/architectural cap, 64Ki core and one-byte-page proposal projection. No actual compiler/runtime or allocation, shared/host behavior, linking, CFG derivation or validation asserted",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_source": {
+    "path": "verification/wasm_semantics.rs",
+    "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "verified_obligations": 161,
+    "historical_exact_negative_rejections": 61,
+    "historical_receipt": "verification/wasm_control_bulk_evidence.json",
+    "unchanged": true
+  },
+  "new_verified_obligations": 18,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_memory_state.rs"
+    ],
+    "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1",
+    "verified": 179,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 and exact named false postcondition count; no other errors except aggregate abort; no timeout or unknown",
+  "negative_intended_rejections_total": 17,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_memory_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_memory_state_negative.rs"
+      ],
+      "sha256": "e572bad001d6bb697c9f6e8b179eac6e9855eb01876ec7ec688b935e342c5d59",
+      "verified": 179,
+      "errors": 8,
+      "exit": 1,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    },
+    "wasm_memory_growth_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_memory_growth_negative.rs"
+      ],
+      "sha256": "265b35cb6cc02422dba4ff48af2f342426e327ee345c50d8c6b28366c3b7d9c2",
+      "verified": 179,
+      "errors": 9,
+      "exit": 1,
+      "intended_postconditions_rejected": 9,
+      "other_errors": 0
+    }
+  },
+  "specification_references": [
+    "https://webassembly.github.io/spec/core/valid/instructions.html",
+    "https://webassembly.github.io/spec/core/exec/instructions.html",
+    "https://webassembly.github.io/spec/core/valid/types.html",
+    "https://github.com/WebAssembly/custom-page-sizes/blob/main/proposals/custom-page-sizes/Overview.md"
+  ]
+}

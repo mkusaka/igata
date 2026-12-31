@@ -1,0 +1,97 @@
+//! Fixed-opcode actual signed remainder dispatch and native projection.
+//! Bounded operand domain and deterministic tick; no host/poll/link claims.
+#![forbid(unsafe_code)]
+#![allow(unused_variables,dead_code,unexpected_cfgs)]
+#[derive(Copy,Clone,Debug,PartialEq,Eq)]
+enum Trap { StackOverflow, Unreachable, FuelExhausted, IntegerDivisionByZero, IntegerOverflow }
+#[derive(Copy,Clone,Debug,PartialEq,Eq)]
+enum Step { Return }
+struct Limits { fuel:u64 }
+struct Runtime { limits:Limits,memory:[u8;4],globals:[u64;2] }
+impl Runtime {
+    fn tick(&mut self,cost:u64)->Result<(),Trap> {
+        // @TICK_TAIL@
+}
+const WIDE:bool=false;
+// @BINARY@
+// @DISPATCH@
+const BITS:u32=@BITS@;
+const MASK:u64=@MASK@;
+const SIGN:u64=@SIGN@;
+const MOD:i128=@MOD@;
+fn chosen_small(selector:u8,small:i8,high:u32)->u64 {
+    let low=match selector%8 {
+        0=>(small as i64 as u64)&MASK,
+        1=>0,
+        2=>1,
+        3=>MASK,
+        4=>SIGN,
+        5=>SIGN-1,
+        6=>(SIGN+1)&MASK,
+        _=>0x8000_0001u64&MASK,
+    };
+    if BITS==32 {low|((high as u64)<<32)} else {low}
+}
+// Independent mathematical widening. Operands are at most 64-bit, so
+// even MIN / -1 fits i128. Remainder is a - q*b for truncating q;
+// no reliance on the actual wrapping_rem primitive.
+fn signed_value(bits:u64)->i128 {
+    let low=(bits&MASK) as i128;
+    if (bits&MASK)>=SIGN {low-MOD} else {low}
+}
+fn reference(a:u64,b:u64)->Result<u64,Trap> {
+    let (a,b)=(signed_value(a),signed_value(b));
+    if b==0 {return Err(Trap::IntegerDivisionByZero);}
+    let q=a/b;
+    let r=a-q*b;
+    Ok((if r<0 {r+MOD} else {r}) as u64)
+}
+fn check(a:u64,b:u64,fuel:u64,initial:[u64;2],hi:[u64;2],mem:[u8;4],globals:[u64;2]) {
+    let mut x=[a,b,initial[0],initial[1]];
+    let before=x;
+    let mut high=hi;
+    let mut rt=Runtime{limits:Limits{fuel},memory:mem,globals};
+    let result=f0(&mut rt,&mut x,&mut high,0,0);
+    let (want,remaining,expected)=if fuel<3 {
+        (Err(Trap::FuelExhausted),fuel,before)
+    } else {
+        match reference(a,b) {
+            Err(trap)=>(Err(trap),fuel-3,[a,b,a,b]),
+            Ok(v) if fuel==3=>(Err(Trap::FuelExhausted),0,[a,b,v,b]),
+            Ok(v)=>(Ok(Step::Return),fuel-4,[v,b,v,b]),
+        }
+    };
+    assert!(result==want && rt.limits.fuel==remaining
+        && x[0]==expected[0] && x[1]==expected[1]
+        && x[2]==expected[2] && x[3]==expected[3],
+        "igata_signed_rem_dispatch_outcome");
+    assert!(high[0]==hi[0] && high[1]==hi[1]
+        && rt.memory[0]==mem[0] && rt.memory[1]==mem[1]
+        && rt.memory[2]==mem[2] && rt.memory[3]==mem[3]
+        && rt.globals[0]==globals[0] && rt.globals[1]==globals[1],
+        "igata_signed_rem_unrelated_state");
+}
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(64)]
+fn prove_rem() {
+    let a=chosen_small(kani::any(),kani::any(),kani::any());
+    let b=chosen_small(kani::any(),kani::any(),kani::any());
+    let fuel:u64=kani::any();
+    kani::cover!(fuel<3,"insufficient entry fuel");
+    kani::cover!(fuel>=3 && b&MASK==0,"zero divisor before exit fuel");
+    kani::cover!(fuel>=4 && a&MASK==SIGN && b&MASK==MASK,"signed MIN/-1 remainder is zero, not overflow");
+    kani::cover!(fuel>=4 && b&MASK!=0 && !(a&MASK==SIGN && b&MASK==MASK),"successful non-overflow remainder");
+    kani::cover!(fuel==3 && b&MASK!=0,"terminal fuel fails after remainder");
+    check(a,b,fuel,kani::any(),kani::any(),kani::any(),kani::any());
+}
+#[test]
+fn ordinary_wiring() {
+    let values=[0,1,3,127,(-128i8 as i64 as u64)&MASK, MASK, SIGN, SIGN-1,SIGN+1];
+    for a in values {for b in values {for fuel in 0u64..=5 {
+        check(a,b,fuel,[123,456],[7,8],[1,2,3,4],[99,100]);
+        if BITS==32 {
+            check(a|0xcafe_1234_0000_0000,b|0xf00d_5678_0000_0000,fuel,[123,456],[7,8],[1,2,3,4],[99,100]);
+        }
+    }}}
+}

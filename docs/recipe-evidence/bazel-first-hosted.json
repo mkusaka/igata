@@ -1,0 +1,77 @@
+{
+  "scope": "actual small source fixture, not all versions/platforms",
+  "revision": "26f6d4c320bf540b9054b341b187299e65676c9d785b1367509713f6e6edbb37",
+  "recipe": "bazel",
+  "lock_origin": "generated_for_this_run",
+  "source_sha256": {
+    "BUILD.bazel": "a4eb50d8166aa9c0e491e93d6e5769acbd675956783bd24b133baa8375331f2d",
+    "WORKSPACE.bazel": "c1d0c00a55aa8ff7f8647f40bd298e8b15f2165f47f0015778e4e7006a2e78af",
+    "build.sh": "4511e7fa2251d6362c1ec21c6d2dc2d328a8dbba75f36ec0c650ebeeb051aa62",
+    "check-toolchain.sh": "409c7084ebbbd46b4c14cb0e4146a1eededf30a5e1a7642de1bb8d342687c289",
+    "guest.c": "f45ab394d752ee98e67147ee0e502cf9a907ea06b960ad96638adcf9d6631d57",
+    "smoke.rs": "78f8827fabc9980c95e8cd1e344ffcd9d207cdc0b4ac542935f2333fa7d88f48"
+  },
+  "compiler_sha256": "38de21174c7c124b0d469f733529101a166decca52df5d641e9835676220add3",
+  "manifest_sha256": "e221bbbb710f9b3b57270687ab55cc19e208543b0e56c30c4dd6154caf2302fe",
+  "lock_sha256": "ad3005f85255ba72be160d53b91690833665f9c6ad5ffb10eefa1efee78a2f5a",
+  "igata_lock_content": "{\n  \"api_sha256\": \"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356\",\n  \"format\": 2,\n  \"git\": null,\n  \"igata\": \"0.1.0\",\n  \"inputs\": {\n    \"recipe/smoke.rs\": \"78f8827fabc9980c95e8cd1e344ffcd9d207cdc0b4ac542935f2333fa7d88f48\"\n  },\n  \"recipe_sha256\": \"e221bbbb710f9b3b57270687ab55cc19e208543b0e56c30c4dd6154caf2302fe\",\n  \"revision\": null,\n  \"tool\": \"bazel\",\n  \"wasm_sha256\": \"bbadf412d6d60512948911ebcb5807eb48c5aae4385119e908eb6825adc8ee65\"\n}\n",
+  "wasm_sha256": "bbadf412d6d60512948911ebcb5807eb48c5aae4385119e908eb6825adc8ee65",
+  "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+  "sbom_sha256": "294f34725a0d13ee32d3927f8d751c8fef80cf873ff9bd75895f234e9bf76711",
+  "cargo_lock_sha256": "462a1e79353c5e906d1a74bfd97d36e4b2b17344180d8658f22911c93fdaba4e",
+  "package_sha256": "86d355ec2d173c88a321f7744a7d44443e6fb92284e20ee85ddbd826cd6ad4b2",
+  "package_members": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "Cargo.toml.orig",
+    "LICENSE-IGATA",
+    "api.json",
+    "bom.cdx.json",
+    "igata.lock",
+    "src/component_state.rs",
+    "src/fibers.rs",
+    "src/gc.rs",
+    "src/lib.rs",
+    "src/part0.rs",
+    "src/runtime.rs",
+    "src/threads.rs",
+    "src/wasi.rs",
+    "tests/recipe_0.rs"
+  ],
+  "commands": {
+    "build": {
+      "exit": 0,
+      "log_sha256": "307ea392bd0f1a9f5c1bb546ee4d7f947ad5f47ca3bfdd4b562b22a7c740987a"
+    },
+    "test": {
+      "exit": 0,
+      "log_sha256": "53c45e1470054ccf57741a131e2ce0972b8968476aebbbb25bee29d3277dd52d"
+    },
+    "package": {
+      "exit": 0,
+      "log_sha256": "06771a40c62a2556be1670543e893b5b702d5dab50e5df77cb2f13221fea269e"
+    }
+  },
+  "actual_integration_test": {
+    "passed": 1,
+    "failed": 0,
+    "export_invocations": 12
+  },
+  "tool_log_sha256": "cd0da4ccc01388072b254ea133368a8c44fee2520e3d149c4a5858be5bde7e24",
+  "compiler_log_sha256": "7eb02f0425a7c0727c152ad0405d1b996384190682c6a0335b19e54ae6bacb94",
+  "hosted": {
+    "run": 52991778121,
+    "job": 164075888184,
+    "conclusion": "success",
+    "artifact": {
+      "id": 18339954043,
+      "name": "pinned-recipe-bazel",
+      "digest": "sha256:253c94fe1d23b3e47f48ace8bf18d257f8de4d494998f4c3cd87f99fca93f769",
+      "size_in_bytes": 5257,
+      "expired": false
+    },
+    "evidence_source": "actual GitHub Actions compact raw log and independently checked artifact metadata"
+  },
+  "locked_nofetch_replay": "verified by successful strict job receipt gate",
+  "committed_lock_reproduction": "pending fresh runner"
+}
