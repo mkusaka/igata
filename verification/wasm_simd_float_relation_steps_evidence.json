@@ -1,0 +1,195 @@
+{
+  "status": "verified_independent_simd_float_projected_relation_steps",
+  "scope": "Independent source-only projected FloatVecFrame pure one-to-three vector operand relation lift. Exact shape/order, accepted relation result consumes inputs, preserves prefix/locals/Store, advances pc once. Invalid arity or malformed operand separated from rejected choice. Existing projected arithmetic step equals generic lift for all frame/proposed output values, FMA uses full same-format fixed configuration relation and total witness. Distinct admissible proposed choices remain distinct successors; no host nondeterminism/process selector invariant, actual lowering/native/typed mixed scalar stack, fuel/trap/scheduler, compiler-wide proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fma",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-madd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-nmadd",
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Reuses source arithmetic and relaxed FMA value relations at existing vector-only projected frame; not a complete official execution model."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    },
+    "verification/wasm_simd_float_relaxed_fma_finite.rs": {
+      "sha256": "4f57f17b56b8c692f5416ef0b124987f57a7b5b49f7f098d126940cc803b9fea"
+    },
+    "verification/wasm_simd_float_relaxed_fma_full.rs": {
+      "sha256": "4898a4976da04929474414b291f3faac812368d1128260b39d9f433aa40b2980"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_relaxed_fma_full_evidence.json",
+  "base_verified_obligations": 437,
+  "observed_additional_logical_obligations": 13,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "e350f09dafcf3a5d6d3aef542fc89cd5f0c807a4bcf366e7b26bccc5f39f1350",
+      "log_sha256": "fc33e1afb7889d38daa941a4b18336999a14fe5830201b3f8f302de6a7b193c4",
+      "exit": 1,
+      "verified": 449,
+      "errors": 1,
+      "error": "quantified exact argument equality/validity assertion not discharged",
+      "correction": "Same quantified premise with equivalent trigger on args[i] and explicit local indexed argument/equality/validity assertions; no source relation or contract change."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_relation_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_relation_steps.rs"
+    ],
+    "sha256": "2b67ed66dc66a0dd4dcc9a97f41c73aa0ffec17dbf1eb2ed3b324f6b1b29c23d",
+    "verified": 450,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "6da57d50350bb79ad17bed72d4abbc0d3257a03ee6ec156c21eb9f0f4054e370"
+  },
+  "negative_acceptance": "exit1 exactly ten named incorrect postconditions; other errors and recommendation-not-met absent",
+  "negative_intended_rejections_total": 10,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_relation_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_relation_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_relation_steps_negative.rs"
+      ],
+      "sha256": "69986697c284b94728575fcfaf83ebef64fe93f455e2b6a1e3b80e8bc3473d2d",
+      "verified": 450,
+      "errors": 10,
+      "exit": 1,
+      "log_sha256": "6cfdb10b6d01780f102f1fcba585e139fa0690a894c3729f2312f8cbb429bf54",
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_float_ternary_args_reverse",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_success_keeps_pc",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_success_changes_store",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_success_changes_locals",
+          "line": 23,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_success_discards_prefix",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_invalid_arity_rejected_choice",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_bad_vector_not_invalid",
+          "line": 35,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_rejected_choice_is_invalid",
+          "line": 39,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_pure_erases_distinct_choices",
+          "line": 44,
+          "column": 13
+        },
+        {
+          "function": "incorrect_float_projection_changes_arithmetic",
+          "line": 47,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

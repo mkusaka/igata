@@ -1,0 +1,99 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 4,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_stable_tie"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_nonminimum"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_spread_without_weight_bound"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 24,
+          "name": "wrong_zero_weights_fill_all_groups"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 14
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 14
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 762,
+      "sha256": "e382bd739c6d47e67136f82ca5fa81e108e7ef69169ebef547c709cfe50316ca"
+    },
+    "positive.rs": {
+      "bytes": 9259,
+      "sha256": "110214a9264d6ad535ac83b29daf2f962e98100a96c557846aa158c4085d7389"
+    }
+  },
+  "limits": [
+    "No assertion of actual Rust usize overflow handling, sorted workload construction, worker execution, scheduler/queue choice, host memory or runtime/compile-time optimality.",
+    "The load unit is the input natural weight, not allocated bytes or measured wall-clock/RSS.",
+    "No proof of generated code, file write, cancellation or actual scheduling."
+  ],
+  "properties": [
+    "For nonempty load sequence, choose the unique lexicographically minimum (load, index); equal loads retain least index.",
+    "If all nonnegative assigned weights are bounded by M, every initial-zero assignment prefix has pairwise load spread <= M.",
+    "Each group is exactly the stable projection of the assignment trace, its load equals that group weight sum, and every trace ordinal retains the exact original job token and weight with a valid group index; equal tokens at distinct ordinals are not collapsed.",
+    "When the first n<=k jobs are strictly positive, first n groups are occupied and the remaining k-n groups are empty with zero load; all-zero jobs need not occupy every group."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfc3RhYmxlX3RpZSgpCiAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKNiB8ICAgICBlbnN1cmVzIG1pbl9pbmRleChzZXEhWzBuYXQsMG5hdCwwbmF0XSwzKT09MgogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTE6MTMKICAgfAoxMCB8IHB1YiBwcm9vZiBmbiB3cm9uZ19ub25taW5pbXVtKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTEgfCAgICAgZW5zdXJlcyBtaW5faW5kZXgoc2VxIVs1bmF0LDFuYXQsM25hdF0sMyk9PTAKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNjoxMwogICB8CjE2IHwgICAgIGVuc3VyZXMgc3ByZWFkKGFzc2lnbl9sb2FkKHNlcSFbMG5hdCwwbmF0XSw0KSwzKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgouLi4KMjEgfCAgICAgaWYgc3ByZWFkKGwsMykgeyBhc3NlcnQoYmV0d2VlbihsLDAsMSwzKSk7IH0KICAgfCAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyNDoxMwogICB8CjIzIHwgcHViIHByb29mIGZuIHdyb25nX3plcm9fd2VpZ2h0c19maWxsX2FsbF9ncm91cHMoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyNCB8ICAgICBlbnN1cmVzIHJ1bigyLHNlcSFbKDBpbnQsMG5hdCksKDFpbnQsMG5hdCldLDIpLjFbMV0ubGVuKCk+MAogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDE0IHZlcmlmaWVkLCA0IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDQgcHJldmlvdXMgZXJyb3JzCgo=",
+      "bytes": 1412,
+      "sha256": "a9ba50ca520577a044122b1ea36f12876d5c93fed698cf3656a6fd4fe7f2cd2d"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxNCB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "a338ebeb6d45ecbaecfa342df631c502ffb988e6b6c9439f5e38fdc2e9c0bfbe"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7693684,
+    "mem_available_kib_before": 7809848,
+    "scratch_after_bytes": 11478,
+    "tmp_free_after": 4315623424,
+    "tmp_free_before": 4315631616,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent abstract stable minimum-load assignment over integer job tokens and natural weights, consuming a given ordered input. This is the assignment component of LPT, not a sort, allocator, integrated scheduler or performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

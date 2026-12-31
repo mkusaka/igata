@@ -127,6 +127,13 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_selected_arm_starts_on_tag',22,13),
         ('incorrect_second_product_field_skips_padding',25,13),
     )),
+    'wasm_copy_versions_negative.rs': ('e04a1dde3a9a5a59ea44ba7a0120ac18b587e01682941fe96c63707682b3e7c3', (
+        ('incorrect_stale_alias_still_redirects',8,13),
+        ('incorrect_version_reuse_preserves_invariant',11,13),
+        ('incorrect_barrier_keeps_prior_key',17,13),
+        ('incorrect_invalid_source_is_well_formed',20,13),
+        ('incorrect_plain_write_keeps_outgoing_key',23,13),
+    )),
     'wasm_copy_elision_negative.rs': ('c2a037d5f8915eb62f043427f42a2d30a7ea6b70beb85310a82c62d4cdfa88f4', (
         ('incorrect_stale_values_can_elide_set',8,13),
         ('incorrect_stale_values_can_elide_tee',11,13),
@@ -207,6 +214,12 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'minload-math'/'negative.rs').resolve(): ('e382bd739c6d47e67136f82ca5fa81e108e7ef69169ebef547c709cfe50316ca', (
+        ('wrong_stable_tie',6,13),
+        ('wrong_nonminimum',11,13),
+        ('wrong_spread_without_weight_bound',16,13),
+        ('wrong_zero_weights_fill_all_groups',24,13),
+    )),
     (VERIFICATION/'greedy-batch-math'/'negative.rs').resolve(): ('2b58b23bed116b75935e98d7c123cfb35539d0fc90818af06c46a4fa9f74beaa', (
         ('wrong_drop_initial_oversize',6,13),
         ('wrong_admit_later_overbudget',11,13),
@@ -1041,6 +1054,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_finite.rs', 425, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_finite_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence.rs', 434, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_float_relation_steps.rs',450,[(VERIFICATION / 'wasm_simd_float_relation_steps_negative.rs',10)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_trunc.rs', 464, [(VERIFICATION / 'wasm_simd_float_relaxed_trunc_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_relaxed_select.rs', 194, [(VERIFICATION / 'wasm_simd_relaxed_select_negative.rs', 9)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15.rs', 215, [(VERIFICATION / 'wasm_simd_relaxed_q15_basic_negative.rs', 8)]),
@@ -1070,6 +1084,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_number_callers.rs', 22, [(VERIFICATION / 'w03_number_callers_negative.rs', 4)]),
         (VERIFICATION / 'w03_number_tree.rs',30,[(VERIFICATION / 'w03_number_tree_negative.rs',7)]),
         (VERIFICATION / 'wasm_copy_elision.rs',168,[(VERIFICATION / 'wasm_copy_elision_negative.rs',5)]),
+        (VERIFICATION / 'wasm_copy_versions.rs',180,[(VERIFICATION / 'wasm_copy_versions_negative.rs',5)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1197,6 +1212,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     copy_ok=copy_ok and copy_code==0 and copy_mark=={'optimizer_source':'4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864','copies_lines_14_to_76':'f9127919f999a3a9c61aba622cfacfd0fff318979da119194e397814783033f9','model':'2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076'}
     receipt['historical_executable_fragments']['copy_elision']={'scope':'exact optimizer copies source branch and independent two-step endpoint math under live typed equality, not actual optimizer map selection/intermediate equivalence/fuel/native','receipt_sha256':sha(copy_bytes),'origin_log_sha256':sha(copy_log.encode()),'origin_exit':copy_code,'status':'recorded_origin_pass' if copy_ok else 'fail'}
     success=success and copy_ok
+    versions_bytes=(VERIFICATION/'wasm_copy_versions_evidence.json').read_bytes();versions_doc=json.loads(versions_bytes)
+    versions_ok=copy_ok and sha(versions_bytes)=='44174a012d10e64f6362e1cf009066f672959ee8d5b01572fa11d15b06cb6261' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in versions_doc['source_sha256'].items())
+    receipt['historical_executable_fragments']['copy_versions']={'scope':'exact optimizer source anchor and abstract versioned alias/liveness trace, not actual map or whole pass proof','receipt_sha256':sha(versions_bytes),'status':'recorded_origin_pass' if versions_ok else 'fail'}
+    success=success and versions_ok
     realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
     if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
     source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])
@@ -1211,6 +1230,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'parent-chain-math'/'positive.rs',False,9),(VERIFICATION/'parent-chain-math'/'negative.rs',True,9)])
     source_cuts.extend([(VERIFICATION/'parent-bucket-math'/'positive.rs',False,33),(VERIFICATION/'parent-bucket-math'/'negative.rs',True,33)])
     source_cuts.extend([(VERIFICATION/'greedy-batch-math'/'positive.rs',False,9),(VERIFICATION/'greedy-batch-math'/'negative.rs',True,9)])
+    source_cuts.extend([(VERIFICATION/'minload-math'/'positive.rs',False,14),(VERIFICATION/'minload-math'/'negative.rs',True,14)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
