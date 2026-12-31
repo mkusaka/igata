@@ -1,0 +1,90 @@
+{
+  "actual_compact_failure": {
+    "candidate_adopted": false,
+    "completed": [
+      "structural-preflight",
+      "ordinary-positive",
+      "generation-20270108",
+      "generation-20270109",
+      "guest-runtime-build"
+    ],
+    "error_class": "other",
+    "guard": false,
+    "last_process": {
+      "exit": 0,
+      "name": "filtered-ordinary-build",
+      "raw_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stage": "filtered-ordinary-build",
+    "status": "actual_GR_scope_unverified_or_partial"
+  },
+  "actual_verified_completed": [
+    "structural-preflight",
+    "ordinary-positive",
+    "generation-20270108",
+    "generation-20270109",
+    "guest-runtime-build"
+  ],
+  "artifact_metadata": {
+    "artifact_contents_read": false,
+    "bytes": 612615,
+    "id": 18357054950,
+    "name": "i32-helper-normal-gr-evidence",
+    "sha256": "4ab5941563835d67d3a0048333cb83f969c48ba1b8fc8c700aaae3800b8d36cb"
+  },
+  "candidate_adopted": false,
+  "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "filtered_child_completed_process_level_only": true,
+  "head_sha": "a129cfd97a2b99f3fc19030d5ab1bffe98eada914c64dbc29da7600b52688521",
+  "job_id": 164212930313,
+  "limits": [
+    "Both fresh compiler processes and first five strict gates completed; filtered child process exit 0 does not prove its independent parent receipt gate.",
+    "No final report, no measured acceptance value or actual threshold verdict published, no adoption.",
+    "Prior/missing artifact scope is respected; public log and artifact metadata only. No rerun authorized by this record."
+  ],
+  "run_conclusion": "failure",
+  "run_id": 53032747891,
+  "static_source_defect": {
+    "definition_line": 221,
+    "gr_gate_py_sha256": "646fbf8e8bee522ce89eedbb17158650041b2cff6aa3bd08ea73063b628f5119",
+    "hypothesis": "NameError consistent with the source-level missing binding and old exact exception allowlist classifying it as other; observed exception class/name/line not logged.",
+    "missing_import_line": 7,
+    "observed_exact_exception": "unknown",
+    "run_py_sha256": "94cad9c25a56e43fbb439d5811582d295c566a25cac485e3eae5012a84fc4c33",
+    "unbound_call_line": 110
+  },
+  "stdout_allowlisted_observations": [
+    "2026-12-31T20:23:26.1259648Z candidate-worktree exit 0 guard False",
+    "2026-12-31T20:23:26.5295822Z candidate-patch-check exit 0 guard False",
+    "2026-12-31T20:23:26.9311515Z candidate-patch-apply exit 0 guard False",
+    "2026-12-31T20:23:27.3452556Z candidate-local-commit exit 0 guard False",
+    "2026-12-31T20:23:37.3735951Z install-compiler-rustup exit 0 guard False",
+    "2026-12-31T20:23:37.8062330Z fetch-mold exit 0 guard False",
+    "2026-12-31T20:23:38.2152652Z extract-mold exit 0 guard False",
+    "2026-12-31T20:23:38.6483088Z fetch-graphviz exit 0 guard False",
+    "2026-12-31T20:23:39.0511282Z fetch-lua exit 0 guard False",
+    "2026-12-31T20:23:39.4532744Z fetch-mpy exit 0 guard False",
+    "2026-12-31T20:23:39.8556090Z fetch-qjs exit 0 guard False",
+    "2026-12-31T20:23:40.2583337Z fetch-sqlite3 exit 0 guard False",
+    "2026-12-31T20:23:41.0610456Z cargo-fetch exit 0 guard False",
+    "2026-12-31T20:23:44.2649869Z runtime-venv exit 0 guard False",
+    "2026-12-31T20:23:45.4675416Z runtime-wheel exit 0 guard False",
+    "2026-12-31T20:25:52.5402341Z reference exit 0 guard False",
+    "2026-12-31T20:27:59.9331588Z candidate exit 0 guard False",
+    "2026-12-31T20:28:37.6049891Z structural-preflight exit 0 guard False",
+    "2026-12-31T20:28:45.6145313Z ordinary-positive exit 0 guard False",
+    "2026-12-31T20:29:59.3096564Z generation-20270108 exit 0 guard False",
+    "2026-12-31T20:31:12.6065981Z generation-20270109 exit 0 guard False",
+    "2026-12-31T20:33:01.5328920Z guest-runtime-build exit 0 guard False",
+    "2026-12-31T20:34:31.6784297Z filtered-ordinary-build exit 0 guard False",
+    "2026-12-31T20:34:31.6786060Z IGATA_I32_GR_FAILURE {\"candidate_adopted\":false,\"completed\":[\"structural-preflight\",\"ordinary-positive\",\"generation-20270108\",\"generation-20270109\",\"guest-runtime-build\"],\"error_class\":\"other\",\"guard\":false,\"last_process\":{\"exit\":0,\"name\":\"filtered-ordinary-build\",\"raw_log_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},\"stage\":\"filtered-ordinary-build\",\"status\":\"actual_GR_scope_unverified_or_partial\"}",
+    "2026-12-31T20:34:31.7803775Z ##[error]Process completed with exit code 1.",
+    "2026-12-31T20:34:33.3053922Z Artifact i32-helper-normal-gr-evidence has been successfully uploaded! Final size is 612615 bytes. Artifact ID is 18357054950"
+  ],
+  "step4": "failure",
+  "step5": "success",
+  "step6": "success",
+  "step7": "skipped",
+  "whole_numeric_thresholds": "unreported_due_to_terminal_failure",
+  "workflow": "Exact normal G/R two release compilers"
+}

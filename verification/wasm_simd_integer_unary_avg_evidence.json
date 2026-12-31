@@ -1,0 +1,147 @@
+{
+  "status": "verified_independent_simd_integer_unary_rounded_average",
+  "scope": "Standard integer Abs/Neg for 8/16/32/64-bit lanes (signed modular MIN wraps, nonmin signed exact), byte popcount bounded 0..8 and exact 0/255 literals, unsigned rounded-up average i8/i16 typed widths, exact ceiling inequalities and commutativity. Whole vector total and every lane extracted equals its source mathematical value. Independent source model, not native/emitted, host lowering, fuel/frames or general compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "Int abs/neg are modular; popcnt is byte-only SIMD; unsigned average is ceiling of the two unsigned source numbers divided by two."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_integer_evidence.json",
+  "base_verified_obligations": 199,
+  "observed_additional_logical_obligations": 9,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "0024af0aaa7e2babf052ec05592a5660880aa8e274330edcfafbb821e8f8d817",
+      "log_sha256": "cebc4a9adc4e8781f0b4c3bb40f0e9f7ad40c968a78cd209d8149f947f0a2cab",
+      "exit": 1,
+      "verified": null,
+      "errors": null,
+      "error": "four E0659 ambiguity diagnostics, no solver result",
+      "correction": "Qualify signed_min/signed_max with exact wasm_simd_integer module; math and theorem unchanged."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_integer_unary_avg.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_integer_unary_avg.rs"
+    ],
+    "sha256": "0b7e584e6e5e0977d770fe07cbc4a4f7ac5b37a0fa332b675c98e2b3ddbaf49d",
+    "verified": 208,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "4b912766559659713beb049fa51c6c0b05abe08972049f190ac9303850597bbc"
+  },
+  "negative_acceptance": "exit1 exactly eight named incorrect postconditions; other errors/recommendation-not-met absent",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_integer_unary_avg_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_integer_unary_avg_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_integer_unary_avg_negative.rs"
+      ],
+      "sha256": "5b2814f1380d21c8b4607160dab1241b84ee87e5f3c9906d128aefb45858ad3c",
+      "verified": 208,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "63156fc2d9492672ff4dee149d0c37c0c6f3e1bdeb675bacfad5094b3c09ce4f",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_unary_abs_min_saturates",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unary_neg_min_saturates",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_popcnt_all_ones_is_seven",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_popcnt_i16_lane_allowed",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_average_rounds_down_odd_sum",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_average_i32_lane_allowed",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_vector_unary_drops_valid_lane",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_vector_avg_drops_valid_lane",
+          "line": 35,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

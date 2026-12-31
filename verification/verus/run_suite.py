@@ -127,6 +127,14 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_selected_arm_starts_on_tag',22,13),
         ('incorrect_second_product_field_skips_padding',25,13),
     )),
+    'wasm_copy_sequence_negative.rs': ('8968ffdf1f67937c56bc6160ee04a0fa8573a2054611808ac652960a07bd1d9c', (
+        ('incorrect_tee_value_disappears_at_end',10,13),
+        ('incorrect_old_destination_survives',14,13),
+        ('incorrect_unequal_first_copy_can_disappear',18,13),
+        ('incorrect_clear_boundary_can_reuse_old_alias',22,13),
+        ('incorrect_stale_metadata_after_real_copy',26,13),
+        ('incorrect_shorter_target_keeps_certificate',29,13),
+    )),
     'wasm_copy_versions_negative.rs': ('e04a1dde3a9a5a59ea44ba7a0120ac18b587e01682941fe96c63707682b3e7c3', (
         ('incorrect_stale_alias_still_redirects',8,13),
         ('incorrect_version_reuse_preserves_invariant',11,13),
@@ -1061,6 +1069,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_relaxed_dot_pair.rs',232,[(VERIFICATION / 'wasm_simd_relaxed_dot_pair_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_dot_add.rs',244,[(VERIFICATION / 'wasm_simd_relaxed_dot_add_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_standard_dot.rs',253,[(VERIFICATION / 'wasm_simd_standard_dot_negative.rs',4)]),
+        (VERIFICATION / 'wasm_simd_integer_unary_avg.rs',208,[(VERIFICATION / 'wasm_simd_integer_unary_avg_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_int_steps.rs',265,[(VERIFICATION / 'wasm_simd_relaxed_int_steps_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge.rs', 217, [(VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
@@ -1085,6 +1094,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_number_tree.rs',30,[(VERIFICATION / 'w03_number_tree_negative.rs',7)]),
         (VERIFICATION / 'wasm_copy_elision.rs',168,[(VERIFICATION / 'wasm_copy_elision_negative.rs',5)]),
         (VERIFICATION / 'wasm_copy_versions.rs',180,[(VERIFICATION / 'wasm_copy_versions_negative.rs',5)]),
+        (VERIFICATION / 'wasm_copy_sequence.rs',187,[(VERIFICATION / 'wasm_copy_sequence_negative.rs',6)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1216,6 +1226,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     versions_ok=copy_ok and sha(versions_bytes)=='44174a012d10e64f6362e1cf009066f672959ee8d5b01572fa11d15b06cb6261' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in versions_doc['source_sha256'].items())
     receipt['historical_executable_fragments']['copy_versions']={'scope':'exact optimizer source anchor and abstract versioned alias/liveness trace, not actual map or whole pass proof','receipt_sha256':sha(versions_bytes),'status':'recorded_origin_pass' if versions_ok else 'fail'}
     success=success and versions_ok
+    seq_bytes=(VERIFICATION/'wasm_copy_sequence_evidence.json').read_bytes();seq_doc=json.loads(seq_bytes)
+    seq_ok=versions_ok and sha(seq_bytes)=='f18eb9ef133767fe82e29e8a75507e3a8fd00aa897abcf4bb60f2b1f42a9304e' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in seq_doc['source_sha256'].items())
+    receipt['historical_executable_fragments']['copy_sequence']={'scope':'exact optimizer source anchor and abstract certified multi-pair finite endpoint relation, not actual map/certificate native construction or fuel','receipt_sha256':sha(seq_bytes),'status':'recorded_origin_pass' if seq_ok else 'fail'}
+    success=success and seq_ok
     realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
     if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
     source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])

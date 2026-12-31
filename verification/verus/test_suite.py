@@ -109,7 +109,7 @@ class Checks(unittest.TestCase):
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
                   'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34,
-                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168,'wasm_copy_versions_negative.rs':180}
+                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168,'wasm_copy_versions_negative.rs':180,'wasm_copy_sequence_negative.rs':187}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -122,7 +122,7 @@ class Checks(unittest.TestCase):
                 self.assertEqual(run_suite.sha(source.encode()), digest)
                 self.assertEqual(run_records['negative']['source_sha256'], digest)
                 self.assertEqual(run_suite.sha(raw.encode()), run_records['negative']['raw_sha256'])
-                if filename in ('w03_number_callers_negative.rs','w03_number_tree_negative.rs','wasm_copy_elision_negative.rs','wasm_copy_versions_negative.rs'):
+                if filename in ('w03_number_callers_negative.rs','w03_number_tree_negative.rs','wasm_copy_elision_negative.rs','wasm_copy_versions_negative.rs','wasm_copy_sequence_negative.rs'):
                     self.assertEqual(doc['strict_negative_postconditions'], {f'{line}:{col}':name for name,line,col in spans})
                 else:
                     self.assertEqual([(x['name'], x['line'], x.get('col',13)) for x in doc.get('strict_negative_postconditions',doc.get('strict_negative_spans'))], list(spans))

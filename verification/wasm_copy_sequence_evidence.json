@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "classification": "Multi-pair source/target opcode and alias-metadata certificate, finite whole-state semantic equivalence, and a non-vacuous six-op witness. Source semantics only, not real BTreeMap or native emission.",
+  "source_sha256": {
+    "wasm_copy_sequence.rs": "f7f319f7d56ec8f8e00f9a1d0cc07ab62fbc486fd1087529f024279b9937a26e",
+    "wasm_copy_sequence_negative.rs": "8968ffdf1f67937c56bc6160ee04a0fa8573a2054611808ac652960a07bd1d9c",
+    "wasm_copy_versions.rs": "d12d927f1a7ddbd69ae66034677c459e54d09febe88c5a91a5e8cfb0aab87f34",
+    "wasm_copy_elision.rs": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "check_wasm_copy_elision.py": "9f1de0db3cf0259c2a784a602285a4e6e116882c1aaaf49fec00477a17beb705"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "wasm_copy_sequence.rs",
+    "source_sha256": "f7f319f7d56ec8f8e00f9a1d0cc07ab62fbc486fd1087529f024279b9937a26e",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_copy_sequence.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4315398144,
+    "min_ram_available": 7496810496,
+    "max_lane_bytes": 2215936,
+    "elapsed_s": 15.697,
+    "raw_sha256": "8606c0569ac37ca39330d295349e6f201b1c3994e88d5022bc273be9aa024d00",
+    "summary": [
+      "verification results:: 187 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 187 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_copy_sequence_negative.rs",
+    "source_sha256": "8968ffdf1f67937c56bc6160ee04a0fa8573a2054611808ac652960a07bd1d9c",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_copy_sequence_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4315009024,
+    "min_ram_available": 7475134464,
+    "max_lane_bytes": 2228224,
+    "elapsed_s": 15.185,
+    "raw_sha256": "525b188773e1c7fcd338c5b110221764ca6f2b513d27431d8a2bba6198ee0897",
+    "summary": [
+      "verification results:: 187 verified, 6 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 6 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> wasm_copy_sequence_negative.rs:10:13\n   |\n 9 |   proof fn incorrect_tee_value_disappears_at_end()\n   |         ------------------------------------------ at the end of the function body\n10 |       ensures eval_steps(target(),entry(1,7,st()),6)==Transition::Next(Frame{pc:6,\n   |  _____________^\n11 | |       locals:seq![Value::I32(1),Value::I32(1)],stack:seq![Value::I64(3)],store:st()}),\n   | |_____________________________________________________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_sequence_negative.rs:14:13\n   |\n13 |   proof fn incorrect_old_destination_survives()\n   |         --------------------------------------- at the end of the function body\n14 |       ensures eval_steps(target(),entry(1,7,st()),6)==Transition::Next(Frame{pc:6,\n   |  _____________^\n15 | |       locals:seq![Value::I32(1),Value::I32(7)],stack:seq![Value::I64(3),Value::I32(1)],store:st()}),\n   | |___________________________________________________________________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_sequence_negative.rs:18:13\n   |\n17 |   proof fn incorrect_unequal_first_copy_can_disappear()\n   |         ----------------------------------------------- at the end of the function body\n18 |       ensures pair_code(source(),Function{code:target().code.update(0,copy::nop()).update(1,copy::nop()),..target()},\n   |  _____________^\n19 | |        0,metas()[0],pairs()[0],metas()[1]),\n   | |__________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_sequence_negative.rs:22:13\n   |\n21 |   proof fn incorrect_clear_boundary_can_reuse_old_alias()\n   |         ------------------------------------------------- at the end of the function body\n22 |       ensures pair_code(source(),Function{code:target().code.update(4,copy::nop()).update(5,copy::nop()),..target()},\n   |  _____________^\n23 | |        4,metas()[2],pairs()[2],metas()[3]),\n   | |__________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_sequence_negative.rs:26:13\n   |\n25 | proof fn incorrect_stale_metadata_after_real_copy()\n   |       --------------------------------------------- at the end of the function body\n26 |     ensures pair_code(source(),target(),0,metas()[0],pairs()[0],metas()[0]),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_copy_sequence_negative.rs:29:13\n   |\n28 | proof fn incorrect_shorter_target_keeps_certificate()\n   |       ----------------------------------------------- at the end of the function body\n29 |     ensures pair_code(source(),Function{code:target().code.subrange(0,5),..target()},0,metas()[0],pairs()[0],metas()[1]),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 187 verified, 6 errors\nerror: aborting due to 6 previous errors\n\n"
+  },
+  "strict_negative_postconditions": {
+    "10:13": "incorrect_tee_value_disappears_at_end",
+    "14:13": "incorrect_old_destination_survives",
+    "18:13": "incorrect_unequal_first_copy_can_disappear",
+    "22:13": "incorrect_clear_boundary_can_reuse_old_alias",
+    "26:13": "incorrect_stale_metadata_after_real_copy",
+    "29:13": "incorrect_shorter_target_keeps_certificate"
+  },
+  "prior_attempts": [],
+  "optimizer_source_anchor": {
+    "optimizer_source": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864",
+    "copies_lines_14_to_76": "f9127919f999a3a9c61aba622cfacfd0fff318979da119194e397814783033f9",
+    "model": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "path": "src/fold.rs",
+    "lines": [
+      14,
+      76
+    ],
+    "remote_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+    "remote_git_blob": "6dd9094c64f23775a684415ed745a93dfb3ed121a7fe22d681d13208914a0fd0"
+  },
+  "fully_observed_relation": "Complete independent source/target eval_steps equality for each admitted pair prefix; unchanged complete store, PC+2*k, exact locals and stack, preserved facts. Metadata and target opcodes checked without consulting runtime values. No control-flow join/interruption/fuel behavior, real compiler/BTreeMap or actual generated guest claimed.",
+  "guard_scope": "One-thread no-cheating Verus, 90s timeout treated as failure, 2.5MiB proof-only scratch cap and 4GiB tmp/RAM +4.2GiB normal filesystem floor."
+}
