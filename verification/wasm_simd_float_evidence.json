@@ -1,0 +1,121 @@
+{
+  "status": "verified_independent_simd_float_lane_arithmetic_comparison_sign_and_minmax",
+  "scope": "f32x4/f64x2 16-byte vectors, per-lane byte order/packing and low-word mask, add/sub/mul/div admissibility under both profiles, per-lane conditional uniqueness, abs/neg sign-only magnitude, comparison all-ones mask, min/max signed zeros and NaN profiles, typed vector-stack step. Full bytewise uniqueness, native/generated SIMD, relaxed SIMD, sqrt, integral rounding/conversions, full validation and mixed engine refinement separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    }
+  },
+  "base_verified_obligations": 398,
+  "base_historical_receipt": "verification/wasm_float_arithmetic_total_evidence.json",
+  "new_verified_obligations": 12,
+  "initial_failed_attempt": {
+    "source_sha256": "62fe4e7023058c25088870261a36f0927ce6286b621112b481143f01be4e7e34",
+    "verified": 407,
+    "errors": 2,
+    "exit": 1,
+    "diagnostics": [
+      "per-lane uniqueness postcondition",
+      "all-ones comparison mask equality assertion"
+    ],
+    "resolution": "Only explicit quantified-candidate instantiation and concrete bit-vector constant identity proof hints; no specification/contract changes."
+  },
+  "execution_note": "Actual isolated tmpfs Verus one-thread. Each base source SHA256 checked; underlying scalar arithmetic proofs rechecked; data model remains independent.",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float.rs"
+    ],
+    "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664",
+    "verified": 410,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1; exactly eight postconditions not satisfied; no unrelated error diagnostics; no timeout/unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_negative.rs"
+      ],
+      "sha256": "e8a146b5f0507f4492eacef0229542a43aff909b8fc7c531749ad6e84a5ff561",
+      "verified": 410,
+      "errors": 8,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

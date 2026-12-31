@@ -1,0 +1,29 @@
+{
+  "status": "prepared_not_executed",
+  "scope": "Existing public standard Windows x86_64 and aarch64 Native execution jobs; pinned actual Rust/Node, native OS/Rust/PE identity and selected existing tests. Cross-checks unchanged. No native Windows result until both real jobs terminal with separate actual receipts.",
+  "runner_reference": "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
+  "node_digest_reference": "https://nodejs.org/en/blog/release/v22.23.5",
+  "runner_matrix": [
+    "windows-2025",
+    "windows-11-arm"
+  ],
+  "rustc_release": "1.101.0",
+  "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+  "node": {
+    "version": "v22.23.5",
+    "x64_exe_sha256": "247e9693d316da9857e44990e5e11709f596f18112251b8026ec6eed80bdf38a",
+    "arm64_exe_sha256": "c2eaa48231229b966bfef21554df203221862a9fc94ec2a6908aad5eaa6c0ba0"
+  },
+  "source_sha256": {
+    "scripts/windows-native-check.py": "81088a2a60caaa2f6ac3ece928ceeec6b14085353f318d52909b58ea744856d8",
+    "scripts/test-windows-native-check.py": "a4723bef504a5b93b2b38658702c6c1c9feb68df466acb7ffc72e3d952cf09e4",
+    ".github/workflows/windows-native.yml": "6e6da902f7f426afb4e873de398d4531985e37c677c321ee091370c944dd546a"
+  },
+  "static_local_validation": {
+    "synthetic_gate_cases": 3,
+    "failures": 0,
+    "jactionlint_offline": 0,
+    "ghalint": 0
+  },
+  "actual_native": false
+}

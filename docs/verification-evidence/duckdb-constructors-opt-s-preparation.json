@@ -1,0 +1,82 @@
+{
+  "status": "prepared_scoped_giant_opt_s_not_executed",
+  "representative_success_run": 53010036580,
+  "representative_source_sha": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "representative_receipt_sha256": "42afa6a8eca9d9da0b534e2b5f031662a70aa22fd18b893cc00f41837b4e512b",
+  "profile": "s",
+  "scope": "one actual scoped standard Linux x86_64 Hosted giant constructor attempt after the measured representative opt-s margins; original oracle and code model/serial mold retained; no default/runtime change or alternative profile fallback",
+  "bounded_execution": {
+    "workflow_minutes": 150,
+    "giant_build_minutes": 120,
+    "cargo_jobs": 1,
+    "disk_free_min_bytes": 21474836480,
+    "memavailable_min_bytes": 4294967296,
+    "giant_target_max_bytes": 17179869184,
+    "strict_oom_event_delta": true,
+    "own_process_group_stop": true
+  },
+  "pins": {
+    "rustc_commit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "rustc_release": "1.100.1",
+    "llvm": "23.1.5",
+    "mold": "2.30.0",
+    "node": "v22.23.5",
+    "archive": "duckdb-wasm-1.32.0.tgz existing SHA512 gate",
+    "existing_preflight_runner_sha256": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390"
+  },
+  "source_hashes": {
+    ".github/workflows/duckdb-constructors-opt-s.yml": "b4e8c9e4116796d922c387e1dd1ff1d457ec6f9d267e494de97b9e01a1837b0d",
+    "scripts/workloads/duckdb-constructors-opt-s.py": "bcc1c4dd4e338d6a72e44ab0772602853ade59908a1f70fbd74c4d1db9fbc9b2",
+    "scripts/workloads/test-duckdb-constructors-opt-s.py": "4675b76c65ed1c3d4799f40b72000457803d6bcd10e527b0063da7412a991d1c",
+    "docs/verification-evidence/duckdb-shard-preflight-corrected-hosted.json": "42afa6a8eca9d9da0b534e2b5f031662a70aa22fd18b893cc00f41837b4e512b"
+  },
+  "local_validation": {
+    "synthetic_tests_passed": 5,
+    "synthetic_failed": 0,
+    "synthetic_log_sha256": "9f169aa04896ef0203477ff61d8d57406ec0dab00b71ec15cf38cdae22509147",
+    "actual_prior_tiny_read_only_control": {
+      "status": "actual_read_only_prior_tiny_negative_controls_passed",
+      "previous_cargo_message_sha256": "f9cc7799bbeb3c12ae49df270286b6280397e9b84cb84381f8f0bf7ae96ee5e0",
+      "prior_tiny_test_log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+      "previous_opt0_rejected_as_opt_s": "not fresh, exact dev/test opt-s artifact",
+      "prior_tiny_exact8_accepted": {
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0,
+        "required_case": "generated_guest_calls_only_known_constructor_hooks",
+        "test_names": [
+          "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+          "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+          "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+          "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+          "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+          "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+          "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+          "generated_guest_calls_only_known_constructor_hooks"
+        ],
+        "log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+      },
+      "prior_tiny_rejected_as_giant7": "exact unfiltered native constructor oracle result missing",
+      "pinned_preflight_source_sha256": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390",
+      "actual_giant_runner_not_executed": true
+    },
+    "actual_prior_tiny_control_sha256": "6b980fb051c7fd2039ea0726aa65bff69015284df4571b38779648cc2309cb7f",
+    "jactionlint_exit": 0,
+    "jactionlint_log_sha256": "4b22bc7912d0063cd3afaf801eaf70ea7d97f52a69da860f1037dc95ab9933ee",
+    "shellcheck_unavailable": true,
+    "ghalint_exit": 0,
+    "ghalint_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "success_requires": [
+    "fresh exact pinned compiler release build",
+    "official source and reference generated with verified input",
+    "tiny actual opt-s exact eight native tests",
+    "complete fresh actual opt-s dependency graph and all 258 library artifact profiles",
+    "same generated source/lock and exact native large model single-thread mold link",
+    "actual exact giant test binary SHA checked before execution",
+    "exact seven unfiltered native tests including constructors_match_the_official_worker",
+    "resource caps and OOM events pass, no source/default changes"
+  ],
+  "not_done": "No local giant build, no new actual Hosted run executed or inferred by this receipt. Only A publishes single scoped workflow. Stored previous link and representative proof do not establish giant success."
+}

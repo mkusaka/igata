@@ -1,0 +1,99 @@
+name: Native Windows execution
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/windows-native.yml
+      - scripts/windows-native-check.py
+      - scripts/test-windows-native-check.py
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/**
+      - src/**
+      - tests/simd.rs
+      - tests/flex.rs
+      - tests/table_callbacks.rs
+      - tests/snapshot.rs
+      - tests/fixtures/**
+      - tests/guests/**
+      - recipes/sqlite-memory/**
+      - recipes/lua/**
+      - recipes/zlib/**
+      - LICENSE
+permissions:
+  contents: read
+concurrency:
+  group: windows-native-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - os: windows-2025
+            triple: x86_64-pc-windows-msvc
+            node_arch: x64
+            node_sha256: 247e9693d316da9857e44990e5e11709f596f18112251b8026ec6eed80bdf38a
+          - os: windows-11-arm
+            triple: aarch64-pc-windows-msvc
+            node_arch: arm64
+            node_sha256: c2eaa48231229b966bfef21554df203221862a9fc94ec2a6908aad5eaa6c0ba0
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0-${{ matrix.triple }}
+      CARGO_BUILD_TARGET: ${{ matrix.triple }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_BUILD_JOBS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare exact native Rust and official Node executable
+        shell: pwsh
+        env:
+          NODE_ARCH: ${{ matrix.node_arch }}
+          NODE_SHA256: ${{ matrix.node_sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToUpperInvariant()
+          if ($osArch -ne $env:RUNNER_ARCH) { throw 'Windows native OS architecture mismatch' }
+          "NATIVE_OS_ARCH=$osArch" >> $env:GITHUB_ENV
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned native Rust unavailable' }
+          rustc -Vv
+          if ($LASTEXITCODE -ne 0) { throw 'Native rustc failed' }
+          $nodeDir = Join-Path $env:RUNNER_TEMP 'pinned-node'
+          New-Item -ItemType Directory -Path $nodeDir | Out-Null
+          $node = Join-Path $nodeDir 'node.exe'
+          Invoke-WebRequest -Uri "https://nodejs.org/dist/v22.23.5/win-$env:NODE_ARCH/node.exe" -OutFile $node
+          if ((Get-FileHash -Algorithm SHA256 $node).Hash.ToLowerInvariant() -ne $env:NODE_SHA256) { throw 'Node digest mismatch' }
+          & $node -p "process.version+' '+process.platform+' '+process.arch"
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Node failed' }
+          $nodeDir >> $env:GITHUB_PATH
+          cargo fetch --locked --target $env:CARGO_BUILD_TARGET
+          if ($LASTEXITCODE -ne 0) { throw 'Locked dependency preparation failed' }
+      - name: Verify machine identity and actual existing native test cases
+        shell: pwsh
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B scripts/test-windows-native-check.py
+          if ($LASTEXITCODE -ne 0) { throw 'Native gate synthetic controls failed' }
+          python -B scripts/windows-native-check.py --target $env:CARGO_BUILD_TARGET --node "$env:RUNNER_TEMP/pinned-node/node.exe" --output "$env:RUNNER_TEMP/windows-native-evidence"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native tests or identity failed' }
+      - name: Preserve exact native result receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-${{ matrix.triple }}
+          path: |
+            ${{ runner.temp }}/windows-native-evidence/*.json
+            ${{ runner.temp }}/windows-native-evidence/*.log
+          retention-days: 7
+          if-no-files-found: warn
