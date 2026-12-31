@@ -320,8 +320,34 @@ The [full diagnostic job](https://github.com/mkusaka/igata/actions/runs/52983607
 
 The next isolated Hosted variant retains the same pinned input, balanced generated source, split count and constructor comparison. It explicitly selects the existing Linux mold linker with `--thread-count=1` as a resource-bounded diagnostic (not a claimed root-cause fix). The runner now preserves both head and tail of long structured error messages, optional readable host/cgroup memory evidence and the exact test binary digest, and reports the linker `.comment` section when available. On a distinct actual small three-group constructor-host fixture, the local new diagnostic compiled/linked in 2.572 s, confirmed mold 3.1.0 in the binary, and executed all eight tests successfully; four synthetic parser controls passed. The previous large Hosted runner installed a different mold version (2.30.0); this small test is not large-link proof. See [single-thread link small receipt](duckdb-diagnostics/serial-mold-small-stage.json). The large constructor execution and SQL stage remain pending.
 
-A new full diagnostic run is still required to identify the exact linker outcome and
-specific error before claiming a fix.
+The [actual serial-mold Hosted failure](duckdb-diagnostics/serial-mold-hosted-failure.json)
+identified the precise linker issue: generated group240/f9644 had an
+`R_X86_64_GOTPCREL` reference to `core::panicking::panic_bounds_check`
+with displacement 2,147,486,789 outside the signed 32-bit range. Cargo
+exited 101 after link; cgroup OOM and OOM-kill deltas were both zero.
+Reference construction and generated source succeeded; no giant constructor
+test was executed. This is not a memory-limit diagnosis.
+
+The [actual isolated small large-code-model test](duckdb-diagnostics/large-model-small-stage.json)
+used the identical prior split emitted guest, explicit single-threaded
+mold and `-C code-model=large` on all generated Cargo units on Linux
+x86_64 with installed Rust 1.101.0. Actual `readelf -rW` observations
+changed all 86 panic-bounds references from displacement-limited
+`R_X86_64_GOTPCREL` to `R_X86_64_GOT64`, with zero old-form references
+in those generated archives. The tiny link and unchanged eight actual
+test assertions passed; the binary comment confirms mold 3.1.0. A prior
+attempt stopped before compilation due to a redundant named Rustup
+download triggering the workspace resource guard; it is a separate
+unverified setup interruption, not a linker result.
+
+The next scoped Hosted variant checks the actual ordinary and large
+code-model tiny generated ELF archives and eight test assertions on the
+same Hosted toolchain before running the identical large constructor
+oracle with the large code model. This changes only the isolated generated
+constructor build flags, not default compiler/runtime code generation.
+The previous Hosted mold was 2.30.0, distinct from the local 3.1.0;
+sysroot and other relocations or binary size may still block the giant
+link. Actual giant link and constructor equivalence remain unverified.
 
 ## Checking the query entry points
 

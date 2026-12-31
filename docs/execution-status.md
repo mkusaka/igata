@@ -925,3 +925,22 @@ or by-value aggregate/native C++ ABI support. The CAPI job separately builds
 and links actual generated C11 and C++17 archive memory identity and quota
 fixtures. Both use pinned SDK/Rust and offline test/package execution and
 preserve separate actual receipts. The [first successful actual Hosted receipt](recipe-evidence/binding-abi-first-hosted.json) at 7f50da84 (CI run 52996591723/job 164092241394) verifies build/test/package exit 0 and both actual generated Rust integration tests, plus independent C11/C++17 generated archive link/run and live memory identity/quota. The [fresh committed-lock reproduction](recipe-evidence/binding-abi-locked-hosted.json) at 08c36c89, run 52997300879/job 164094614218, passed build/test/package and C/C++ again with identical complete crate and lock SHA. The exact generated lock is committed. Job setup, compiler success, skipped tests or cancellation are not ABI acceptance.
+
+
+## Exact DuckDB relocation diagnostic
+
+The [serial-mold actual Hosted failure](duckdb-diagnostics/serial-mold-hosted-failure.json)
+at a94cef63/run 52991448298/job 164074780282 identified
+`R_X86_64_GOTPCREL` against panic_bounds_check out of signed displacement
+range (2,147,486,789), not an OOM verdict (OOM/kill deltas zero). The giant
+actual constructor never executed. The [small actual generated diagnostic](duckdb-diagnostics/large-model-small-stage.json)
+then linked the same tiny split fixture with `-C code-model=large`, passed
+eight unchanged tests, and confirmed 86 prior displacement-limited
+references replaced by 86 actual ELF GOT64 references, zero old form.
+A distinct first local attempt stopped before compilation due to the
+workspace guard and redundant named-toolchain download. The targeted
+existing Hosted constructor job now requires native tiny ELF + runtime
+preflight before the unchanged giant generated test, and uses large code
+model only for this isolated job. Hosted linker version and remaining
+relocations/binary size/actual giant link, ctor equivalence and SQL
+remain unverified; no global codegen change or OOM claim.

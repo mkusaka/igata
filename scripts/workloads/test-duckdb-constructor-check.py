@@ -46,6 +46,16 @@ class TestDiagnostic(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.single_threaded_mold_flags({conflict: '-C something-else'})
 
+    def test_large_code_model_is_explicit_and_conflicts_rejected(self):
+        env = {}
+        flags = check.single_threaded_mold_flags(env, True)
+        self.assertEqual(flags, ['-C','link-arg=-fuse-ld=mold','-C','link-arg=-Wl,--thread-count=1',
+                                 '-C','code-model=large'])
+        self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'),flags)
+        for conflict in ('RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS'):
+            with self.assertRaises(ValueError):
+                check.single_threaded_mold_flags({conflict:'-C code-model=small'}, True)
+
     def test_required_constructor_case_cannot_be_skipped(self):
         name = 'constructors_match_the_official_worker'
         summary = 'test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s\n'

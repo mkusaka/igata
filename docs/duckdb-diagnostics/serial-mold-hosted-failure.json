@@ -1,0 +1,50 @@
+{
+  "status": "actual_large_constructor_link_failed_not_executed",
+  "revision": "a94cef631ebb9d2000f844fab03f060ee487121ff15505cc4730bf2f67f75ac5",
+  "hosted": {
+    "run": 52991448298,
+    "job": 164074780282,
+    "conclusion": "failure",
+    "compact_artifact": {
+      "id": 18343705805,
+      "sha256": "55621cc2bbcc15ed8cf03d58cf1fb63910f2abd2131643704bafe247ad85fe57"
+    },
+    "raw_artifact": {
+      "id": 18342654366,
+      "sha256": "e1c24d0941c3f853b7cabf4542dd2027b6def995adff83af651ae0aeae9d823d"
+    },
+    "decoded_job_log_sha256": "42ea3ce584a6d915500cbe0ce57e336f0728abd7973d70a0a00cae4e92feaf22",
+    "inspect_job_succeeded": true,
+    "reference_and_generation_succeeded": true,
+    "execution_started": false
+  },
+  "linker": "mold 2.30.0",
+  "flags": [
+    "-C",
+    "link-arg=-fuse-ld=mold",
+    "-C",
+    "link-arg=-Wl,--thread-count=1"
+  ],
+  "actual_error": {
+    "relocation": "R_X86_64_GOTPCREL",
+    "symbol": "core::panicking::panic_bounds_check",
+    "displacement": 2147486789,
+    "valid_range": "[-2147483648,2147483648)",
+    "location": "generated igata-group240, f9644",
+    "observed_additional_tail_diagnostics": 32,
+    "exit_linker": 1,
+    "exit_cargo": 101
+  },
+  "resources": {
+    "elapsed_seconds": 2246.72,
+    "max_child_rss_kib": 15407616,
+    "disk_free_before": 90402111488,
+    "disk_free_after": 78605209600,
+    "memory_max": "max",
+    "memory_peak": 16225206272,
+    "oom_delta": 0,
+    "oom_kill_delta": 0
+  },
+  "classification": "observed x86_64 displacement-limited GOT relocation out of range; OOM not indicated by cgroup event deltas; no actual constructor or SQL execution",
+  "next_scope": "same pinned giant test after small generated ELF large-model preflight; current default codegen unchanged; success requires actual link and constructor oracle"
+}

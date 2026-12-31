@@ -10,6 +10,7 @@ from collections import deque
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import resource
@@ -107,12 +108,15 @@ def compact_diagnostic(message: str, head: int = 2400, tail: int = 13600) -> str
     return message[:head] + '\n[... omitted middle of diagnostic ...]\n' + message[-tail:]
 
 
-def single_threaded_mold_flags(env: dict[str, str]) -> list[str]:
+def single_threaded_mold_flags(env: dict[str, str], large_code_model: bool = False) -> list[str]:
     if env.get('RUSTFLAGS') or env.get('CARGO_ENCODED_RUSTFLAGS'):
         raise ValueError('targeted mold retry requires no preexisting Rust flags')
-    # Retain the repository Linux GNU linker selection, adding only the
-    # documented mold thread-count bound for this isolated build.
+    # Retain the repository Linux GNU linker and documented thread bound.
+    # The optional large model targets the observed x86_64 GOT displacement
+    # overflow in this generated giant test only, never normal compiler output.
     flags = ['-C', 'link-arg=-fuse-ld=mold', '-C', 'link-arg=-Wl,--thread-count=1']
+    if large_code_model:
+        flags += ['-C', 'code-model=large']
     env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(flags)
     return flags
 
@@ -161,9 +165,21 @@ def build(args: argparse.Namespace, work: Path, diagnostics: Path) -> int:
                CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_DEBUG='0')
     link = {'mode': 'normal Cargo config'}
     if args.mold_single_thread:
+        if args.large_code_model:
+            if sys.platform != 'linux' or platform.machine() != 'x86_64':
+                raise ValueError('large model diagnostic is limited to Linux x86_64')
+            rustc = subprocess.check_output(['rustc', '-Vv'], text=True)
+            if 'host: x86_64-unknown-linux-gnu' not in rustc:
+                raise ValueError('large model diagnostic requires native x86_64 GNU Rust')
+            models = subprocess.check_output(['rustc', '--print', 'code-models'], text=True)
+            if not any(line.strip() == 'large' for line in models.splitlines()):
+                raise ValueError('Rust compiler does not advertise large code model')
         link = {'mode': 'explicit mold, single linker thread',
-                'rustflags': single_threaded_mold_flags(env),
+                'rustflags': single_threaded_mold_flags(env, args.large_code_model),
                 'mold_version': subprocess.check_output(['mold', '--version'], text=True).strip()}
+        if args.large_code_model:
+            link['code_model'] = 'large'
+            link['rustc'] = rustc
         help_text = subprocess.check_output(['mold', '--help'], text=True)
         if '--thread-count' not in help_text:
             raise ValueError('installed mold does not advertise --thread-count')
@@ -247,12 +263,16 @@ def main() -> int:
     parser.add_argument('--stage', choices=['build', 'execute'], required=True)
     parser.add_argument('--mold-single-thread', action='store_true',
                         help='isolated link-resource diagnostic; retain actual guest test requirements')
+    parser.add_argument('--large-code-model', action='store_true',
+                        help='isolated native x86_64 GNU giant-link displacement diagnostic')
     parser.add_argument('--test-name', default='duckdb-constructors')
     parser.add_argument('--required-case', default='constructors_match_the_official_worker')
     parser.add_argument('--min-passed', type=int, default=7)
     args = parser.parse_args()
     if not re.fullmatch(r'[\w-]+', args.test_name) or args.min_passed < 1:
         parser.error('invalid test selection')
+    if args.large_code_model and (not args.mold_single_thread or args.stage != 'build'):
+        parser.error('large-code-model diagnostic requires build with explicit mold')
     work = args.work.resolve(strict=True)
     if not (work / 'guest/Cargo.toml').is_file():
         parser.error('missing prepared generated guest')

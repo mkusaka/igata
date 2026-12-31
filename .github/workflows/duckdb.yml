@@ -31,6 +31,7 @@ on:
       - scripts/workloads/test-duckdb-link-fixture.cjs
       - scripts/workloads/duckdb-constructors.rs
       - scripts/workloads/duckdb-constructor-check.py
+      - scripts/workloads/duckdb-large-model-preflight.py
       - scripts/workloads/test-duckdb-constructor-check.py
       - scripts/workloads/duckdb-init-host.rs
       - scripts/workloads/duckdb-loader-host.rs
@@ -113,6 +114,11 @@ jobs:
           cargo build --locked --release --bin igata
           archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
           curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
+      - name: Check actual small generated ELF large-model link and eight tests
+        run: |
+          python3 scripts/workloads/test-duckdb-constructor-check.py
+          python3 scripts/workloads/duckdb-large-model-preflight.py --igata-bin target/release/igata \
+            --work "$RUNNER_TEMP/duckdb-large-model-preflight"
       - name: Capture official fixture and emit constructor guest
         env:
           IGATA_BIN: target/release/igata
@@ -122,7 +128,7 @@ jobs:
           bash scripts/duckdb-wasm-abi.sh --prepare-constructors "$RUNNER_TEMP/duckdb-constructors" \
             "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz" | tee "$RUNNER_TEMP/duckdb-prepare.log"
       - name: Compile and link the generated constructor test
-        run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage build --mold-single-thread
+        run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage build --mold-single-thread --large-code-model
       - name: Execute the actual constructor test binary
         run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage execute
       - name: Preserve constructor stage diagnostics
@@ -131,6 +137,10 @@ jobs:
         with:
           name: duckdb-constructor-diagnostics
           path: |
+            ${{ runner.temp }}/duckdb-large-model-preflight/receipt.json
+            ${{ runner.temp }}/duckdb-large-model-preflight/**/diagnostics/*.json
+            ${{ runner.temp }}/duckdb-large-model-preflight/**/diagnostics/test.log
+            ${{ runner.temp }}/duckdb-large-model-preflight/**/diagnostics/build-errors.log
             ${{ runner.temp }}/duckdb-prepare.log
             ${{ runner.temp }}/duckdb-constructors/diagnostics/*.json
             ${{ runner.temp }}/duckdb-constructors/diagnostics/build-errors.log
@@ -143,6 +153,8 @@ jobs:
         with:
           name: duckdb-constructor-build-raw
           path: |
+            ${{ runner.temp }}/duckdb-large-model-preflight/**/diagnostics/cargo-build.jsonl
+            ${{ runner.temp }}/duckdb-large-model-preflight/**/diagnostics/cargo-build.stderr.log
             ${{ runner.temp }}/duckdb-constructors/diagnostics/cargo-build.jsonl
             ${{ runner.temp }}/duckdb-constructors/diagnostics/cargo-build.stderr.log
           if-no-files-found: ignore
