@@ -1,0 +1,184 @@
+{
+  "status": "fresh_tiny_only_actual_observer_and_original_oracle_pass",
+  "run_id": 53030576716,
+  "job_id": 164205703671,
+  "head_sha": "09002f3f35e9a08d39b8833a817fe5acfd6cf6cdfe649c8ca947445b331e2462",
+  "url": "https://github.com/mkusaka/igata/actions/runs/53030576716",
+  "job_conclusion": "success",
+  "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "materials_manifest_sha256": "ead5cb04c9fe250a54b43c6dbe111ceb3b14982d2451d9a1d1174c708553906c",
+  "decoded_job_log_sha256": "23df2d21a29a0ea247e61cc921c7f6985699d2cf8f622f4ee2eabdee6ad955e2",
+  "actual_observation": {
+    "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts",
+    "profile": "tiny",
+    "classification": "exact_observation_pass",
+    "accepted": true,
+    "facts": {
+      "build_verified": true,
+      "binary_identity": "verified",
+      "binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+      "binary_bytes": 2104720,
+      "format_verified": true,
+      "launch_attempted": true,
+      "launch_error": null,
+      "child_exit": 0,
+      "child_signal": null,
+      "guard": "none",
+      "wrapper_exit": 0,
+      "oracle_verified": true
+    },
+    "oracle": {
+      "status": "observed",
+      "raw_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+      "raw_bytes": 772,
+      "exact_case_summary": true,
+      "start_count": 1,
+      "summary_count": 1,
+      "summary": [
+        "ok",
+        8,
+        0,
+        0,
+        0,
+        0
+      ],
+      "passed": [
+        "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+        "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+        "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+        "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+        "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+        "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+        "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+        "generated_guest_calls_only_known_constructor_hooks"
+      ],
+      "failed": [],
+      "ignored": [],
+      "unknown_case_count": 0,
+      "duplicate_case": false,
+      "markers": {
+        "assertion": 0,
+        "assert_eq": 0,
+        "unwrap": 0,
+        "memory_mismatch": 0,
+        "panic": 0
+      }
+    },
+    "receipt_identities": {
+      "profile_receipt_sha256": "54f787a01bc2d2450bbd088d85ad116a58386fc12f85d9ee3de10f90cbad4464",
+      "build_receipt_sha256": "d631fdb8b4cc0075b6f89002c92ff75310dfd7ce3b67a3c332ea7ecd0da96a60"
+    },
+    "registered_event_invalid": false
+  },
+  "actual_final_compact": {
+    "status": "actual_opt_s_tiny_observer_passed",
+    "scope": "one fresh tiny-only native opt-s constructor observer validation; no giant generation/build/execute, production/default profile change or official oracle claim",
+    "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+    "profile": "s",
+    "tiny_target_cap_bytes": 2147483648,
+    "final_receipt_sha256": "198f81c283f9656d9588b24742c1ce3452de994c0a9b101d1ee13e0cdc662a34",
+    "tiny": {
+      "actual_library_count": 4,
+      "profile": {
+        "opt_level": "s",
+        "debuginfo": 0,
+        "debug_assertions": true,
+        "overflow_checks": true
+      },
+      "test_binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+      "test_binary_bytes": 2104720,
+      "oracle": {
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0,
+        "required_case": "generated_guest_calls_only_known_constructor_hooks",
+        "test_names": [
+          "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+          "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+          "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+          "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+          "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+          "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+          "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+          "generated_guest_calls_only_known_constructor_hooks"
+        ],
+        "log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+      },
+      "generated_manifest_sha256": "2b623af0a13f997e12d87b51565db71002d7639d239739ac3c425407c8aac974",
+      "actual_cargo_profile_receipt_sha256": "54f787a01bc2d2450bbd088d85ad116a58386fc12f85d9ee3de10f90cbad4464"
+    },
+    "official": null,
+    "stages": {
+      "compiler-build": {
+        "status": "accepted",
+        "exit": 0,
+        "reason": null,
+        "elapsed_s": 112.442,
+        "max_child_rss_kib": 1082288,
+        "disk_free_before": 90398703616,
+        "disk_free_after": 90229669888,
+        "watched_bytes_final": 176689152
+      },
+      "tiny-generate": {
+        "status": "accepted",
+        "exit": 0,
+        "reason": null,
+        "elapsed_s": 0.006,
+        "max_child_rss_kib": 7132,
+        "disk_free_before": 90229653504,
+        "disk_free_after": 90229383168,
+        "watched_bytes_final": 241664
+      },
+      "tiny-lock": {
+        "status": "accepted",
+        "exit": 0,
+        "reason": null,
+        "elapsed_s": 0.034,
+        "max_child_rss_kib": 80304,
+        "disk_free_before": 90229346304,
+        "disk_free_after": 90229334016,
+        "watched_bytes_final": 274432
+      },
+      "tiny-metadata": {
+        "status": "accepted",
+        "exit": 0,
+        "reason": null,
+        "elapsed_s": 0.066,
+        "max_child_rss_kib": 95980,
+        "disk_free_before": 90229329920,
+        "disk_free_after": 90229313536,
+        "watched_bytes_final": 274432
+      },
+      "tiny-build": {
+        "status": "accepted",
+        "exit": 0,
+        "reason": null,
+        "elapsed_s": 6.678,
+        "max_child_rss_kib": 295276,
+        "disk_free_before": 90229301248,
+        "disk_free_after": 90223185920,
+        "watched_bytes_final": 5971968
+      },
+      "tiny-execute": {
+        "status": "accepted",
+        "exit": 0,
+        "reason": null,
+        "elapsed_s": 0.068,
+        "max_child_rss_kib": 21424,
+        "disk_free_before": 90223177728,
+        "disk_free_after": 90223132672,
+        "watched_bytes_final": 5971968
+      }
+    }
+  },
+  "artifact": {
+    "id": 18357016452,
+    "size_in_bytes": 33333,
+    "digest": "sha256:8efe97f81c20726331a7466270d79f259ce4c4779083a070b8821b404048d96f",
+    "raw_inventory_files": 46,
+    "raw_inventory_bytes": 116486,
+    "content_accessed": false
+  },
+  "scope": "Actual fresh tiny only. Historical giant previous failed execute wrapper remains unknown child result; no giant input/generation/build/execute, binary upload, runtime/source adoption, SQL or native refinement claim. Raw public job log and artifact metadata only."
+}

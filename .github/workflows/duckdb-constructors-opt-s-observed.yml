@@ -1,0 +1,107 @@
+name: DuckDB actual giant constructor opt-s observed validation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/duckdb-constructors-opt-s-observed.yml']
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-constructors-opt-s-observed-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  constructors-opt-s:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout the isolated verification driver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout exact successful representative compiler and oracle source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          ref: a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+      - name: Validate exact preflight receipt and fail-closed profile/artifact checks
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/verification-evidence/duckdb-constructors-opt-s-observed-plan
+          observer=docs/verification-evidence/duckdb-execute-observer-wiring
+          (cd "$material" && sha256sum -c materials.sha256)
+          test "$(sha256sum "$observer/materials.sha256" | cut -d' ' -f1)" = ead5cb04c9fe250a54b43c6dbe111ceb3b14982d2451d9a1d1174c708553906c
+          (cd "$observer" && sha256sum -c materials.sha256)
+          test "$(sha256sum docs/verification-evidence/duckdb-observed-tiny-actual-success.json | cut -d' ' -f1)" = a0113684b136ee5b2d2a842768dd08a59ba5769cef4d907990b60959f6c02616
+          python3 -B scripts/workloads/test-duckdb-constructors-opt-s.py
+          python3 -B "$observer/test_wiring.py" "$GITHUB_WORKSPACE/source/scripts/workloads/duckdb-constructor-check.py" scripts/workloads/duckdb-constructors-opt-s.py
+      - name: Prepare the identical compiler toolchain and official pinned input
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+          sudo apt-get update -qq
+          sudo apt-get install -y mold binutils time
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          rustc -Vv | grep -F 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
+          rustc -Vv | grep -F 'host: x86_64-unknown-linux-gnu'
+          mold --version | grep -F 'mold 2.30.0'
+          test "$(node --version)" = v22.23.5
+          cargo fetch --locked
+          curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$RUNNER_TEMP/duckdb-opt-s-input-1.32.0.tgz"
+      - name: Guarded fresh compiler, opt-s tiny oracle, and one actual giant constructor attempt
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-constructors-opt-s-observed-plan/driver.py \
+            --source-root "$GITHUB_WORKSPACE/source" \
+            --igata-bin "$GITHUB_WORKSPACE/source/target/release/igata" \
+            --archive "$RUNNER_TEMP/duckdb-opt-s-input-1.32.0.tgz" \
+            --work "$RUNNER_TEMP/duckdb-constructors-opt-s"
+      - name: Check bounded diagnostic-only artifact inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYTHON'
+          import os, pathlib, stat
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'duckdb-constructors-opt-s'
+          assert root.is_dir() and not root.is_symlink()
+          logs=root/'logs'; paths=set(logs.rglob('*')) if logs.is_dir() else set()
+          for label in ('tiny','official'):
+              diag=root/label/'diagnostics'
+              for pattern in ('*.json','*.log','*.jsonl'):paths.update(diag.glob(pattern))
+          total=0;files=0
+          for p in paths:
+              assert not p.is_symlink() and p.resolve().is_relative_to(root.resolve())
+              if p.is_dir():continue
+              assert stat.S_ISREG(p.stat().st_mode)
+              total+=p.stat().st_size;files+=1
+          assert 0 < files <= 512 and total <= 25*1024**2
+          print(f'Bounded raw/structured receipt inventory: {files} files, {total} bytes')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('allowed=true\n')
+          PYTHON
+      - name: Preserve exact actual build, profile, resource and constructor receipts
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duckdb-constructors-opt-s-observed-receipts
+          path: |
+            ${{ runner.temp }}/duckdb-constructors-opt-s/logs/**
+            ${{ runner.temp }}/duckdb-constructors-opt-s/tiny/diagnostics/*.json
+            ${{ runner.temp }}/duckdb-constructors-opt-s/tiny/diagnostics/*.log
+            ${{ runner.temp }}/duckdb-constructors-opt-s/tiny/diagnostics/*.jsonl
+            ${{ runner.temp }}/duckdb-constructors-opt-s/official/diagnostics/*.json
+            ${{ runner.temp }}/duckdb-constructors-opt-s/official/diagnostics/*.log
+            ${{ runner.temp }}/duckdb-constructors-opt-s/official/diagnostics/*.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
