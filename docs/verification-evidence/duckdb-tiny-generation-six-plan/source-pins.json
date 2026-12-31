@@ -9,7 +9,8 @@
     "src/output.rs": "36e1a40c2918b2bb01b868c9450dfb6c4c205756d994f05cbb017f1b51f802b8",
     "scripts/workloads/duckdb-shard-preflight.py": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390",
     "scripts/workloads/duckdb-init-host.rs": "88836448ddecdabf8c37a7832414a5f9098f4e95ee9d568db4d435f7a16c8dff",
-    "scripts/workloads/duckdb-constructor-host.wat": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31"
+    "scripts/workloads/duckdb-constructor-host.wat": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31",
+    ".cargo/config.toml": "00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3"
   },
   "wat_files": {
     "host4": "d795ffbbf5adf1ba1e9ca880076a15fdac502fffa4721c4209bd531a7a4b7372",
@@ -22,5 +23,7 @@
   "historical_original_valid_wat_sha256": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31",
   "wasmparser_version": "0.264.0",
   "official_wasmparser_operators_blob": "15699630bc251eadc1eb2d4716b57c66f7342826",
-  "official_wasmparser_error_blob": "0e48f9646cf14f06d8b73b1052007dd6bda4fcba"
+  "official_wasmparser_error_blob": "0e48f9646cf14f06d8b73b1052007dd6bda4fcba",
+  "historical_mold_version": "mold 2.30.0",
+  "original_build_failure_receipt": "duckdb-tiny-generation-six-actual-build-failure.json"
 }

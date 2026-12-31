@@ -7,6 +7,16 @@ HERE=pathlib.Path(__file__).resolve().parent
 def check_materials():
     pins=json.loads((HERE/'source-pins.json').read_text())
     run.material_ok(pins)
+    assert pins['source_files']['.cargo/config.toml']=='00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3' and pins['historical_mold_version']=='mold 2.30.0'
+    workflow=(HERE/'workflow.yml').read_text()
+    assert workflow.count('sudo apt-get install -y mold binutils time')==1 and workflow.count("mold --version | grep -F 'mold 2.30.0'")==1 and pins['source_files']['.cargo/config.toml'] in workflow
+    assert run.build_failure_class(b"collect2: fatal error: cannot find 'ld'\n")=='linker_missing_marker'
+    assert run.build_failure_class(b"error: linker `mold` not found\n")=='linker_missing_marker'
+    assert run.build_failure_class(b"error: linking with `cc` failed: exit status: 1\n")=='linker_failure_marker'
+    assert run.build_failure_class(b"error: no matching package named `x` found\n")=='offline_resolution_marker'
+    assert run.build_failure_class(b"unknown /example/private\n")=='compiler_build_unclassified'
+    assert run.build_failure_class(b"\xff")=='diagnostic_decode_unaccepted'
+    assert run.build_failure_class(b"x"*(2*1024*1024+1))=='diagnostic_bound_unaccepted'
     host=(HERE/'host5.wat').read_text();bad=(HERE/'host4.wat').read_text()
     assert host.count('(param i32 i32 i32 i32 i32)')==1 and bad.count('(param i32 i32 i32 i32)')==1
     line='i32.const 1 i32.const 16 i32.const 4 i32.const 0 i32.const -1 call $integer'

@@ -57,6 +57,15 @@ def inventory(guest,m,name):
     expected=gate.EXPECTED_BINDINGS.get(name,{})
     require(wrappers==len(bindings)==len(expected) and len(dict(bindings))==len(bindings) and dict(bindings)==expected,'exact generated export index bindings')
     return count,gate.sha(json.dumps(rows,sort_keys=True,separators=(',',':')).encode()),gate.EXPECTED.get(name,()),total
+def build_failure_class(raw):
+    # Diagnostic only. Return a fixed enum; never include a raw line or token.
+    if type(raw) is not bytes or len(raw)>2*1024*1024:return 'diagnostic_bound_unaccepted'
+    try:text=raw.decode('utf-8','strict')
+    except UnicodeDecodeError:return 'diagnostic_decode_unaccepted'
+    if re.search(r"(?im)^(?:.*(?:collect2|cc|clang): (?:fatal )?error: (?:cannot find|cannot execute) [`'‘](?:ld|mold)[`'’]|error: linker [`'‘]mold[`'’] not found)\s*$",text):return 'linker_missing_marker'
+    if re.search(r"(?m)^error: linking with [`'‘][^\r\n]+[`'’] failed: exit status: [0-9]+\s*$",text):return 'linker_failure_marker'
+    if re.search(r"(?m)^error: no matching package named [^\r\n]+ found\s*$",text):return 'offline_resolution_marker'
+    return 'compiler_build_unclassified'
 def main():
     p=argparse.ArgumentParser()
     for n in ('source','work','out'):p.add_argument('--'+n,type=pathlib.Path,required=True)
@@ -69,6 +78,9 @@ def main():
         pre=source/'scripts/workloads/duckdb-shard-preflight.py'
         spec=importlib.util.spec_from_file_location('pinned_preflight',pre);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         require(m.MIN_DISK==20*1024**3 and m.MIN_MEM_KIB==4*1024**2 and m.CAP==2*1024**3 and m.PIN_RUST_COMMIT=='20ddd01716a87c0fcf06ae4752d85a4abc15bcdf','unchanged pinned guards')
+        stage='toolchain-mold'
+        mold=subprocess.check_output(['mold','--version'],text=True).strip()
+        require(mold.startswith(pins['historical_mold_version']) and pathlib.Path('/usr/bin/time').is_file(),'pinned historical compiler linker/time')
         rust=subprocess.check_output(['rustc','-Vv'],text=True);require('commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf' in rust and 'host: x86_64-unknown-linux-gnu' in rust and 'release: 1.100.1' in rust,'pinned rustc')
         compiler=source/'target/release/igata';require(not (source/'target').exists(),'fresh compiler target')
         env=m.actual_env();start_mem=m.memory()['events'];start_global=global_oom();start_cgroup=cgid();deadline=time.monotonic()+780
@@ -83,6 +95,14 @@ def main():
             resource();return ret
         stage='compiler-build'
         ret=step(stage,['cargo','build','--locked','--offline','--release','-j1','--bin','igata'],source/'target',m.CAP,600)
+        if ret['reason'] is not None or ret['exit']!=0:
+            er=private/(stage+'.stderr.log')
+            cls='missing_private_diagnostic'
+            if er.is_file() and not er.is_symlink():
+                require(digest(er)==ret['logs'][stage+'.stderr.log'],'compiler stderr identity')
+                cls=build_failure_class(er.read_bytes()) if er.stat().st_size<=2*1024*1024 else 'diagnostic_bound_unaccepted'
+            state['compiler_failure_observation']={'classification':cls,'stderr_sha256':ret['logs'].get(stage+'.stderr.log')}
+            compact('IGATA_DUCKDB_GENERATION_BUILD_DIAGNOSTIC ',state['compiler_failure_observation'])
         require(ret['reason'] is None and ret['exit']==0 and compiler.is_file() and not compiler.is_symlink() and os.access(compiler,os.X_OK),'fresh compiler build')
         binary_sha=digest(compiler);state['compiler_sha256']=binary_sha
         require((source/'Cargo.lock').is_file() and digest(source/'Cargo.lock')==pins['source_files']['Cargo.lock'],'compiler lock mutated')

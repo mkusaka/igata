@@ -1,11 +1,12 @@
 {
-  "status": "actual_in_memory_parser_and_source_only_checks_passed",
+  "status": "source_setup_correction_synthetic_controls",
+  "prior_generation_parser_unchanged": true,
   "synthetic_valid_rows": 6,
   "intended_refusals": 23,
+  "compiler_failure_marker_controls": 7,
+  "exact_historical_config_pin": "00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3",
+  "historical_mold2_30_0_required": true,
   "actual_compiler_executions": 0,
   "actual_native_executions": 0,
-  "runner_ast_accepted": true,
-  "exact_table_extension_checked": true,
-  "pinned_export_wrapper_shape_checked": true,
-  "scope": "Synthetic parser rows and fixed source shape only. Did not run actual compiler, guest, CI or actual mocked orchestration."
+  "scope": "Source-only and synthetic markers; full corrected on-disk reproducibility checked before activation."
 }

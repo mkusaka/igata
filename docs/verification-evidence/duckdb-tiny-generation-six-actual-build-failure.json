@@ -1,0 +1,46 @@
+{
+  "status": "actual_compiler_build_failed_no_generation_cases",
+  "run": 53049163495,
+  "job": 164267025781,
+  "head": "31924fbcee67684da92844aa9364ddb49fc98879e9ca0a5296f0a2f229239af6",
+  "actual": {
+    "compiler_build": {
+      "exit": 101,
+      "guard_clear": true,
+      "stage": "compiler-build",
+      "stderr_sha256": "6b17cf8ecf7961ce5e2eadfc0b55a8b2609bce87ea3298bbca26db10b8e1cbea",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "watched_bytes_final": 184320
+    },
+    "failure": {
+      "class": "ValueError",
+      "stage": "compiler-build"
+    },
+    "generation_cases_executed": 0,
+    "native_test_executed": false
+  },
+  "actual_compact_job_log_lines": [
+    "2026-12-31T22:33:55.2853375Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":101,\"guard_clear\":true,\"stage\":\"compiler-build\",\"stderr_sha256\":\"6b17cf8ecf7961ce5e2eadfc0b55a8b2609bce87ea3298bbca26db10b8e1cbea\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":184320}",
+    "2026-12-31T22:33:55.2863163Z IGATA_DUCKDB_GENERATION_FAILURE {\"class\":\"ValueError\",\"stage\":\"compiler-build\"}",
+    "2026-12-31T22:33:55.7986410Z SHA256 digest of uploaded artifact is 1152e1622a5e8c7d85848e9c8ac9192ca1e550c3223c31625ed49de6f41c756b",
+    "2026-12-31T22:33:56.1206934Z Artifact duckdb-tiny-generation-six-receipts successfully finalized. Artifact ID 18364671456",
+    "2026-12-31T22:33:56.1208863Z Artifact duckdb-tiny-generation-six-receipts has been successfully uploaded! Final size is 638 bytes. Artifact ID is 18364671456"
+  ],
+  "decoded_provider_job_log_sha256": "6560afdb6c37779420ec344985c5dac5e22dead99f746b2b2da5f791e252f3a7",
+  "artifact_metadata": {
+    "id": 18364671456,
+    "bytes": 638,
+    "sha256": "1152e1622a5e8c7d85848e9c8ac9192ca1e550c3223c31625ed49de6f41c756b",
+    "contents_accessed": false
+  },
+  "static_setup_defect": {
+    "historical_source_config_blob": "5e3630cc91a42a512bdaaf196e117474ca56f6a6c9ab41f364eb80e43c577613",
+    "config_sha256": "00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3",
+    "config_requires_mold": true,
+    "activated_workflow_installed_mold": false,
+    "prior_historical_standard_workflow_installed_and_checked_mold_2_30_0": true,
+    "actual_failure_cause_known": false
+  },
+  "official_giant_cause_known": false,
+  "production_changed": false
+}

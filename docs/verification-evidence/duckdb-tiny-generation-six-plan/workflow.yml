@@ -39,10 +39,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+          sudo apt-get update -qq
+          sudo apt-get install -y mold binutils time
           rustup toolchain install 1.100.1 --profile minimal
           rustup default 1.100.1
           rustc -Vv | grep -F 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
           rustc -Vv | grep -F 'host: x86_64-unknown-linux-gnu'
+          mold --version | grep -F 'mold 2.30.0'
+          printf '%s  %s\n' '00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3' .cargo/config.toml | sha256sum -c -
           cargo fetch --locked
       - name: Six tiny generation-only cases with private diagnostic gate
         working-directory: control
