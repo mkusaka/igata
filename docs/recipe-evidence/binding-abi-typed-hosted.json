@@ -1,0 +1,128 @@
+{
+  "status": "verified_fresh_typed_binding_and_native_capi_job",
+  "run_id": 53002826728,
+  "job_id": 164113178639,
+  "source_revision": "896ff8611aedcdad7114289dbd6cfe4a8ced593ba7a4bc01f33c643163c05630",
+  "decoded_job_log_sha256": "cb579186b9cc6d99d2ac440edaf482b5c21731a867e7e75c00f26a48d2c00912",
+  "artifact": {
+    "id": 18343829736,
+    "digest": "sha256:e2ad4fc4e8dbcbece5dd20bcbab5cf7eb557e2a68b7efd013eb09962ee9e57b1",
+    "size_bytes": 7706,
+    "expired": false
+  },
+  "recipe": {
+    "status": "verified_actual_generated_binding_fixture",
+    "case": "recipe",
+    "revision": "896ff8611aedcdad7114289dbd6cfe4a8ced593ba7a4bc01f33c643163c05630",
+    "compiler_sha256": "66f49c303d9c57e50027072f6092ac2b0f2cf77eec31cd7776caadc48e3bc2e6",
+    "stages": {
+      "build": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "args": [
+          "build",
+          "igata.toml",
+          "--locked"
+        ]
+      },
+      "test": {
+        "exit": 0,
+        "log_sha256": "a246cd3f2e38f3097f49e713422f3675465af6e94d677431a71622820b400b4c",
+        "args": [
+          "test",
+          "igata.toml",
+          "--locked"
+        ]
+      },
+      "package": {
+        "exit": 0,
+        "log_sha256": "66cead81ddf12f70a1fe9d57a8d621036702bb672eb28746d8a7c97d42734f48",
+        "args": [
+          "package",
+          "igata.toml",
+          "--locked"
+        ]
+      },
+      "data-as-slot": {
+        "exit": 101,
+        "log_sha256": "d25a8069e3ede43312fd8040b7a4a329f91911c25620ca2d68795ce669b462f1",
+        "source_sha256": "ef9ee1ef467d893799dec7ad55e53c3427478a809f071e9e5914032886db863c"
+      },
+      "slot-as-data": {
+        "exit": 101,
+        "log_sha256": "ed6e30474c36b1aa60a8c5b06a9728650d96516b1055e902e9b489169ce76fe7",
+        "source_sha256": "df864fe9a7cd5105d84bae8e56de5805ebfc5dbf79f4e03fe5be21ee5d392af6"
+      },
+      "wrong-signature": {
+        "exit": 101,
+        "log_sha256": "912746bf38ec7bf3278a90425c26b991a6bd56a9522d3c47dee0ccf3b7296e5e",
+        "source_sha256": "6f78152ad4ba982252b4c50ea33c5b172e2f0113b949de9d422fc6d2de92c3ad"
+      }
+    },
+    "source_sha256": {
+      "abi.c": "9ccafff9308596879d51c2b5530587279a34180803f5ed711412c057a1ffb822",
+      "abi.h": "fcce279cf031d43bda93bd3f1c6eda722aaa5f467ee8538a36986b1b02c6188f",
+      "smoke.rs": "1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce",
+      "igata.toml": "45cc7426786c43c62c4349d9f9b7aca16ddff9b1615a913f85b0a71fb1d6d7e5"
+    },
+    "lock_origin": "committed",
+    "actual_test": {
+      "passed": 2,
+      "failed": 0
+    },
+    "lock_sha256": "01861ad6354d04db9bb168e7f3ce804c3a967eab04e19ba49e9d26c30a2ebaec",
+    "lock_content": "{\n  \"api_sha256\": \"a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6\",\n  \"format\": 2,\n  \"git\": null,\n  \"igata\": \"0.1.0\",\n  \"inputs\": {\n    \"recipe/smoke.rs\": \"1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce\",\n    \"source/abi.c\": \"9ccafff9308596879d51c2b5530587279a34180803f5ed711412c057a1ffb822\",\n    \"source/abi.h\": \"fcce279cf031d43bda93bd3f1c6eda722aaa5f467ee8538a36986b1b02c6188f\"\n  },\n  \"recipe_sha256\": \"45cc7426786c43c62c4349d9f9b7aca16ddff9b1615a913f85b0a71fb1d6d7e5\",\n  \"revision\": null,\n  \"tool\": \"clang 23.1.6\",\n  \"wasm_sha256\": \"37e9987c6868a8f5916417d010b2cd5b362e89bedc5202c53507cda55c7682a4\"\n}\n",
+    "wasm_sha256": "37e9987c6868a8f5916417d010b2cd5b362e89bedc5202c53507cda55c7682a4",
+    "api_sha256": "a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6",
+    "package_sha256": "270a26f1ac17f8388568a50002d2f495845b2aed078e250e43525e24fe027dc1",
+    "package_members": [
+      "Cargo.lock",
+      "Cargo.toml",
+      "Cargo.toml.orig",
+      "LICENSE-IGATA",
+      "api.json",
+      "bom.cdx.json",
+      "igata.lock",
+      "src/bindings.rs",
+      "src/component_state.rs",
+      "src/data.bin",
+      "src/fibers.rs",
+      "src/gc.rs",
+      "src/lib.rs",
+      "src/part0.rs",
+      "src/runtime.rs",
+      "src/threads.rs",
+      "src/wasi.rs",
+      "tests/recipe_0.rs"
+    ],
+    "scope": "small generated C ABI wrappers with explicit aggregate shim, nullable data and function pointers, bytes/strings/RAII, typed i32 and i32-to-i32 function-table slots, array data pointer, three exact compile-fail controls; general signatures/aggregate values/native C++ ABI not claimed"
+  },
+  "capi": {
+    "status": "verified_actual_capi_memory_links",
+    "case": "capi",
+    "revision": "896ff8611aedcdad7114289dbd6cfe4a8ced593ba7a4bc01f33c643163c05630",
+    "compiler_sha256": "66f49c303d9c57e50027072f6092ac2b0f2cf77eec31cd7776caadc48e3bc2e6",
+    "stages": {
+      "actual_capi": {
+        "exit": 0,
+        "log_sha256": "27b13ea56ed0e20ffdcea20de88ca742329c7a107324c741204d1533ca2ea8e8",
+        "args": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "-j1",
+          "--test",
+          "c_api",
+          "guest_memory_exports_link_across_instances_and_charge_each_alias",
+          "--",
+          "--exact",
+          "--nocapture"
+        ]
+      }
+    },
+    "actual_c_and_cpp_link_and_run": true,
+    "scope": "selected actual C11/C++17 generated archive memory-import alias/identity/growth/quota fixture"
+  },
+  "scope": "Actual hosted recipe 2 tests and 3 intended compile failures, locked/package, native standalone C and C++ selected imported-memory case 1. No complete ABI/call signatures/ownership/general CI claim."
+}

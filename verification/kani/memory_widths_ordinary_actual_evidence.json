@@ -1,0 +1,48 @@
+{
+  "status": "ordinary_actual_passed",
+  "exit": 0,
+  "cases": {
+    "i32_8s": 1344,
+    "i32_8u": 1344,
+    "i32_16s": 1344,
+    "i32_16u": 1344,
+    "i64_8s": 1344,
+    "i64_8u": 1344,
+    "i64_16s": 1344,
+    "i64_16u": 1344,
+    "i64_32s": 1344,
+    "i64_32u": 1344,
+    "i64_full": 1344
+  },
+  "total_cases": 14784,
+  "memory_bytes": 65536,
+  "raw_and_typed_native_apis": true,
+  "ordinary_tree_packages": [
+    "memory-width-consumer",
+    "igata-guest"
+  ],
+  "symbolic_kani_status": "not established by this checker",
+  "ordinary_log_sha256": "13c4e79efaa35c3a6b9607c8b7ed46fcacc4673550b569a49f44e930c8633e6b",
+  "ordinary_tree_sha256": "7ae8d0fcf3f86523360cfe811cf23dc7cef4a79a7592fe9b555001aafda5e162",
+  "ordinary_generated_hashes": {
+    "src/part0.rs": "594f9b7a5fef5bca8588b93c3c20a59b932d52143b7ead7528abd86e0d4f46ec",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/lib.rs": "755e395a3687cc3387b1cbde7e94d114500afbd919cb9be40aea390975eab941",
+    "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+  },
+  "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+  "consumer_manifest_sha256": "42b155156e6cc9cd44bb2d840665eb304c3bbe83ca4adb16a76ce1bc039d9f2e",
+  "consumer_lock_sha256": "e18d83e9f72be7e29860bb59e426540dc069b22cdcf0b7fac9971516c179951f",
+  "consumer_source_sha256": "116400e9622e426b22fbf5f8906812be4fdffa4e952cea8ef1b532d72ae25e31",
+  "actual_ordinary_receipt_sha256": "1813a126f97fc43aa038c7f839cd77714440a7d56033eca847f858c872545105",
+  "exact_preparation_receipt_sha256": "d4098b245e6abb628475f9a0e48ecef50c57dded4863535a81d3ab3764691e9f",
+  "checker_sha256": "f1b026693bdc6cee4c4bf9dc8a67d7cb1c63c152462e26736f51da6577c56f91",
+  "resource_guard": {
+    "sample_log_sha256": "6a22222ea8cc81270182fde3265beba3e085667c0e3985d1464239cbb2454274",
+    "samples": 28,
+    "min_workspace_avail": 4510064640,
+    "min_tmp_avail": 4714123264,
+    "min_ram_avail": 8672559104,
+    "max_observed_scratch_bytes": 7794921
+  }
+}

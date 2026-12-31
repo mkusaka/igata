@@ -1,0 +1,113 @@
+name: Bounded actual memory widths (Kani)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/formal-kani-memory-widths.yml'
+      - 'verification/kani/memory_widths.py'
+      - 'verification/kani/memory_widths_harness.rs.in'
+      - 'verification/kani/check_ordinary_memory_widths.py'
+      - 'verification/kani/run.py'
+      - 'verification/kani/signed_rem.py'
+      - 'verification/verify_chain.py'
+      - 'verification/verify_control.py'
+      - 'verification/verify_memory_helpers.py'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+  pull_request:
+    paths:
+      - '.github/workflows/formal-kani-memory-widths.yml'
+      - 'verification/kani/memory_widths.py'
+      - 'verification/kani/memory_widths_harness.rs.in'
+      - 'verification/kani/check_ordinary_memory_widths.py'
+      - 'verification/kani/run.py'
+      - 'verification/kani/signed_rem.py'
+      - 'verification/verify_chain.py'
+      - 'verification/verify_control.py'
+      - 'verification/verify_memory_helpers.py'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kani-memory-width-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+jobs:
+  memory-width:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        op: [i32_8s, i32_8u, i32_16s, i32_16u, i64_8s, i64_8u, i64_16s, i64_16u, i64_32s, i64_32u, i64_full]
+    env:
+      CARGO_BUILD_JOBS: '1'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      PYTHONDONTWRITEBYTECODE: '1'
+      OP: ${{ matrix.op }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build exact ordinary pinned compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
+          rustc -Vv
+          cargo fetch --locked
+          cargo build --locked --offline --bin igata -j1
+      - name: Install isolated pinned Kani verifier
+        id: setup
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+        run: |
+          cargo install --locked --version 0.69.0 --root "$RUNNER_TEMP/kani-cli" kani-verifier
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          bundle="$RUNNER_TEMP/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            'https://github.com/model-checking/kani/releases/download/kani-0.69.0/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz' \
+            --output "$bundle"
+          printf '%s  %s\n' '1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35' "$bundle" | sha256sum --check
+          cargo kani setup --use-local-bundle "$bundle"
+          kani --version
+      - name: Verify exact memory-width artifact and all intentional mutations
+        id: kani
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+        run: |
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          python3 -B verification/kani/memory_widths.py --igata-bin target/debug/igata \
+            --compiler-source-revision "$GITHUB_SHA" --op "$OP" \
+            --output "$RUNNER_TEMP/kani-memory-width-$OP" --run-kani
+      - name: Exercise same ordinary generated full-page guest independently
+        if: ${{ always() && steps.setup.outcome == 'success' && steps.kani.outcome != 'skipped' }}
+        run: |
+          python3 -B verification/kani/check_ordinary_memory_widths.py "$RUNNER_TEMP/kani-memory-width-$OP"
+      - name: Preserve positive, negative, partial and ordinary receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kani-memory-width-${{ matrix.op }}
+          path: |
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/generation.json
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/kani_progress.json
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/kani_evidence.json
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/*/*.kani.log
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/*/*.kani.receipt.json
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/*/*.ordinary.log
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/*/*.rs
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/ordinary-guest-*.log
+            ${{ runner.temp }}/kani-memory-width-${{ matrix.op }}/ordinary-guest-evidence.json
+          if-no-files-found: warn
+          retention-days: 7

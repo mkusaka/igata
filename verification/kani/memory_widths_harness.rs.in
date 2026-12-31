@@ -1,0 +1,106 @@
+//! Exact emitted generic memory dispatcher and native method bodies,
+//! with a fixed-size memory/state projection for bounded model checking.
+#![allow(unused_variables, unused_mut, dead_code)]
+use std::convert::TryFrom;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trap { StackOverflow, Unreachable, FuelExhausted, MemoryOutOfBounds }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step { Return }
+pub const WIDE: bool = false;
+const WIDTH: usize = @WIDTH@;
+const LOAD_MASK: u64 = @LOAD_MASK@;
+const SIGN_BIT: u64 = @SIGN_BIT@;
+const TARGET_MASK: u64 = @TARGET_MASK@;
+const SIGNED: bool = @SIGNED@;
+pub struct Limits { fuel: u64 }
+pub struct Runtime { limits: Limits, memory: [u8; 16], globals: [u64; 2] }
+
+// @ADDRESS@
+impl Runtime {
+    pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
+        // @TICK_TAIL@
+    // @NATIVE_METHODS@
+}
+// @DISPATCH@
+
+fn same4(a:[u64;4],b:[u64;4])->bool {
+    a[0]==b[0] && a[1]==b[1] && a[2]==b[2] && a[3]==b[3]
+}
+fn same16(a:[u8;16],b:[u8;16])->bool {
+    (0..16).all(|i| a[i]==b[i])
+}
+// Independent little-endian bit-word model: preserve the exact
+// unmodified bytes and interpret the loaded low-width bit pattern.
+fn loaded(value:u64)->u64 {
+    let raw=value & LOAD_MASK;
+    if SIGNED && raw & SIGN_BIT != 0 {
+        raw | (TARGET_MASK ^ LOAD_MASK)
+    } else { raw }
+}
+fn memory_holds(address:u32,value:u64,fuel:u64,scratch:[u64;2],
+    memory:[u8;16],globals:[u64;2],mut hi:[u64;4],base:usize)->(bool,bool) {
+    let a=address as u64;
+    let v=value;
+    let mut x=[a,v,scratch[0],scratch[1]];
+    let original_x=x;
+    let original_hi=hi;
+    let mut expected_memory=memory;
+    let mut rt=Runtime {limits:Limits{fuel},memory,globals};
+    let result=@DISPATCH_CALL@(&mut rt,&mut x,&mut hi,0,base);
+    let expected=if fuel<5 {
+        (Err(Trap::FuelExhausted),fuel,original_x)
+    } else if a > (16-WIDTH) as u64 {
+        (Err(Trap::MemoryOutOfBounds),fuel-5,[a,v,a,v])
+    } else {
+        let pos=address as usize;
+        for i in 0..WIDTH {
+            expected_memory[pos+i]=(value>>(8*i)) as u8;
+        }
+        let word=loaded(value);
+        if fuel==5 { (Err(Trap::FuelExhausted),0,[a,v,word,v]) }
+        else { (Ok(Step::Return),fuel-6,[word,v,word,v]) }
+    };
+    (result==expected.0 && rt.limits.fuel==expected.1 && same4(x,expected.2)
+        && same16(rt.memory,expected_memory),
+     same4(hi,original_hi) && rt.globals[0]==globals[0] && rt.globals[1]==globals[1])
+}
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(64)]
+fn prove_memory_width() {
+    let address:u32=kani::any();
+    let value:u64=kani::any();
+    let fuel:u64=kani::any();
+    let fits=(address as u64) <= (16-WIDTH) as u64;
+    kani::cover!(fuel<5);
+    kani::cover!(fuel>=5 && !fits);
+    kani::cover!(fuel==5 && fits);
+    kani::cover!(fuel>=6 && fits);
+    kani::cover!(fuel>=6 && fits && value&SIGN_BIT!=0);
+    kani::cover!(fuel>=6 && fits && value&SIGN_BIT==0);
+    let (outcome,preserved)=memory_holds(address,value,fuel,kani::any(),kani::any(),
+        kani::any(),kani::any(),kani::any());
+    kani::assert(outcome,"igata_width_memory_outcome");
+    kani::assert(preserved,"igata_width_memory_unrelated");
+}
+#[cfg(test)]
+#[test]
+fn ordinary_wiring() {
+    let mut cases=0;
+    for address in [0,1,(16-WIDTH) as u32,(17-WIDTH) as u32,u32::MAX] {
+        for value in [0,1,0x7f,0x80,0xff,0x7fff,0x8000,0xffff,
+            0x7fff_ffff,0x8000_0000,0xffff_ffff,0x8000_0000_0000_0000,u64::MAX,
+            0x0123_4567_89ab_cdef] {
+            for fuel in 0..=7 {
+                let (outcome,preserved)=memory_holds(address,value,fuel,[9,11],
+                    [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+                    [13,17],[19,23,29,31],0);
+                assert!(outcome,"igata_width_memory_outcome");
+                assert!(preserved,"igata_width_memory_unrelated");
+                cases+=1;
+            }
+        }
+    }
+    assert_eq!(cases,560);
+    println!("memory width ordinary wiring: {cases} cases pass");
+}

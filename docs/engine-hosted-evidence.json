@@ -1,0 +1,17 @@
+{
+  "status": "verified_actual_generated_engine_fixture",
+  "revision": "6a62d2e5930edeb3379a4a268ddf350576d9af718444e7a1e9a020caa42cc413",
+  "run_id": 53001448802,
+  "job_id": 164108416535,
+  "raw_job_log_sha256": "46ba2dbdcf6a255763e08abeba2c761823337c45d93bec903087f01a28f82ee9",
+  "script": "IGATA_LARGE_JOBS=2 bash scripts/engine.sh",
+  "input_sha256": "241ba628850a3885b10996b359b454cbda580346a896086f53420b6b69069d66",
+  "test": "evaluates_source_during_initialization",
+  "passed": 1,
+  "failed": 0,
+  "ignored": 0,
+  "actual_test_elapsed_seconds": 0.99,
+  "compiler_test_profile_report": "3m56s",
+  "migration_gate": "success",
+  "scope": "Pinned StarlingMonkey embedding generated Rust initialization and JavaScript source evaluation; not general native engine or full SpiderMonkey conformance."
+}
