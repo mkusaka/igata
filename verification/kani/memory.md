@@ -18,7 +18,13 @@ The initial preparation below used both the previously verified ordinary
 compiler and a local specialized-runtime candidate. For each, one ordinary
 wiring test with 160 finite address/value/fuel cases passed and the two
 mutations were each rejected with exit 101. These finite wiring tests are
-**not** Kani verification. Actual Hosted bounded proof remains required.
+**not** Kani verification. The first Hosted memory attempt (run 52983395049, job 164047823846)
+failed compilation because the standalone verifier's older prelude did
+not bring `TryFrom` into scope (E0599). The proof harness now imports
+the existing standard trait explicitly, preserving all extracted
+executable bodies, and checks wiring under both Rust editions 2015 and
+2024. Actual Hosted bounded proof remains required; the compilation
+failure is not a proof.
 The native cancel/deadline polling prefix, arbitrary-size memory,
 module/link/execute refinement and the complete compiler remain outside
 the model. No ordinary Cargo dependency or runtime overhead is introduced.

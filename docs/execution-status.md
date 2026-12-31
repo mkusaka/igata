@@ -665,8 +665,16 @@ explicit unwind 64 and no external polling/real link/execute refinement.
 is not an actual Kani model check. The existing Kani workflow now runs
 this third isolated check independently after setup; the old generic
 source remains the current main until a distinct candidate passes its
-ordinary, proof and performance acceptance. Record the solver result
-against its exact selected generated variant before expanding coverage.
+ordinary, proof and performance acceptance. The [initial memory Kani
+step](https://github.com/mkusaka/igata/actions/runs/52983395049/job/164047823846)
+failed to compile because the standalone older-edition harness lacked
+`std::convert::TryFrom`; chain and optimizer checks passed separately.
+Artifact 18336069296 records this compile failure, not a memory proof.
+The f6d6dfc harness-only import preserves exact native bodies and now
+passes ordinary Rust2015 and 2024 finite wiring for both variants (four
+160-case successes and eight expected negative exits101). New actual
+bounded model check is required; record the solver result against its
+exact selected generated variant before expanding coverage.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

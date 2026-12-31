@@ -81,14 +81,17 @@ def generate(args):
     (output/"generation.json").write_text(json.dumps(evidence,indent=2)+"\n")
     print(json.dumps(evidence,indent=2))
     for name in candidates:
-        binary=output/f"{name}.test"
-        subprocess.run(["rustc","--edition=2024","--test",str(output/f"{name}.rs"),"-o",str(binary)],check=True,timeout=60)
-        proc=subprocess.run([str(binary)],text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
-        (output/f"{name}.ordinary.log").write_text(proc.stdout)
-        expected=0 if name=="positive" else 101
-        if proc.returncode!=expected or (expected and "igata_memory_dispatch_outcome" not in proc.stdout):
-            raise RuntimeError("ordinary finite wiring smoke failed unexpected reason")
-        print(proc.stdout,end="")
+        # Test both the real guest edition and a standalone pre-2021 prelude.
+        # Kani's standalone compiler did not import TryFrom by default.
+        for edition,log_label in (("2024","ordinary"),("2015","standalone2015")):
+            binary=output/f"{name}.{edition}.test"
+            subprocess.run(["rustc",f"--edition={edition}","--test",str(output/f"{name}.rs"),"-o",str(binary)],check=True,timeout=60)
+            proc=subprocess.run([str(binary)],text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+            (output/f"{name}.{log_label}.log").write_text(proc.stdout)
+            expected=0 if name=="positive" else 101
+            if proc.returncode!=expected or (expected and "igata_memory_dispatch_outcome" not in proc.stdout):
+                raise RuntimeError(f"{edition} finite wiring smoke failed unexpected reason")
+            print(proc.stdout,end="")
     return evidence
 
 def verify(args,evidence):

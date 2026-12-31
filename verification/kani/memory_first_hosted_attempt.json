@@ -1,0 +1,13 @@
+{
+  "status": "compile_failed_not_verified",
+  "head_sha": "216ac5230e96291b612695272ef416c07629a61737ede2740bc4ef5f86151477",
+  "run_id": 52983395049,
+  "job_id": 164047823846,
+  "artifact_id": 18336069296,
+  "artifact_sha256": "6942f6ff7cb22d99d8f63c290ae7e3c67fce6bc1ecdf2acf77487016ba649637",
+  "chain_and_optimizer_steps": "success",
+  "memory_step": "failure",
+  "compiler_exit": 101,
+  "error": "E0599 missing TryFrom trait in standalone prelude",
+  "remediation": "explicit trait import in proof-only template; ordinary wiring checked with 2015 and 2024 editions; no change to actual extracted bodies or model-check assertions"
+}

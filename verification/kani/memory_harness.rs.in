@@ -1,5 +1,7 @@
 //! Bounded model of the actual emitted memory dispatcher and native helpers.
 #![allow(unused_variables, unused_mut, dead_code)]
+// Standalone Kani may compile without the Rust 2021/2024 prelude.
+use std::convert::TryFrom;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trap { StackOverflow, Unreachable, FuelExhausted, MemoryOutOfBounds }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
