@@ -1,0 +1,143 @@
+{
+  "status": "verified_exact_opaque_equivalence_bridge_and_ordinary_whole_vector_negative",
+  "scope": "Opaque pre/post predicates proved exactly equivalent to original ordinary all-lanes non-NaN admissibility and whole-vector equality. Calling unchanged full generalized theorem establishes wrapped property, admitted output witness and concrete zero-vector nonvacuity separately verified. The false ordinary whole-vector inequality is rejected at the exact wrapped predicate; earlier transparent arbitrary and concrete negative rlimit results remain unaccepted, not counted.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    }
+  },
+  "base_verified_obligations": 418,
+  "base_historical_receipt": "verification/wasm_simd_float_unique_evidence.json",
+  "new_verified_obligations": 5,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_unique_ordinary.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_unique_ordinary.rs"
+    ],
+    "sha256": "1e7b8c13bc0baa95faedd05542d8c79186196b5720afe67bac8a02749873ed53",
+    "verified": 423,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "1ec01435675171b4707e1ef0a7bc3dea3c8a9f1edf2532279516c7289efb27a5"
+  },
+  "negative_acceptance": "exit1 one exact intended false postcondition, zero unrelated, no rlimit/timeout/unknown",
+  "negative_intended_rejections_total": 1,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_unique_ordinary_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_unique_ordinary_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_unique_ordinary_negative.rs"
+      ],
+      "sha256": "c04e96cb6a4d33b372891a515b9e5ccb4a9967e115c9d64620f4a18f78fa5bc9",
+      "verified": 423,
+      "errors": 1,
+      "exit": 1,
+      "log_sha256": "914988ef2391c4eec1e2efe91bd3a216caadce4db9bc835ee8d85e47333d05fc",
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 1,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false,
+  "whitespace_only_exact_reverification": {
+    "old_source_sha256": "9dd7cab94a2109d262e6ef7fdc78e09143fd644421a103db236547fc2d395df0",
+    "new_source_sha256": "1e7b8c13bc0baa95faedd05542d8c79186196b5720afe67bac8a02749873ed53",
+    "single_trailing_space_removed": true,
+    "old_bytes": 3283,
+    "new_bytes": 3282,
+    "prior_verified_receipt_sha256": "f91fb63c4ddf1d0615aeaacee05c21fbb7c960bd53d4c25e9a038ba26f951979",
+    "negative_unchanged_sha256": "c04e96cb6a4d33b372891a515b9e5ccb4a9967e115c9d64620f4a18f78fa5bc9",
+    "status": "verified_positive_and_strict_negative",
+    "prior_patch_sha256": "55bd3c800430774671068ec1d3986ccab8358825a037b1d94b833fdd54566b9e",
+    "prior_source_and_receipt_retained": true,
+    "actual_new_positive": {
+      "verified": 423,
+      "errors": 0,
+      "exit": 0,
+      "log_sha256": "1ec01435675171b4707e1ef0a7bc3dea3c8a9f1edf2532279516c7289efb27a5"
+    },
+    "actual_new_negative": {
+      "verified": 423,
+      "errors": 1,
+      "exit": 1,
+      "intended": 1,
+      "other_errors": 0,
+      "log_sha256": "914988ef2391c4eec1e2efe91bd3a216caadce4db9bc835ee8d85e47333d05fc"
+    }
+  }
+}
