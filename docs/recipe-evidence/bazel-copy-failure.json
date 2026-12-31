@@ -1,0 +1,27 @@
+{
+  "scope": "actual pinned Bazel local bootstrap succeeded; nofetch locked replay analysed and reported target build success, then recipe-owned guest output copy failed before Rust integration test or package",
+  "hosted": {
+    "run": 52990942582,
+    "job": 164073122723,
+    "conclusion": "failure",
+    "artifact": {
+      "id": 18338904718,
+      "digest": "sha256:153909181fb95ec87da3143f9e5428238998948d45c54edf169f18bb8ef7846d",
+      "size_in_bytes": 2707,
+      "expired": false
+    },
+    "evidence_source": "actual decoded Hosted job log and artifact metadata"
+  },
+  "revision": "a303052ccc5ca056d1f8e302e3043be169b9fb99f24cd97abc1787b22811a94a",
+  "bazel_version": "7.6.1",
+  "sdk_and_binary_sha256_verified": true,
+  "actual_locked_replay_log": [
+    "Bazel local repository cache replay (--nofetch; repository downloads disabled)",
+    "INFO: Analyzed target //:guest (6 packages loaded, 10 targets configured).",
+    "INFO: Build completed successfully, 1 total action"
+  ],
+  "diagnostic": "cp: cannot create regular file '<generated guest.wasm>': Permission denied",
+  "exit": 1,
+  "actual_rust_test_package": "not executed",
+  "next": "atomic writable regular temporary output then rename only the generated guest; preserve rc/download/no-fetch constraints, no broad permission change"
+}

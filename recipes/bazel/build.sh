@@ -17,6 +17,13 @@ fi
 bazel --ignore_all_rc_files --batch --output_user_root="$root/bazel-root" build "$@" \
     --jobs=1 --spawn_strategy=local --action_env=IGATA_CC="$CC" --action_env=SOURCE_DATE_EPOCH=0 //:guest
 bin="$(bazel --ignore_all_rc_files --batch --output_user_root="$root/bazel-root" info "$@" bazel-bin)"
-cp "$bin/guest.wasm" "$root/guest.wasm"
+# Bazel outputs may be read-only. Copy to a fresh regular file in the
+# recipe-owned generated output directory and atomically replace only the
+# generated guest, without changing permissions of Bazel or source trees.
+tmp=$(mktemp "$root/guest.wasm.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+cp -- "$bin/guest.wasm" "$tmp"
+mv -f -- "$tmp" "$root/guest.wasm"
+trap - EXIT
 # This marker is written only after a successful local build and copy.
 : > "$root/local-repositories-ready"
