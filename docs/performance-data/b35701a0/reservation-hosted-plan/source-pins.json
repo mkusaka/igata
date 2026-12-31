@@ -1,0 +1,19 @@
+{
+  "baseline_tree": "8608c2a5ee10ffe8a6a306305e19135ee79888d29564337a01b4442024aa809e",
+  "diagnostic_tree": "201273afd2b9813c99b5e1e050fcf809bcd65407fafcef1909e0492773c7387f",
+  "local_baseline": "cbcbf190a481763f94cfab7f6edf4b97124802613db2b14002ea51c06b043ee8",
+  "local_diagnostic": "e2bccea8435ce31d336eaf45a24a3240acabb93214d02caa52e99ac0fe151ff9",
+  "local_normal": "8754d0dff92fae6e0e11df8f54a6a833eaa68532c366366b01c9e8f4024206ea",
+  "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "normal_tree": "41c3c68c0b94c63c7e0189f20f893f0b20eda578e59654241eb6d6563bf1bc25",
+  "patch_sha256": {
+    "diagnostic.patch": "d79c4716bdab8ccb9030ece7ac9f8c5b7156dbe7eadbf6dfe411c399cd05eae8",
+    "normal.patch": "fd57f4f942f045831e06e39cc5b18210531a30889631671b118161d46ee483d8"
+  },
+  "remote_baseline": "08c36c89b8581e512c31e3142783d6742d5209df3557cdcfe8350fcb6df282ab",
+  "source_scope": [
+    "src/lib.rs",
+    "src/lower.rs",
+    "src/reservation_probe.rs"
+  ]
+}

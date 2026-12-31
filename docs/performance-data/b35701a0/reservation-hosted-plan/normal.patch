@@ -1,0 +1,56 @@
+diff --git a/src/lower.rs b/src/lower.rs
+index b2ae6ba0b27846d5413e00540374622b89219103e3f9d356da50fffe461466ef..6f97e27149796de21396c9b334d0e9b2358a0e79e9eac1453bb625007fd661c3 100644
+--- a/src/lower.rs
++++ b/src/lower.rs
+@@ -125,0 +126,45 @@ pub(super) struct Lowered {
++// Reserve the exact additional text for the unsplit dispatcher in one
++// allocation request. The formatter otherwise appends the body and tail
++// separately; a tail that exceeds the last grown capacity can double it.
++fn append_loop_dispatch(out: &mut String, code: &str) -> Res<()> {
++    const PREFIX: &str = "loop{match pc{";
++    const SUFFIX: &str = "_=>return Err(Trap::Unreachable)}}}\n";
++    let additional = PREFIX
++        .len()
++        .checked_add(code.len())
++        .and_then(|n| n.checked_add(SUFFIX.len()))
++        .ok_or("generated dispatcher length overflow")?;
++    // Like ordinary String writes, reserve_exact retains the standard
++    // allocator behavior for allocation failure. The checked expression
++    // above avoids arithmetic overflow before the allocation request.
++    out.reserve_exact(additional);
++    out.push_str(PREFIX);
++    out.push_str(code);
++    out.push_str(SUFFIX);
++    Ok(())
++}
++
++#[test]
++fn reserve_exact_dispatch_matches_original_formatter_bytes() {
++    for (head, code) in [
++        (String::new(), String::new()),
++        (
++            "prefix{".to_owned(),
++            "0=>{return Ok(Step::Done)},".to_owned(),
++        ),
++        ("日本語{".repeat(32), "arm_日本語=>{\n},".repeat(257)),
++        ("header".repeat(20), "0=>{rt.tick(1)?;},".repeat(2049)),
++    ] {
++        let mut expected = head.clone();
++        writeln!(
++            expected,
++            "loop{{match pc{{{code}_=>return Err(Trap::Unreachable)}}}}}}"
++        )
++        .unwrap();
++        let mut actual = head;
++        append_loop_dispatch(&mut actual, &code).unwrap();
++        assert_eq!(actual.as_bytes(), expected.as_bytes());
++        assert!(actual.capacity() >= actual.len());
++    }
++}
++
+@@ -1355,4 +1400 @@ pub(super) fn lower(
+-        writeln!(
+-            s,
+-            "loop{{match pc{{{code}_=>return Err(Trap::Unreachable)}}}}}}"
+-        )?;
++        append_loop_dispatch(&mut s, &code)?;

@@ -1,0 +1,83 @@
+# INERT TEMPLATE: only the integrator may register this as
+# .github/workflows/performance-reservation.yml and request one run.
+name: Reservation diagnostic only
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ['.github/workflows/performance-reservation.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reservation-diagnostic-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    name: Same-runner reservation phase observations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RUSTUP_TOOLCHAIN: '1.101.0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_BUILD_JOBS: '1'
+    steps:
+      - name: Checkout experiment materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: experiment
+      - name: Checkout immutable comparison base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: '08c36c89b8581e512c31e3142783d6742d5209df3557cdcfe8350fcb6df282ab'
+          path: baseline
+      - name: Verify official pinned tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/igata-reservation-evidence" "$RUNNER_TEMP/igata-reservation-mold"
+          timeout 180s rustup toolchain install 1.101.0 --profile minimal
+          rustc -Vv
+          cargo --version
+          curl --fail --show-error --silent --location --retry 3 --max-time 120 --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            'https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz' \
+            --output "$RUNNER_TEMP/igata-reservation-mold.tar.gz"
+          printf '%s  %s\n' '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d' "$RUNNER_TEMP/igata-reservation-mold.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/igata-reservation-mold.tar.gz" -C "$RUNNER_TEMP/igata-reservation-mold"
+          mold_dir="$RUNNER_TEMP/igata-reservation-mold/mold-3.1.0-x86_64-linux/bin"
+          printf '%s  %s\n' '552ce17739dc46c89f092a37b61bd38caa98305d80b3abdd8a0fde6aef58b5cc' "$mold_dir/mold" | sha256sum --check
+          "$mold_dir/mold" --version
+          printf '%s\n' "$mold_dir" >> "$GITHUB_PATH"
+      - name: Actual clean reference and probe builds; paired diagnostics and separate mapping samples
+        shell: bash
+        run: |
+          set -euo pipefail
+          materials="$GITHUB_WORKSPACE/experiment/docs/performance-data/b35701a0/reservation-hosted-plan"
+          PYTHONDONTWRITEBYTECODE=1 python3 "$materials/run.py" \
+            --baseline-source "$GITHUB_WORKSPACE/baseline" \
+            --materials "$materials" \
+            --scratch "$RUNNER_TEMP/igata-reservation-scratch" \
+            --out "$RUNNER_TEMP/igata-reservation-evidence"
+      - name: Check bounded artifact size
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/igata-reservation-evidence"
+          test -d "$directory"
+          bytes="$(find "$directory" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$bytes" -le 8388608
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve bounded diagnostic evidence even on failure
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reservation-diagnostic-evidence
+          path: ${{ runner.temp }}/igata-reservation-evidence/
+          if-no-files-found: warn
+          retention-days: 7

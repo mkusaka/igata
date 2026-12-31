@@ -1,0 +1,303 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 660f0601bb496cd420da17d7c637d5e4a6e9d30b7bbcc07b25e2f5d8ce6d7f62..cb42127b5eef8dd341dec656d642ab20422982232ff55f2194e6ca73d09ac281 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -667,0 +668 @@ mod output;
++mod reservation_probe;
+@@ -672,0 +674,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    let probe = reservation_probe::Probe::new()?;
++    probe.note("emit_start", None, serde_json::json!({}));
+@@ -701,0 +705,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note(
++        "after_input_read",
++        None,
++        serde_json::json!({"wasm_len":bytes.len(),"wasm_capacity":bytes.capacity()}),
++    );
+@@ -745,0 +754,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note(
++        "after_input_decode",
++        None,
++        serde_json::json!({"wasm_len":bytes.len(),"wasm_capacity":bytes.capacity()}),
++    );
+@@ -746,0 +760,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note("after_module_parse", None, serde_json::json!({
++        "body_count":bodies.len(),"body_capacity":bodies.capacity(),"body_slot_size":std::mem::size_of::<Body>(),
++        "data_len":m.data.len(),"data_capacity":m.data.capacity(),"func_count":m.funcs.len(),"func_capacity":m.funcs.capacity(),
++        "types":m.types.len(),"exports":m.exports.len(),"init_len":m.init.len(),"init_capacity":m.init.capacity(),
++        "table_init_len":m.table_init.len(),"table_init_capacity":m.table_init.capacity()}));
+@@ -759,0 +778,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note(
++        "after_private_validation",
++        None,
++        serde_json::json!({"body_count":bodies.len()}),
++    );
+@@ -811,0 +835,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note(
++        "after_metadata",
++        None,
++        serde_json::json!({"hot_count":m.hot.len(),"exports":m.exports.len()}),
++    );
+@@ -825,0 +854,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note("schedule", None, serde_json::json!({"jobs":jobs,"requested_jobs":o.jobs,"body_count":bodies.len(),
++        "encoded_body_bytes":bodies.iter().fold(0usize,|n,(_,b)|n.saturating_add(b.as_bytes().len()))}));
+@@ -1257,0 +1288 @@ native-simd=[]
++    probe.note("before_plan",None,serde_json::json!({"root_len":root.len(),"root_capacity":root.capacity(),"support_len":support.len(),"support_capacity":support.capacity(),"operator_counts_capacity":operator_counts.capacity(),"direct_capacity":direct.capacity()}));
+@@ -1258,0 +1290 @@ native-simd=[]
++    probe.note("after_plan",None,serde_json::json!({"plan_count":plan.len(),"plan_capacity":plan.capacity(),"live_slots":plan.iter().filter(|e|e.is_some()).count()}));
+@@ -1347,0 +1380 @@ native-simd=[]
++    probe.note("before_lower_all",None,serde_json::json!({"body_count":bodies.len(),"root_len":root.len(),"root_capacity":root.capacity(),"inline_capacity":m.inline.capacity(),"support_len":support.len(),"support_capacity":support.capacity()}));
+@@ -1367,0 +1401 @@ native-simd=[]
++    let mut probe_batch = 0usize;
+@@ -1368,0 +1403,5 @@ native-simd=[]
++        probe.note(
++            "before_lower_batch",
++            Some(probe_batch),
++            serde_json::json!({"remaining":iter.len()}),
++        );
+@@ -1373 +1412 @@ native-simd=[]
+-                    lower::lower(&m, f, b, &bytes, false, operator_capacity)?;
++                    lower::lower(&m, f, b, &bytes, false, operator_capacity, &probe)?;
+@@ -1379 +1418 @@ native-simd=[]
+-            lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)
++            lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity, &probe)
+@@ -1380,0 +1420,13 @@ native-simd=[]
++        let (retained_len, retained_capacity) =
++            outputs.iter().fold((0usize, 0usize), |sum, lowered| {
++                std::iter::once(&lowered.function)
++                    .chain(lowered.shared_leaf.iter())
++                    .chain(lowered.groups.iter())
++                    .fold(sum, |(len, cap), text| {
++                        (
++                            len.saturating_add(text.len()),
++                            cap.saturating_add(text.capacity()),
++                        )
++                    })
++            });
++        probe.note("after_lower_batch",Some(probe_batch),serde_json::json!({"result_count":outputs.len(),"retained_code_len":retained_len,"retained_code_capacity":retained_capacity}));
+@@ -1436,0 +1489,2 @@ native-simd=[]
++        probe.note("after_emit_batch",Some(probe_batch),serde_json::json!({"remaining":iter.len(),"root_len":root.len(),"root_capacity":root.capacity(),"support_capacity":support.capacity()}));
++        probe_batch += 1;
+@@ -1437,0 +1492,5 @@ native-simd=[]
++    probe.note(
++        "after_lower_all",
++        None,
++        serde_json::json!({"batch_count":probe_batch}),
++    );
+@@ -1556,0 +1616,5 @@ native-simd=[]
++    probe.note(
++        "before_commit",
++        None,
++        serde_json::json!({"files":files.len()}),
++    );
+@@ -1557,0 +1622,5 @@ native-simd=[]
++    probe.note(
++        "after_commit",
++        None,
++        serde_json::json!({"files":files.len()}),
++    );
+diff --git a/src/lower.rs b/src/lower.rs
+index 6f97e27149796de21396c9b334d0e9b2358a0e79e9eac1453bb625007fd661c3..b06e8738feb27efc9eb4c667f0db62c7547b08175d98312754fd33c2425114c0 100644
+--- a/src/lower.rs
++++ b/src/lower.rs
+@@ -321,0 +322 @@ pub(super) fn lower(
++    probe: &crate::reservation_probe::Probe,
+@@ -1400 +1401,11 @@ pub(super) fn lower(
+-        append_loop_dispatch(&mut s, &code)?;
++        let header_len = s.len();
++        let header_capacity = s.capacity();
++        if probe.reserve() {
++            append_loop_dispatch(&mut s, &code)?;
++        } else {
++            writeln!(
++                s,
++                "loop{{match pc{{{code}_=>return Err(Trap::Unreachable)}}}}}}"
++            )?;
++        }
++        probe.record(header_len, header_capacity, &code, &s);
+diff --git a/src/reservation_probe.rs b/src/reservation_probe.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..7abd36769e3b89d0eb6a2fcbf07d7b53a7c320e9342f4b39d16441eeed353af8
+--- /dev/null
++++ b/src/reservation_probe.rs
+@@ -0,0 +1,181 @@
++//! Diagnostic-only exact-dispatch reservation phase observations. Do not ship.
++use serde_json::{Value, json};
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::time::Instant;
++
++pub(super) struct Probe {
++    started: Instant,
++    reserve: bool,
++    observe_smaps: bool,
++    // Observations at the existing unsplit append boundary, not allocations
++    // attributed to the allocator. The same counters run in both modes.
++    append_totals: [AtomicUsize; 7],
++    final_slack_max: AtomicUsize,
++}
++
++impl Probe {
++    pub(super) fn new() -> crate::Res<Self> {
++        let reserve = match std::env::var("IGATA_RESERVATION_PROBE")?.as_str() {
++            "baseline" => false,
++            "reserve" => true,
++            _ => return Err("IGATA_RESERVATION_PROBE must be baseline or reserve".into()),
++        };
++        Ok(Self {
++            started: Instant::now(),
++            reserve,
++            observe_smaps: std::env::var("IGATA_RESERVATION_SMAPS").ok().as_deref() == Some("1"),
++            append_totals: std::array::from_fn(|_| AtomicUsize::new(0)),
++            final_slack_max: AtomicUsize::new(0),
++        })
++    }
++
++    pub(super) fn reserve(&self) -> bool {
++        self.reserve
++    }
++
++    pub(super) fn record(
++        &self,
++        header_len: usize,
++        header_capacity: usize,
++        code: &String,
++        result: &String,
++    ) {
++        for (counter, value) in self.append_totals.iter().zip([
++            1,
++            header_len,
++            header_capacity,
++            code.len(),
++            code.capacity(),
++            result.len(),
++            result.capacity(),
++        ]) {
++            let _ = counter.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
++                Some(old.saturating_add(value))
++            });
++        }
++        self.final_slack_max.fetch_max(
++            result.capacity().saturating_sub(result.len()),
++            Ordering::Relaxed,
++        );
++    }
++
++    pub(super) fn note(&self, phase: &str, batch: Option<usize>, extra: Value) {
++        let elapsed_ns = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
++        let proc_status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
++        let metric = |key: &str| -> Option<u64> {
++            proc_status.lines().find_map(|line| {
++                line.strip_prefix(key)?
++                    .split_whitespace()
++                    .next()?
++                    .parse()
++                    .ok()
++            })
++        };
++        let [
++            calls,
++            header_len,
++            header_capacity,
++            code_len,
++            code_capacity,
++            final_len,
++            final_capacity,
++        ] = self
++            .append_totals
++            .each_ref()
++            .map(|counter| counter.load(Ordering::Relaxed));
++        // A separate opt-in observation. Do not read smaps in the main
++        // paired phase diagnostic; its own parsing and residency perturb it.
++        let mapping_rss = if self.observe_smaps
++            && matches!(
++                phase,
++                "after_input_read" | "before_lower_all" | "after_lower_all" | "after_commit"
++            ) {
++            self_mapping_rss().unwrap_or_else(|| json!({"available":false}))
++        } else {
++            Value::Null
++        };
++        eprintln!(
++            "IGATA_RESERVATION {}",
++            json!({
++                "policy": if self.reserve { "reserve" } else { "baseline" }, "phase": phase,
++                "batch": batch, "elapsed_ns": elapsed_ns,
++                "vm_rss_kib": metric("VmRSS:"), "vm_hwm_kib": metric("VmHWM:"),
++                "rss_anon_kib": metric("RssAnon:"), "rss_file_kib": metric("RssFile:"),
++                "rss_shmem_kib": metric("RssShmem:"), "threads": metric("Threads:"),
++                "append": {"calls":calls,"header_len":header_len,"header_capacity":header_capacity,
++                    "code_len":code_len,"code_capacity":code_capacity,"final_len":final_len,"final_capacity":final_capacity,
++                    "max_final_slack":self.final_slack_max.load(Ordering::Relaxed)},
++                "mapping_rss_observation":mapping_rss,
++                "extra":extra,
++            })
++        );
++    }
++}
++
++// smaps reports aggregate mapping RSS, including private resident pages of
++// file-inode mappings: this is not the same as RssFile page attribution.
++// Do not print file paths or mapping addresses. Self-executable identity is
++// verified by device and inode, even if a path is renamed or contains spaces.
++#[cfg(target_os = "linux")]
++fn self_mapping_rss() -> Option<Value> {
++    use std::io::{BufRead, BufReader};
++    use std::os::unix::fs::MetadataExt;
++    let started = Instant::now();
++    let exe = std::fs::metadata("/proc/self/exe").ok()?;
++    let dev = exe.dev();
++    let exe_major = ((dev & 0x0000_0000_000f_ff00) >> 8) | ((dev & 0xffff_f000_0000_0000) >> 32);
++    let exe_minor = (dev & 0xff) | ((dev & 0x0000_0fff_fff0_0000) >> 12);
++    let exe_inode = exe.ino();
++    let mut mappings = [0u64; 3];
++    let mut rss_kib = [0u64; 3];
++    let mut kind = None;
++    let mut rss_rows = 0u64;
++    for line in BufReader::new(std::fs::File::open("/proc/self/smaps").ok()?).lines() {
++        let line = line.ok()?;
++        let mut columns = line.split_whitespace();
++        let first = columns.next()?;
++        if let Some((start, end)) = first.split_once('-')
++            && u64::from_str_radix(start, 16).is_ok()
++            && u64::from_str_radix(end, 16).is_ok()
++        {
++            let _permissions = columns.next()?;
++            let _offset = columns.next()?;
++            let (major, minor) = columns.next()?.split_once(':')?;
++            let major = u64::from_str_radix(major, 16).ok()?;
++            let minor = u64::from_str_radix(minor, 16).ok()?;
++            let inode = columns.next()?.parse::<u64>().ok()?;
++            let k = if inode != 0 && (major, minor, inode) == (exe_major, exe_minor, exe_inode) {
++                0
++            } else if inode != 0 {
++                1
++            } else {
++                2
++            };
++            mappings[k] = mappings[k].checked_add(1)?;
++            kind = Some(k);
++        } else if first == "Rss:" {
++            let n = columns.next()?.parse::<u64>().ok()?;
++            if columns.next()? != "kB" {
++                return None;
++            }
++            let k = kind?;
++            rss_kib[k] = rss_kib[k].checked_add(n)?;
++            rss_rows = rss_rows.checked_add(1)?;
++            // Require exactly one Rss line for each parsed mapping.
++            kind = None;
++        }
++    }
++    if mappings[0] == 0 || rss_rows != mappings.iter().sum::<u64>() {
++        return None;
++    }
++    Some(json!({"available":true,
++        "self_executable_mapping_count":mappings[0],"self_executable_mapping_rss_kib":rss_kib[0],
++        "other_inode_mapping_count":mappings[1],"other_inode_mapping_rss_kib":rss_kib[1],
++        "inode_zero_mapping_count":mappings[2],"inode_zero_mapping_rss_kib":rss_kib[2],
++        "total_mapping_rss_kib":rss_kib.iter().sum::<u64>(),
++        "sample_elapsed_ns":u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)}))
++}
++#[cfg(not(target_os = "linux"))]
++fn self_mapping_rss() -> Option<Value> {
++    None
++}
