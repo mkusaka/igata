@@ -1,0 +1,10 @@
+{
+  "cpu_stat_after": {},
+  "direct_lua_rows_checked": 32,
+  "final_free_bytes": 4562690048,
+  "output_tree_checks": 16,
+  "pairs": 176,
+  "rows": 352,
+  "strict_report_validator_sets": 32,
+  "warmups": 22
+}

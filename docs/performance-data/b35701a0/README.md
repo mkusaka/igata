@@ -360,3 +360,65 @@ The measured B2 release compiler SHA-256
 `b8135b0975a66377d4c51a6be92362c297747e669abb4c2950d19d2c29b9c7fd`
 remained unchanged after tests. The full suite, general formal proof
 and the performance adoption decision remain separate.
+
+## Independent B2 repeat
+
+The same exact measured post-WASI baseline, B1 and B2 binaries
+were reused following the 32 passing selected B2 release tests.
+Only the prespecified schedule seed changed (20270103 versus
+20270102). An independent repeat rather than a selected favorable
+run: all 352 timed rows, 176 pairs, 22 non-timed warmups, 32 strict
+report validators, 32 direct Lua row checks and 16 full-tree
+comparisons completed, no exclusions.
+
+- [Metadata](batch-b2-repeat/metadata.json), [schedule](batch-b2-repeat/schedule.json),
+  [warmups](batch-b2-repeat/warmup.jsonl), [completion](batch-b2-repeat/completion.json),
+  [validator result](batch-b2-repeat/validator.txt).
+- Raw chronological 44-row files:
+  [1](batch-b2-repeat/round-1.jsonl), [2](batch-b2-repeat/round-2.jsonl),
+  [3](batch-b2-repeat/round-3.jsonl), [4](batch-b2-repeat/round-4.jsonl),
+  [5](batch-b2-repeat/round-5.jsonl), [6](batch-b2-repeat/round-6.jsonl),
+  [7](batch-b2-repeat/round-7.jsonl), [8](batch-b2-repeat/round-8.jsonl).
+  Concatenation SHA-256
+  `a0bb6f6bed91ebb27ac3ba0c515fd59f9c7ba76573ada7178ef306ba1f7b27b5`.
+- [176 paired ratios](batch-b2-repeat/pairs.jsonl), SHA-256
+  `fba6d33e8feea3127aa145f57233d997c66f50c68dcc8ef1fef032bd1ca18dfb`.
+- [16 equal complete trees](batch-b2-repeat/tree-receipts.jsonl),
+  SHA-256 `1bb4a15ca5597db8b7d678cba0511804f79d343b4bd35bc524049050e5c631f7`,
+  same as previous B1 and B2.
+- [Summary](batch-b2-repeat/summary.json), SHA-256
+  `153e3028fb7cc46ff9a5d8efc08d87da367a79b686ac72448697874c1ffd1d88`.
+- [Driver](batch-b2-repeat/driver.py), SHA-256
+  `6377a664b3f37a87ef546f2335b7f0dc4713cbb9c9fc32f9a1297391b8a28fc5`
+  (only seed change relative to B2's first driver).
+
+Lua's repeat median RSS is 20.282, with only 1/8 samples
+≤20×; the previous all-40 full-module RSS result did not
+reproduce. Lua's paired full time median 1.149 again misses 1.10.
+Both independent runs plus all previous experiments remain
+recorded. B2 is not adopted despite selected correctness tests
+passing; phase-level evidence is needed to select targeted
+resource improvements without arbitrarily changing the goals.
+
+## Inert candidate source differences for reproducibility
+
+The following are repo-relative, full-index, zero-context patch documents for the
+rejected experimental candidates, not applied source changes. They
+preserve the exact tested deltas independently of retaining an
+experimental checkout. The exact recorded base is required for any
+deliberate reproduction of these zero-context deltas. None is an approved or automatically applied
+patch. B2 is one delta on the B1 candidate tree, not a patch to main.
+Use the recorded compiler build and measurement receipts to reproduce
+the corresponding experiments; they remain rejected.
+
+- [adaptive-actual patch](adaptive-actual/source.patch), SHA-256 `ca856d0cc0de24849efec792d708a9904d0a90ff8744efa363e46c436eef240d`.
+  Base commit `e74ca58087b5dff139d1a8915709b15fed8e4d94e13c2eb4f6950b3a314ee8e8`, tree `5db801dfac4b5970f5c903c58f1c1c71ef378a0a30869abc998b7fa6c8890b0f`.
+  Candidate commit `e73cb8dd87b5f1154188300eb1b4e7c97c90874eca8e9321fecf5a121b54626a`, tree `eeb289c0428bbe025e09a4a9a2d9e15873933743d7290ef3d86575168b381f01`.
+
+- [batch-b1 patch](batch-b1/source.patch), SHA-256 `8bbfb33b52f3d30b1de4e24a34466d45f342066289ddffb1bcf7d469bbf82a42`.
+  Base commit `e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630`, tree `5ba0b2166edcde9bd02e6372b1e1e9f0df3f20e052f3eba5c2b3edee23f74454`.
+  Candidate commit `e6875067ca3c881529501dbc5314066123fa7028ff23ec161982248cf7b5aec7`, tree `cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee`.
+
+- [batch-b2 patch](batch-b2/source.patch), SHA-256 `1d215e1de83b849087716e7cf76a28eef35600a6f4679bca933b6ce773e85c5f`.
+  Base commit `e6875067ca3c881529501dbc5314066123fa7028ff23ec161982248cf7b5aec7`, tree `cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee`.
+  Candidate commit `78356ee3f135d1f8837a7d1cdd12b26b785ced76a15b00210d836ffce10c3d63`, tree `f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447`.

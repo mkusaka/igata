@@ -30,6 +30,7 @@ ARTIFACTS = {
     'verify_i32.py': ('i32', 'compiler', 'check_ordinary_i32.py', []),
     'verify_i64.py': ('i64', 'compiler', 'check_ordinary_i64.py', []),
     'verify_division.py': ('integer-division', 'compiler', 'check_ordinary_division.py', []),
+    'verify_compare_convert.py': ('compare-convert', 'compiler', 'check_ordinary_compare_convert.py', []),
     'verify_control.py': ('control', 'compiler', 'check_ordinary_control.py', ['--case', 'branch']),
     'verify_countdown.py': ('countdown', 'compiler', 'check_ordinary_control.py', ['--case', 'countdown']),
     'verify_global.py': ('global', 'compiler', 'check_ordinary_control.py', ['--case', 'global']),

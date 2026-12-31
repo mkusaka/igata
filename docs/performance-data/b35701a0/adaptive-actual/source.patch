@@ -1,0 +1,103 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 660f0601bb496cd420da17d7c637d5e4a6e9d30b7bbcc07b25e2f5d8ce6d7f62..cfd153f33e28f64548f6097cbc049745ff22839f876fa7507b2dd32d93602477 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -821 +821,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-        std::thread::available_parallelism().map_or(1, usize::from)
++        let encoded_body_bytes = bodies.iter().fold(0usize, |bytes, (_, body)| {
++            bytes.saturating_add(body.as_bytes().len())
++        });
++        partition::automatic_workers(
++            std::thread::available_parallelism().map_or(1, usize::from),
++            encoded_body_bytes,
++        )
+@@ -823,3 +829,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-        o.jobs
+-    }
+-    .clamp(1, 64);
++        o.jobs.clamp(1, 64)
++    };
+diff --git a/src/partition.rs b/src/partition.rs
+index 248bf16577c04311c8fd2a95036f8132f37a2cae16757da281dc4627ad29fa7e..766d06f6aa23e12f148821465c1c03c20ca1ef922168d79200930336e6df2d44 100644
+--- a/src/partition.rs
++++ b/src/partition.rs
+@@ -3,0 +4,38 @@ use std::collections::BTreeSet;
++/// Small modules should not automatically start more lowering workers than
++/// their encoded function bodies can keep busy. Explicit worker requests
++/// use their existing limit independently of this automatic heuristic.
++pub(super) fn automatic_workers(available: usize, encoded_body_bytes: usize) -> usize {
++    const BYTES_PER_WORKER: usize = 128 * 1024;
++    available
++        .clamp(1, 64)
++        .min(encoded_body_bytes.div_ceil(BYTES_PER_WORKER).max(1))
++}
++
++#[test]
++fn automatic_worker_count_is_bounded_and_monotonic() {
++    let bytes = 128 * 1024;
++    assert_eq!(automatic_workers(0, 0), 1);
++    assert_eq!(automatic_workers(9, bytes), 1);
++    assert_eq!(automatic_workers(9, bytes + 1), 2);
++    assert_eq!(automatic_workers(9, 496_713), 4);
++    assert_eq!(automatic_workers(128, usize::MAX), 64);
++    for available in [0, 1, 2, 9, 64, 128, usize::MAX] {
++        let mut previous = 0;
++        for size in [
++            0,
++            1,
++            bytes - 1,
++            bytes,
++            bytes + 1,
++            bytes * 4,
++            bytes * 64,
++            usize::MAX,
++        ] {
++            let workers = automatic_workers(available, size);
++            assert!((1..=available.clamp(1, 64)).contains(&workers));
++            assert!(workers >= previous);
++            previous = workers;
++        }
++    }
++}
++
+diff --git a/tests/output.rs b/tests/output.rs
+index 7985b5801575e0d54bc3ff7f846567581d9bf931444f672c2fdbebb8907e940d..af7b6bdb9a876ab8d779e07549a5c9ed44bf27257d77472c6657684ec25655e5 100644
+--- a/tests/output.rs
++++ b/tests/output.rs
+@@ -88,0 +89,36 @@ fn late_validation_failure_preserves_each_preexisting_file() {
++#[test]
++fn automatic_and_explicit_workers_report_the_same_first_error() {
++    let f = Fixture::new("worker-error-order");
++    f.compile().unwrap();
++    let part = f.out().join("src/part0.rs");
++    let initial = fs::read(&part).unwrap();
++    // Two distinct invalid function bodies, long enough to be eligible for
++    // parallel lowering with an explicit worker count. Preserve the first
++    // validation error and preexisting output across scheduling choices.
++    f.write(&format!(
++        "(module (func (export \"replacement\") (result i32) i32.const 9) (func {} i32.add) (func {} i64.add))",
++        "nop ".repeat(6000),
++        "nop ".repeat(5000),
++    ));
++    let error = generate(
++        &f.input(),
++        &f.out(),
++        &Options {
++            jobs: 1,
++            split: 1,
++            ..Default::default()
++        },
++    )
++    .unwrap_err();
++    for jobs in [0, 4, 64] {
++        let options = Options {
++            jobs,
++            split: 1,
++            ..Default::default()
++        };
++        assert_eq!(generate(&f.input(), &f.out(), &options).unwrap_err(), error);
++        assert_eq!(fs::read(&part).unwrap(), initial);
++        assert!(!f.out().join(".igata-writing").exists());
++    }
++}
++

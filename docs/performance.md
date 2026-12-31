@@ -833,6 +833,69 @@ The measured release binary hash was unchanged. These passes do not
 substitute for full-suite or general proof obligations, or resolve the
 performance adoption gate.
 
+### Independent B2 repeat, unchanged binaries
+
+After the exact selected B2 tests passed, the same three measured
+release binaries (post-WASI baseline, B1 and B2) were rerun. The
+driver's only change is the independently prespecified schedule seed
+20270103 rather than 20270102; the sources, binary hashes, five
+pinned inputs, arguments, warmup policy, balanced pair treatment and
+metrics are unchanged. All 352 timed rows in 176 adjacent pairs,
+22 non-timed warmups, 32 strict ten-row report sets and the 32
+direct Lua row checks succeeded without exclusions. All 16 complete
+output trees matched, and the tree receipt digest is identical to
+both prior B1 and B2 results. See the
+[complete independent repeat](performance-data/b35701a0/README.md#independent-b2-repeat).
+
+| Input | Scope | A/A time median [min, max] | A/A outside ±5% | A/B time median [min, max] | A/B peak ratio median |
+|---|---|---:|---:|---:|---:|
+| MicroPython | full-module | 0.953 [0.704, 1.076] | 5/8 | 1.018 [0.595, 1.241] | 1.030 |
+| MicroPython | entry-filtered | 0.989 [0.940, 1.239] | 5/8 | 0.954 [0.870, 1.082] | 1.049 |
+| QuickJS | full-module | 1.000 [0.879, 1.310] | 5/8 | 1.011 [0.856, 1.338] | 1.018 |
+| QuickJS | entry-filtered | 1.118 [0.929, 1.475] | 5/8 | 0.953 [0.904, 2.369] | 1.058 |
+| Graphviz | full-module | 1.016 [0.435, 1.525] | 5/8 | 0.976 [0.926, 1.102] | 1.026 |
+| Graphviz | entry-filtered | 0.948 [0.853, 1.486] | 5/8 | 0.932 [0.737, 1.030] | 1.057 |
+| SQLite | full-module | 1.090 [0.881, 1.294] | 6/8 | 0.996 [0.258, 1.070] | 1.032 |
+| SQLite | entry-filtered | 1.009 [0.778, 1.193] | 4/8 | 0.997 [0.839, 1.075] | 1.070 |
+| Lua | full-module | 1.049 [0.915, 1.101] | 5/8 | 1.149 [1.007, 1.485] | 0.891 |
+| Lua | entry-filtered | 1.013 [0.885, 1.360] | 2/8 | 1.055 [0.905, 1.306] | 1.086 |
+
+Repeat full-module B2 results:
+
+| Input | Throughput MB/s median [min, max] | RSS / Wasm median [min, max] | RSS ≤20 observations |
+|---|---:|---:|---:|
+| MicroPython | 17.90 [14.08, 18.71] | 13.912 [13.600, 14.238] | 8/8 |
+| QuickJS | 17.81 [14.41, 19.23] | 15.407 [15.020, 15.670] | 8/8 |
+| Graphviz | 21.08 [14.76, 22.11] | 10.524 [10.294, 10.786] | 8/8 |
+| SQLite | 15.34 [13.26, 16.32] | 15.115 [14.840, 15.322] | 8/8 |
+| Lua | 13.91 [8.90, 14.62] | 20.282 [19.487, 21.046] | 1/8 |
+
+The prior run's all-40 RSS result did **not** reproduce. This repeat
+has 33 of 40 full-module RSS observations at or below 20×, with
+Lua median 20.282 and range 19.487–21.046 (1/8 observations within
+20×). Across both separate runs, 9/16 Lua candidate full-module
+RSS observations meet 20×; pooling cannot erase the repeat's
+failed median objective. Lua's full-module paired time median is
+1.149 [1.007, 1.485], above 1.10 all over again, and each of the
+eight candidate time observations was longer than its paired
+baseline. The other four full and filtered paired time medians
+are within 1.05. A/A control time ratio variability remains
+substantial (47/80 outside ±5%, overall range 0.435–1.525).
+Lua's own full-module A/A time ratios are 0.915–1.101 in this run.
+
+Direct B1/B2 Lua ratios in the same repeat: full median time
+0.961 and median RSS 0.991; filtered median time 0.933 and
+median RSS 1.084. Thus the previous direct B1/B2 RSS improvement
+is not reproduced cleanly, even though direct time medians remain
+below one. These measures motivate phase-level attribution rather
+than another arbitrary worker-count adjustment. **B2 is not
+accepted**: it misses the initial Lua RSS median in the repeat
+and the provisional Lua full time limit in both independent runs.
+All earlier observations are retained, the numerical goals are
+unchanged, and the longer-term objectives remain unmet.
+The selected ordinary 32-test success and deterministic tree
+matches do not resolve the performance or formal gates.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

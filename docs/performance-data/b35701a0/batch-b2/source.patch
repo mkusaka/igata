@@ -1,0 +1,20 @@
+diff --git a/src/partition.rs b/src/partition.rs
+index 32cc8036a99156f9dffbc95db206b45e47eb0170655d55ccc1fea79142919453..b27375d5d8305d89302f8d2dae83d6b5a22b51db0fc1a7ad758670ca2b62afaa 100644
+--- a/src/partition.rs
++++ b/src/partition.rs
+@@ -19 +19 @@ impl LoweringSchedule {
+-        let jobs = if requested == 0 { available } else { requested }.clamp(1, 64);
++        let mut jobs = if requested == 0 { available } else { requested }.clamp(1, 64);
+@@ -22,0 +23,3 @@ impl LoweringSchedule {
++            // Keep B1's independent live-state caps while separately testing
++            // a five-worker ceiling in the same automatic size window.
++            jobs = jobs.min(5);
+@@ -54 +57 @@ fn batch_sizes(
+-fn automatic_live_batch_window_preserves_worker_counts_and_explicit_limits() {
++fn automatic_live_batch_window_caps_only_small_workers_and_preserves_explicit_limits() {
+@@ -72 +75 @@ fn automatic_live_batch_window_preserves_worker_counts_and_explicit_limits() {
+-            (9, 128, 128 * kib)
++            (5, 128, 128 * kib)
+@@ -84 +87 @@ fn automatic_live_batch_window_preserves_worker_counts_and_explicit_limits() {
+-            (64, 128, 128 * kib)
++            (5, 128, 128 * kib)

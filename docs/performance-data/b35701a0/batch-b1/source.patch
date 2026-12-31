@@ -1,0 +1,240 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 660f0601bb496cd420da17d7c637d5e4a6e9d30b7bbcc07b25e2f5d8ce6d7f62..d2142044559993bd1b5c00f8c9869433d5f8cc1745323ed60e135ad33567d07d 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -820,2 +820,9 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-    let jobs = if o.jobs == 0 {
+-        std::thread::available_parallelism().map_or(1, usize::from)
++    let schedule = if o.jobs == 0 {
++        let body_bytes = bodies.iter().fold(0usize, |bytes, (_, body)| {
++            bytes.saturating_add(body.as_bytes().len())
++        });
++        partition::LoweringSchedule::new(
++            0,
++            std::thread::available_parallelism().map_or(1, usize::from),
++            body_bytes,
++        )
+@@ -823,3 +830,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-        o.jobs
+-    }
+-    .clamp(1, 64);
++        partition::LoweringSchedule::new(o.jobs, 0, 0)
++    };
+@@ -1369 +1375 @@ native-simd=[]
+-        let outputs = partition::lower_batch(&mut iter, jobs, |(f, b)| {
++        let outputs = partition::lower_batch(&mut iter, schedule, |(f, b)| {
+diff --git a/src/partition.rs b/src/partition.rs
+index 248bf16577c04311c8fd2a95036f8132f37a2cae16757da281dc4627ad29fa7e..32cc8036a99156f9dffbc95db206b45e47eb0170655d55ccc1fea79142919453 100644
+--- a/src/partition.rs
++++ b/src/partition.rs
+@@ -3,0 +4,128 @@ use std::collections::BTreeSet;
++/// Keep worker concurrency separate from the amount of live lowering state.
++/// The small-module automatic policy is a bounded experiment; explicit
++/// worker requests and automatic requests outside the size window retain
++/// the previous batch limits.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(super) struct LoweringSchedule {
++    jobs: usize,
++    max_bodies: usize,
++    max_encoded_bytes: usize,
++}
++
++impl LoweringSchedule {
++    pub(super) fn new(requested: usize, available: usize, encoded_body_bytes: usize) -> Self {
++        const SMALL_MIN: usize = 128 * 1024;
++        const SMALL_MAX: usize = 512 * 1024;
++        let jobs = if requested == 0 { available } else { requested }.clamp(1, 64);
++        let mut max_bodies = jobs * 32;
++        let mut max_encoded_bytes = jobs.min(8) * 256 * 1024;
++        if requested == 0 && (SMALL_MIN..=SMALL_MAX).contains(&encoded_body_bytes) {
++            max_bodies = max_bodies.min(128);
++            max_encoded_bytes = max_encoded_bytes.min(128 * 1024);
++        }
++        Self {
++            jobs,
++            max_bodies,
++            max_encoded_bytes,
++        }
++    }
++}
++
++/// Select exactly the next contiguous batch, retaining an oversized body as
++/// a singleton. Saturating addition cannot wrap a rejected large sum.
++fn batch_sizes(
++    lengths: impl IntoIterator<Item = usize>,
++    schedule: LoweringSchedule,
++) -> (Vec<usize>, usize) {
++    let mut bytes = 0usize;
++    let mut sizes = Vec::new();
++    for len in lengths.into_iter().take(schedule.max_bodies) {
++        let combined = bytes.saturating_add(len);
++        if !sizes.is_empty() && combined > schedule.max_encoded_bytes {
++            break;
++        }
++        bytes = combined;
++        sizes.push(len);
++    }
++    (sizes, bytes)
++}
++
++#[test]
++fn automatic_live_batch_window_preserves_worker_counts_and_explicit_limits() {
++    let kib = 1024;
++    let tuple = |s: LoweringSchedule| (s.jobs, s.max_bodies, s.max_encoded_bytes);
++    for encoded in [0, 128 * kib - 1, 512 * kib + 1, usize::MAX] {
++        assert_eq!(
++            tuple(LoweringSchedule::new(0, 9, encoded)),
++            (9, 288, 2048 * kib)
++        );
++    }
++    for encoded in [
++        128 * kib,
++        128 * kib + 1,
++        256 * kib,
++        512 * kib - 1,
++        512 * kib,
++    ] {
++        assert_eq!(
++            tuple(LoweringSchedule::new(0, 9, encoded)),
++            (9, 128, 128 * kib)
++        );
++        assert_eq!(
++            tuple(LoweringSchedule::new(0, 1, encoded)),
++            (1, 32, 128 * kib)
++        );
++        assert_eq!(
++            tuple(LoweringSchedule::new(0, 0, encoded)),
++            (1, 32, 128 * kib)
++        );
++        assert_eq!(
++            tuple(LoweringSchedule::new(0, usize::MAX, encoded)),
++            (64, 128, 128 * kib)
++        );
++    }
++    for requested in [1, 4, 9, 64, usize::MAX] {
++        let jobs = requested.clamp(1, 64);
++        for encoded in [0, 128 * kib, 512 * kib, usize::MAX] {
++            assert_eq!(
++                tuple(LoweringSchedule::new(requested, 0, encoded)),
++                (jobs, jobs * 32, jobs.min(8) * 256 * kib),
++            );
++        }
++    }
++}
++
++#[test]
++fn batch_caps_preserve_contiguous_order_and_oversized_singletons() {
++    let kib = 1024;
++    let schedule = LoweringSchedule::new(0, 9, 256 * kib);
++    assert_eq!(
++        batch_sizes([64 * kib, 64 * kib, 1], schedule),
++        (vec![64 * kib, 64 * kib], 128 * kib)
++    );
++    assert_eq!(
++        batch_sizes([64 * kib, 64 * kib + 1], schedule),
++        (vec![64 * kib], 64 * kib)
++    );
++    assert_eq!(batch_sizes([1; 129], schedule), (vec![1; 128], 128));
++    assert_eq!(
++        batch_sizes([128 * kib + 1, 0, 1], schedule),
++        (vec![128 * kib + 1], 128 * kib + 1)
++    );
++    assert_eq!(
++        batch_sizes([usize::MAX, 1], schedule),
++        (vec![usize::MAX], usize::MAX)
++    );
++    let lengths = [32 * kib, 96 * kib, 160 * kib, 64 * kib, 64 * kib, 3, 2];
++    let mut consumed = 0;
++    while consumed < lengths.len() {
++        let (batch, bytes) = batch_sizes(lengths[consumed..].iter().copied(), schedule);
++        assert!(!batch.is_empty());
++        assert_eq!(batch, lengths[consumed..consumed + batch.len()]);
++        assert!(batch.len() <= 128);
++        assert!(bytes <= 128 * kib || batch.len() == 1);
++        consumed += batch.len();
++    }
++    assert_eq!(consumed, lengths.len());
++}
++
+@@ -80 +208 @@ pub(super) fn lower_batch<'a>(
+-    jobs: usize,
++    schedule: LoweringSchedule,
+@@ -83,12 +211,7 @@ pub(super) fn lower_batch<'a>(
+-    let budget = jobs.min(8) * 256 * 1024;
+-    let mut bytes = 0;
+-    let mut sizes = Vec::new();
+-    for (_, body) in iter.as_slice().iter().take(jobs * 32) {
+-        let len = body.as_bytes().len();
+-        if !sizes.is_empty() && bytes + len > budget {
+-            break;
+-        }
+-        bytes += len;
+-        sizes.push(len);
+-    }
+-    let workers = jobs.min(bytes.div_ceil(4096)).min(sizes.len());
++    let (sizes, bytes) = batch_sizes(
++        iter.as_slice()
++            .iter()
++            .map(|(_, body)| body.as_bytes().len()),
++        schedule,
++    );
++    let workers = schedule.jobs.min(bytes.div_ceil(4096)).min(sizes.len());
+diff --git a/tests/output.rs b/tests/output.rs
+index 7985b5801575e0d54bc3ff7f846567581d9bf931444f672c2fdbebb8907e940d..5483c56f8b6f74ce83b4c5d62172c72856d726932b8888bca76011e142509214 100644
+--- a/tests/output.rs
++++ b/tests/output.rs
+@@ -88,0 +89,54 @@ fn late_validation_failure_preserves_each_preexisting_file() {
++#[test]
++fn bounded_automatic_batches_preserve_first_error_and_prior_output() {
++    let f = Fixture::new("batch-window-errors");
++    f.compile().unwrap();
++    let part = f.out().join("src/part0.rs");
++    let initial = fs::read(&part).unwrap();
++    let padding = "nop ".repeat(1024);
++    let mut source = "(module (func (export \"replacement\") (result i32) i32.const 9)".to_owned();
++    for i in 0..160 {
++        source.push_str(" (func ");
++        source.push_str(&padding);
++        if i == 132 {
++            source.push_str(" i32.add");
++        } else if i == 140 {
++            source.push_str(" i64.add");
++        }
++        source.push(')');
++    }
++    source.push(')');
++    // Check that this actually exercises the automatic small-module window:
++    // both invalid bodies occur after the first bounded batch. The bodies
++    // are still validated even though they are not exported.
++    let bytes = wat::parse_str(&source).unwrap();
++    let encoded: usize = wasmparser::Parser::new(0)
++        .parse_all(&bytes)
++        .filter_map(|payload| match payload.unwrap() {
++            wasmparser::Payload::CodeSectionEntry(body) => Some(body.as_bytes().len()),
++            _ => None,
++        })
++        .sum();
++    assert!((128 * 1024..=512 * 1024).contains(&encoded));
++    f.write(&source);
++    let error = generate(
++        &f.input(),
++        &f.out(),
++        &Options {
++            jobs: 1,
++            split: 1,
++            ..Default::default()
++        },
++    )
++    .unwrap_err();
++    for jobs in [0, 4, 64] {
++        let options = Options {
++            jobs,
++            split: 1,
++            ..Default::default()
++        };
++        assert_eq!(generate(&f.input(), &f.out(), &options).unwrap_err(), error);
++        assert_eq!(fs::read(&part).unwrap(), initial);
++        assert!(!f.out().join(".igata-writing").exists());
++    }
++}
++

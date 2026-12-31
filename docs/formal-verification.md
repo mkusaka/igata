@@ -662,6 +662,50 @@ Its preparation for a separately scoped bounded Kani check is described
 in `verification/kani/signed_rem.md`. Native polling, general
 dispatch/linking and all other opcodes remain distinct proof obligations.
 
+### Actual integer comparisons and width conversions
+
+`verification/verify_compare_convert.py` uses one actual ordinary guest
+containing 30 fixtures: all ten i32 and all ten i64 relational/equality
+comparisons, eqz for both widths, i32.wrap_i64, both i64.extend_i32
+variants and all five narrow sign-extension variants. A proof case is
+bound to its actual source export name, matching generated export lookup,
+FUNC table row and indexed dispatcher. The actual Rust dispatcher body
+is preserved after erasing ghost statements and the inserted contracts
+and loop invariants. Contract shape is derived from parameter/result
+types and the source operator: binary entry fuel 3 and unary entry
+fuel 2, terminal fuel 1, exact scratch effects on the failing terminal
+tick, result slots and unchanged modeled memory, globals and high slots.
+The independently defined source semantics are exported once and reused
+by the actual proof cases. Signed comparison and extension use widened
+bit-vector decode/encode proofs and explicit arithmetic rather than
+assuming a cast/truncation relationship.
+
+All 30 named actual-artifact positives discharged 225 obligations and
+zero errors, after a fresh independent source export of 144 obligations
+at revision `6cc173f`. Each of the wrong-value and wrong-terminal-fuel
+mutations per function was rejected for its expected obligation
+(60 exact negative results). The same ordinary generated guest was
+consumed without verifier tooling; the ordinary Cargo tree consists
+of only the consumer and `igata-guest`. All 31,680 ordinary result,
+fuel and unchanged-state cases passed: 1,536 per comparison and
+96 per eqz/conversion. The input, compiler, source specification,
+whole emitted artifact, each dispatcher, proof/negative and ordinary
+output identities are in `verification/compare_convert_initial_evidence.json`.
+
+This is coverage of the named actual fixture dispatcher functions, not
+a proof of every generated comparison/conversion, the optimizer/whole
+compiler, or the actual native polling/link/host layers. Automatically
+deriving these annotations for arbitrary admitted typed Wasm input
+is a separate generalization effort; unsupported program shapes must
+not be silently accepted.
+
+```sh
+cargo build --locked --bin igata
+python3 verification/verify_compare_convert.py --igata-bin target/debug/igata \
+    --verus /path/to/verus --output /tmp/igata-compare-convert
+python3 verification/check_ordinary_compare_convert.py /tmp/igata-compare-convert
+```
+
 ### Coverage expansion and acceptance
 
 - Prove original typed integer instruction semantics, including wrapping,

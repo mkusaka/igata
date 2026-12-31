@@ -1,0 +1,72 @@
+//! One ordinary generated-guest consumer covering the 30 exact exports.
+#![forbid(unsafe_code)]
+use igata_guest::{Instance, Limits, Trap};
+
+const VALUES:[u64;16]=[0,1,127,128,255,256,32767,32768,65535,65536,
+    0x7fff_ffff,0x8000_0000,0xffff_ffff,0x1_0000_0000,0x8000_0000_0000_0000,u64::MAX];
+fn unsigned_compare(name:&str,a:u64,b:u64)->bool {
+    match name {"eq"=>a==b,"ne"=>a!=b,"lt_u"=>a<b,"gt_u"=>a>b,"le_u"=>a<=b,"ge_u"=>a>=b,_=>panic!("invalid unsigned comparison")}
+}
+fn signed_compare(name:&str,a:i64,b:i64)->bool {
+    match name {"lt_s"=>a<b,"gt_s"=>a>b,"le_s"=>a<=b,"ge_s"=>a>=b,_=>panic!("invalid signed comparison")}
+}
+fn expected_binary(bits:u32,op:&str,a:u64,b:u64)->u64 {
+    if op.ends_with("_s") {
+        let (a,b)=if bits==32 {((a as i32) as i64,(b as i32) as i64)} else {(a as i64,b as i64)};
+        signed_compare(op,a,b) as u64
+    } else {
+        let (a,b)=if bits==32 {((a as u32) as u64,(b as u32) as u64)} else {(a,b)};
+        unsigned_compare(op,a,b) as u64
+    }
+}
+fn expected_unary(op:&str,a:u64)->u64 {
+    match op {
+        "i32_eqz"=>(a as u32==0) as u64,
+        "i64_eqz"=>(a==0) as u64,
+        "i32_wrap_i64" | "i64_extend_i32_u"=>a as u32 as u64,
+        "i64_extend_i32_s" | "i64_extend32_s"=>a as i32 as u64,
+        "i32_extend8_s"=>a as i8 as u32 as u64,
+        "i32_extend16_s"=>a as i16 as u32 as u64,
+        "i64_extend8_s"=>a as i8 as u64,
+        "i64_extend16_s"=>a as i16 as u64,
+        _=>panic!("invalid unary op"),
+    }
+}
+fn check(name:&str,args:&[u64],want:u64,fuel:u64,cost:u64) {
+    let mut vm=Instance::new((),Limits::default()).unwrap();
+    vm.rt.limits.fuel=fuel;
+    let memory=vm.rt.memory.clone();let globals=vm.rt.globals.clone();
+    let observed=vm.invoke(name,args);
+    if fuel>cost {
+        assert_eq!(observed,Ok(vec![want]),"op={name} args={args:?} fuel={fuel}");
+        assert_eq!(vm.rt.limits.fuel,fuel-cost-1);
+    } else {
+        assert_eq!(observed,Err(Trap::FuelExhausted),"op={name} args={args:?} fuel={fuel}");
+        assert_eq!(vm.rt.limits.fuel,if fuel<cost {fuel}else{0});
+    }
+    assert_eq!(vm.rt.memory,memory);assert_eq!(vm.rt.globals,globals);
+}
+fn main() {
+    let mut total=0;
+    for bits in [32u32,64] {
+        for op in ["eq","ne","lt_s","lt_u","gt_s","gt_u","le_s","le_u","ge_s","ge_u"] {
+            let name=format!("i{bits}_{op}");let mut cases=0;
+            for a in VALUES {for b in VALUES {for fuel in 0u64..=5 {
+                check(&name,&[a,b],expected_binary(bits,op,a,b),fuel,3);
+                cases+=1;
+            }}}
+            println!("{name}: {cases} ordinary result/fuel/state cases pass");
+            total+=cases;
+        }
+    }
+    for op in ["i32_eqz","i64_eqz","i32_wrap_i64","i64_extend_i32_s","i64_extend_i32_u",
+        "i32_extend8_s","i32_extend16_s","i64_extend8_s","i64_extend16_s","i64_extend32_s"] {
+        let mut cases=0;
+        for a in VALUES {for fuel in 0u64..=5 {
+            check(op,&[a],expected_unary(op,a),fuel,2);cases+=1;
+        }}
+        println!("{op}: {cases} ordinary result/fuel/state cases pass");total+=cases;
+    }
+    assert_eq!(total,31680);
+    println!("combined compare/conversion: {total} actual ordinary cases pass");
+}
