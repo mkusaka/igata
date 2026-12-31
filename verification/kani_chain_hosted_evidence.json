@@ -1,0 +1,65 @@
+{
+  "status": "bounded_model_check_passed",
+  "source_revision": "e50aa9eb645559286629b10a34aadb01cbad7a8b741f9b04cabba6f7dc3308e8",
+  "compiler_source_revision": "e50aa9eb645559286629b10a34aadb01cbad7a8b741f9b04cabba6f7dc3308e8",
+  "compiler_sha256": "f3e0e8c64f90d7f091d63b02f5e2aaa4316114013e6c95b2d02c1ba476759b0e",
+  "wat_sha256": "78ddf229425ddd9df6880f257f8b55cc14848a09a05e2ffb9aa6abd5af1b9e0b",
+  "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+  "emitted_runtime_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "emitted_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "actual_leaf_sha256": "a79ff4124402541ca853c4ebb5692e8a3bbe01237c1b5d9cce22bd550cbda9a5",
+  "actual_dispatch_sha256": "9fc81672c2c6e1d1d2ad00dc8decb2e223043daea37bf198e6033df3a2649a1a",
+  "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "copied_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "harness_template_sha256": "03e82b4834f8f8e60d567c89c5bf7088493d07fc1878972e6e9527c01ec84e9d",
+  "candidates": {
+    "positive.rs": "1ecad6bb17e656ff96e698571caf6934dcbcc015068a474d0ddf4b3a151b040b",
+    "wrong_value.rs": "11e59d843d49d04e4043da43530c549e4f6cf14bc51afc25d1bfc5a58d9f84ea",
+    "wrong_fuel.rs": "c4b85b26b5e0c93c08193da6a90f5c0dec265ef105bf776d5e709fa4c72f0539"
+  },
+  "scope": "fixed source chain, 3 low slots, 2 high slots, 4 memory bytes, 2 globals, u64 symbolic values and fuel, no external polling",
+  "unwind_bound": 32,
+  "kani_version": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+  "runs": {
+    "positive_prove_leaf": {
+      "exit": 0,
+      "properties": 99,
+      "failures": [],
+      "covers_satisfied": 0,
+      "log_sha256": "43b3cd7d57ec8404a6522d32fd26253028cd73428c143ce4e05f5bd944f216f9"
+    },
+    "positive_prove_dispatch": {
+      "exit": 0,
+      "properties": 223,
+      "failures": [],
+      "covers_satisfied": 4,
+      "log_sha256": "c3c33b416b582baeb4102ba52a4b89b23a3f56f28e6fb7da2c1e2fa7ecaca7ce"
+    },
+    "wrong_value_prove_leaf": {
+      "exit": 1,
+      "properties": 99,
+      "failures": [
+        "\"igata_chain_leaf_identity\""
+      ],
+      "covers_satisfied": 0,
+      "log_sha256": "fd172f152f9cdae16b8d54bbd84bf8035ed94316848190ceb6f1c70733e1ac76"
+    },
+    "wrong_fuel_prove_dispatch": {
+      "exit": 1,
+      "properties": 223,
+      "failures": [
+        "\"igata_chain_dispatch_outcome\""
+      ],
+      "covers_satisfied": 4,
+      "log_sha256": "c439f7b1e307880e4b00ee57e3ed8880cb25b1306dc4d45b83c925abf724e88a"
+    }
+  },
+  "hosted": {
+    "run_id": 52979634611,
+    "job_id": 164035347502,
+    "artifact_id": 18335698200,
+    "artifact_digest": "sha256:80aaca54505e7645d2541c32577053c8a60066883c5464926265cd1d2b796edd",
+    "workflow_conclusion": "success",
+    "evidence_source": "GitHub Actions job output and artifact metadata independently read"
+  }
+}

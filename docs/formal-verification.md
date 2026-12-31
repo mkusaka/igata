@@ -230,7 +230,7 @@ verified Rust's standard library or the solver.
 | Tool | Application | Current state / coverage |
 | --- | --- | --- |
 | [Verus-TLA](https://github.com/anvil-verifier/verus-tla) / `verus_temporal_logic` | Temporal safety, fairness-conditional progress for cancellation, async component resources, competing agents, and wait/notify protocols. Tie transitions back to the implementation | Planned; requires compatible Verus release/vstd pin. A liveness property is conditional on explicit fairness/host progress |
-| [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Initial exact-body harness and isolated Hosted workflow prepared; actual bounded run pending. Bounded results are not unrestricted theorems |
+| [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Initial exact-body chain positive/negative Hosted model checks passed at e50aa9eb; bounded results are not unrestricted theorems |
 | [Loom](https://github.com/tokio-rs/loom) | Explore small concurrent executions of real synchronization wrappers under test-only mapped primitives; ownership, ordering, cancellation, wait/wake regressions | Initial notify model run: two positive models and one deliberately wrong count rejected. Loom does not explore every C11 execution; model search success is not a complete memory-model proof |
 | Other relevant proof or model-checking frameworks | Independent differential/formal cross-check for remaining unsupported features, e.g. temporal models and arithmetic | Evaluate against a named uncovered obligation before adding separate toolchains. Dynamic tests, fuzzing, and Miri provide further evidence but are not formal proofs |
 
@@ -289,7 +289,7 @@ python3 verification/verify_global.py --igata-bin target/debug/igata --verus /pa
 python3 verification/check_ordinary_control.py /tmp/igata-global-proof --case global
 ```
 
-### Initial Kani harness (prepared, not yet model checked)
+### Initial Kani bounded proof (verified for the named model)
 
 `verification/kani/prepare.py` extracts the actual chain leaf and dispatcher
 from the emitted ordinary Rust and the deterministic fuel-update tail of
@@ -323,8 +323,16 @@ its first positive model check failed an unwinding assertion in
 CBMC's library memcmp, leaving 101 properties undetermined.
 The gate correctly rejected it. The next candidate expands array equality
 to equivalent scalar-by-scalar comparisons and increases the explicit
-bound while retaining all safety/unwinding assertions. The revised
-Hosted run must establish actual bounded model-checking evidence. It does not cancel independent
+bound while retaining all safety/unwinding assertions. The revised Hosted run [52979634611](https://github.com/mkusaka/igata/actions/runs/52979634611)
+(job 164035347502, compiler revision `e50aa9eb`) passed both chain
+positive harnesses: 99 and 223 properties, with all four dispatcher
+reachability covers satisfied. Both deliberate mutations failed
+only the intended assertion with exit 1. The actual verifier was Kani
+0.69.0 / CBMC 6.11.0, and the gate rejected no missing or undetermined
+properties. The exact generated-source and checker-log hashes are in
+`verification/kani_chain_hosted_evidence.json`; the run artifact ID is
+18335698200. This is bounded evidence for the explicit model, not the
+native polling prefix or whole compiler. It does not cancel independent
 workflow groups or manual runs. Its generation JSON and actual logs are
 retained as run artifacts. Root Cargo and generated runtime manifests have no
 Kani dependency or proof overhead.

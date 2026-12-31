@@ -1,0 +1,59 @@
+{
+  "source_pin": {
+    "commit": "98dc475ca374f3ae2ab8922c9b23be1af5d1152cf68e6f7c2a0722dd611f1519",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "decode_sha256": "b4b5c0c0f92584c64bf15c0b35a8c2a7665a0b7ee7b18a7903b9eb46727eb006",
+  "same_sha256": "f19165cf70ec84db0032e2c853b935adbe34f5376c70766388c2b10b7fa5c146",
+  "mirror_table_sha256": "198517c5fbfc21b88b6a7e170bd8b3c446d0c8b89f40244115c3bae1d3c3f2e9",
+  "semantics_pin": {
+    "commit": "d57835f2990a2029c2d4f41d69435fad178c2cb427d0416da3a6222f1dbba04c",
+    "path": "verification/wasm_semantics.rs"
+  },
+  "semantics_sha256": "5b00783f448ba670c951636b2a0452146cabbd8ae9e60c9105bb8c101e7b143c",
+  "template_sha256": "00c77500e96890f92f55491e1203e5b58755c530912656e10496def4894c7604",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 105,
+        "errors": 0,
+        "exit": 0
+      },
+      "sha256": "6a41736076208aa930119e6ff56ca754c9b201f167ec3d80a145d929bf313269",
+      "log_sha256": "148304d972c1f0b73bf26ecb01167f096bd778a10d5839c589031f01d6e49359",
+      "expected": "positive"
+    },
+    "wrong_same_eq": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "9eb75ea2b1963e1eb9239cc52991354e4bf6c47073b3f5c926c701e7cded5d17",
+      "log_sha256": "d371ea8ecde5ff882a471664afa51385d50d7d2cff64693790e9d3dc71e08493",
+      "expected": "negative"
+    },
+    "wrong_mirror_signed": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "8af7be22267f2781451a69f5abb2a705e5dd39d61e92cf809f11cae4f285a3e4",
+      "log_sha256": "37771f959966599a4f1ec031ba13bdbccbbabbb09c000aaa59e34ca1decaaf53",
+      "expected": "negative"
+    },
+    "wrong_mirror_unsigned": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "73d751e4db738f23d5dda13b4567971684e99c2b963805ef9efe02d7ca03dda2",
+      "log_sha256": "546c75066729dad2b6093099da62bcba7b2aac88f5795ca5934275c6720361d8",
+      "expected": "negative"
+    }
+  }
+}

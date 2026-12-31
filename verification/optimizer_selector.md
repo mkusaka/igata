@@ -22,6 +22,23 @@ python3 verification/verify_optimizer_selector.py --verus /path/to/verus --out /
 
 The runner re-extracts and pins the current actual source/spec commits, checks exact executable-body preservation, and records verification/diagnostic and artifact digests. A change to an admitted source body needs a new proof; a historical hash is not evidence of a later build.
 
+## Exact executable comparison selector fragments (verified)
+
+The same-value comparison Boolean predicate and left-literal mirror table from actual `reduce` are mechanically extracted without changing the compiler:
+- exact tag-to-offset expression `let op = tag - if tag < 0x51 { 0x46 } else { 0x51 };`;
+- exact `matches!(op, 0 | 6..=9)` Boolean subexpression for the same-value branch;
+- exact `[0, 1, 4, 5, 2, 3, 8, 9, 6, 7][op as usize]` mirror lookup for the literal-left branch.
+
+The proof covers all twenty signed/unsigned i32/i64 comparison opcodes. For every raw source value, comparing that value with itself produces the Boolean indicated by the extracted predicate. The executable mirror lookup maps to the independently specified mirrored source opcode, and exchanging operands produces the identical source comparison result for arbitrary raw values. The necessary precondition is semantic operand equality in the former branch; shape equality does not itself establish version/snapshot equality. The actual `u64::from(bool)` around the Boolean expression was not justified by the pinned Verus library and is **not** included in the verified fragment. The actual dispatch, subsequent bound reductions, and effect barriers are likewise not proven.
+
+Local evidence `optimizer_comparison_initial_evidence.json` pins the actual compiler source revision `98dc475ca374f3ae2ab8922c9b23be1af5d1152cf68e6f7c2a0722dd611f1519` and independent semantics bytes unchanged from the roundtrip proof. Verus 0.2026.12.27.fb52791 / Rust 1.100.1, `--crate-type lib --num-threads 1 --no-cheating --multiple-errors 10`:
+- Positive: 105 verified, 0 errors, exit 0 (including 101 independent source obligations).
+- Three negative controls mutate the actual extracted Boolean predicate (EQ versus NE) or mirror table (signed and unsigned respectively). Each: 104 verified, 1 error, exit 1 on exactly the intended predicate/table postcondition.
+
+```sh
+python3 verification/verify_optimizer_comparison.py --verus /path/to/verus --out /new/path/comparison-proof
+```
+
 ## Remaining obligations
 
 The exact guard proves the optimizer's nontrapping literal predicate, **not**:

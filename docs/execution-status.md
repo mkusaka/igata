@@ -82,8 +82,9 @@ dependencies, and failures individually. Do not overwrite newer main changes.
   tests (five and seven respectively), including actual experimental
   OpenDP library execution. The new four exports were subsequently
   compiled and linked in actual generated Rust; seven focused opt-in
-  cases passed. Default-off actual, the full generated acceptance
-  suite and CLI remain unverified, so this candidate is not complete.
+  cases passed; five actual default-off cases passed on the same emitted
+  root and lock. The full generated acceptance suite and CLI remain
+  unverified, so this candidate is not complete.
   An experimental provider adapter or a shape/type test is not a general
   privacy guarantee.
 
@@ -188,7 +189,7 @@ not a new measurement.
 | E07 | Graphviz | INTEGRATED | Selected layouts/SVG comparisons; broader upstream graph rendering and performance. |
 | E08 | CPython | INTEGRATED | Pinned interpreter and standard-library scenarios; expand upstream modules and capabilities. |
 | E09 | DuckDB | IN_PROGRESS | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB on recorded revision. Combined linked-table reference capture passed: 27,184 guest-index and 277 GOT-labelled appended entries, direct invoke counts validated, official Arrow decoder 3 tests passed. Pinned constructor oracle and bounded host/slot replay harness prepared: small actual generated guest 8 passed, Node 8 passed, actual 256-group constructor source emission only. The scoped Hosted constructor probe is running. Both observed typed GOT callbacks and bounded connection host imports passed eight small actual generated guest tests; implicit/explicit official references matched every direct initial-table source type and typed appended callback signatures. Full generated constructor, open/connect/query/response/release/disconnect remain unverified. |
-| E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Six focused actual cases also pass after the conditional-aggregate repair; its full updated suite remains open. The isolated private-provider boundary and optional one-shot OpenDP host adapter passed five default-off and seven opt-in reference-analyzer/host tests on the same final manifest. The new generated Rust opt-in root/host compiled with all 256 groups Fresh, and seven focused actual opt-in tests passed. Default-off actual, full suite, CLI and privacy assurance remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
+| E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Six focused actual cases also pass after the conditional-aggregate repair; its full updated suite remains open. The isolated private-provider boundary and optional one-shot OpenDP host adapter passed five default-off and seven opt-in reference-analyzer/host tests on the same final manifest. The new generated Rust opt-in root/host compiled with all 256 groups Fresh, and seven focused actual opt-in tests passed. Actual default-off also passed five focused cases on the same root and lock. Full suite, CLI and privacy assurance remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
 | E11 | SpiderMonkey | INTEGRATED | Selected scripts on pinned embedding; no claim of full engine conformance. |
 | E12 | llama.cpp | INTEGRATED | Bounded pinned inference regression; no general performance or model claim. |
 | E13 | Linux | INTEGRATED | Bounded RV32 shell/boot experiment; not universal kernel or device compatibility. |
@@ -472,7 +473,14 @@ At 7e7f764 the same array equality requirements are expressed as exact
 scalar comparisons with explicit unwind 32, preserving the ordinary
 source, safety and all unwinding assertions; the ordinary positive and
 intentional failures and synthetic result gate passed. The corrected
-actual Kani run has not yet completed.
+[Hosted Kani run 52979634611](https://github.com/mkusaka/igata/actions/runs/52979634611/job/164035347502)
+completed successfully at e50aa9eb. The exact chain leaf discharged 99
+properties and the dispatcher 223, with four required dispatcher covers;
+wrong value and wrong fuel each produced exactly one intended failure.
+See [the verified chain receipt](../verification/kani_chain_hosted_evidence.json).
+The original unwinding failure remains separate. These are bounded
+source-derived model checks, not arbitrary compiler or Runtime polling
+proofs.
 
 The exact same-slot predicate at d57835f extracts the real `Value` enum
 and `reduce` match statement from the compiler source. The ordinary
@@ -483,8 +491,15 @@ and raw values, five reachability covers and unwind bound 8. Text
 payloads are empty because the predicate never inspects them. The same
 standalone workflow now prepares and executes both bounded candidates,
 recording each independently; a chain proof failure does not suppress
-the optimizer run when setup succeeds. Actual same-slot Kani discharge,
-slot-version/value identity and deferred-effect barriers remain unproved.
+the optimizer run when setup succeeds. The same corrected Hosted run also discharged the exact same-slot
+candidate: 154 positive properties, all five covers, and three separate
+mutated predicates with exactly their intended single failure (154,
+154 and 166 properties respectively, five covers each). The artifact
+18335698200 and [same-slot receipt](../verification/kani/optimizer_same_slot_hosted_evidence.json)
+preserve the tested revision and results. This is the exact bounded
+predicate check, not value equality across slot versions, effect
+barriers, or complete native lowering. A later source/helper revision
+needs its own run.
 
 The actual emitted global set/get dispatcher at f0a542f uses the ninth
 source specification (exact digest in
@@ -515,6 +530,20 @@ literal guard rather than merely an independent reduction contract.
 Actual `reduce` rule selection, tag/operand extraction, slot-version
 identity, effect barriers, full constant folder and complete native
 lowering remain open. The compiler source and normal Cargo are unchanged.
+
+The actual comparison fragment at b04f4f09 mechanically extracts the
+operator tag offset, Boolean same-value predicate and literal-left mirror
+lookup from the real `reduce` source. With the independent source model,
+all twenty i32/i64 comparison operations satisfy the mirror relation for
+arbitrary raw operands, and the same-value predicate for semantically
+equal operands. Verus returned 105 verified, zero errors under
+`--no-cheating`; three actual Boolean/table mutations each rejected the
+intended postcondition (104 verified, one error). The actual outer
+`u64::from(bool)` conversion has not been proven with the pinned verifier;
+actual tag provenance, slot-version/value identity and effect-barrier
+obligations remain open. See [the comparison receipt](../verification/optimizer_comparison_initial_evidence.json).
+This proof is a separate Verus cut; earlier Kani success is on its own
+recorded e50aa9eb revision, not this changed helper revision.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
@@ -552,7 +581,7 @@ have been collected, so numerical target and regression gates remain open.
 | c1f32cd (actual reference source) | E09, C07 | Pinned DuckDB official combined capture exit 0; table 42,171 to 69,632; 27,184 guest identities, 277 GOT-labelled, zero ambiguous/unknown; 5 small Node tests, standalone Arrow decoder 3 tests passed | Generated Rust constructor and SQL still not verified | Restore the actual table, then run initializer and bounded SQL/lifecycle |
 | 616802e (local DuckDB constructor fixture) | E09, C07 | Official worker constructor capture exit 0 (4.337 s, 485,624 KiB peak RSS), 16 MiB before/after, 7,371 changed bytes, 287 bindings unchanged; 501 direct invoke calls all initial slots, 43 observed other host calls; Node 8 and small actual generated host 8 passed; actual large source emitted 378,968,890 bytes in 30.974 s, no Cargo; full harness type-checked against small split guest | Scoped constructor job configured, actual generated DuckDB constructor run not yet confirmed | Real constructors, typed GOT callbacks, open/connect/query/Arrow lifecycle, full generation proof and performance remain open |
 | b276614 (SQL host partial) | E09, C07 | Small real generated typed callback/host probe 8 passed, fixture/signature negative controls passed. Official explicit in-memory OPEN capture exit 0 (4.779 s), same ctor memory and Arrow int32 total=42; 838,677 scalar/19,315 legalized initial-slot OPEN calls and 3 typed GOT calls checked; every observed initial source type matched for both reference cases | [Constructor job](https://github.com/mkusaka/igata/actions/runs/52976716608/job/164025663921) running at check; no actual translated OPEN or SQL yet | Run bounded actual generated lifecycle after constructor gate; preserve explicit refusal of other callbacks/exceptions |
-| ad5d244 (privacy host source / c894e3e evidence) | E10, O01, T01 | Same manifest default-off 5 passed, opt-in 7 passed with pinned official Wasm/V8 analyzer and actual OpenDP 0.15.1/system OpenSSL; fixed lock 233 registry entries, 47 additions, original 186 unchanged; graph default OpenDP 0 and opt-in 2, locked offline checks and generated-local-package metadata resolution pass | New four exports: 651 bindings, 169,945,315 bytes, 8.903 s, 2,707/2,708 files and all 256 group/support sources identical; actual opt-in root+host compile/link 33.31 s and seven focused pass, 0 failed, 279 filtered (19.58 s; receipt 3108cdff). Default-off actual/full library/CLI and full current compiler still unverified | Retain narrow experimental trusted-provider and one-shot scope; no general SQL differential-privacy proof or production privacy-budget claim |
+| ad5d244 (privacy host source / c894e3e evidence) | E10, O01, T01 | Same manifest default-off 5 passed, opt-in 7 passed with pinned official Wasm/V8 analyzer and actual OpenDP 0.15.1/system OpenSSL; fixed lock 233 registry entries, 47 additions, original 186 unchanged; graph default OpenDP 0 and opt-in 2, locked offline checks and generated-local-package metadata resolution pass | New four exports: 651 bindings, 169,945,315 bytes, 8.903 s, 2,707/2,708 files and all 256 group/support sources identical; actual opt-in root+host compile/link 33.31 s and seven focused pass, 0 failed, 279 filtered (19.58 s; receipt 3108cdff). Default-off actual host-only build21.75s/five focused pass 0 fail/279 filtered 16.91s (same root/lock; receipt993f29ad). Full library/CLI and full current compiler still unverified | Retain narrow experimental trusted-provider and one-shot scope; no general SQL differential-privacy proof or production privacy-budget claim |
 | 8fb1a9a (actual focused SQL source) | E10, O01, T01 | Same pinned input and compiler from earlier SQL run; regenerated four export roots, 256 group sources unchanged and Fresh; new root + host compiled 32.35 s, 6 focused generated Rust cases passed, 0 failed, 276 filtered (24.70 s) | Updated full generated library/CLI and combined compiler suite not run | Keep complete-suite acceptance open; private provider separate |
 
 Before a row is VERIFIED, record revision, input, build/profile/environment,

@@ -54,7 +54,8 @@ def source_pin(source: Path, data: bytes) -> dict:
         raise ValueError("source bytes do not match the pinned git commit")
     return {"commit": commit, "path": relative}
 
-def verify(verus: Path, target: Path, expected: str, timeout: int) -> dict:
+def verify(verus: Path, target: Path, expected: str, timeout: int,
+           postcondition: str = "ensures result == literal_divisor_expected(tag, n),") -> dict:
     command = [str(verus), "--crate-type", "lib", "--num-threads", "1",
                "--no-cheating", "--multiple-errors", "10", str(target)]
     run = subprocess.run(command, cwd=target.parent, capture_output=True,
@@ -76,7 +77,7 @@ def verify(verus: Path, target: Path, expected: str, timeout: int) -> dict:
         )]
         if (run.returncode != 1 or errors != 1 or unexpected
                 or diagnostics.count("error: postcondition not satisfied") != 1
-                or "ensures result == literal_divisor_expected(tag, n)," not in log):
+                or postcondition not in log):
             raise ValueError(f"negative was not rejected by exactly one intended postcondition: {target.name}")
     return {"verification": {"verified": verified, "errors": errors, "exit": run.returncode},
             "sha256": digest(target.read_bytes()), "log_sha256": digest(log.encode()),

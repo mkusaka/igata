@@ -1104,10 +1104,16 @@ one-shot COUNT(*) release, unsupported requests, output/resource policy,
 UDA/deferred regression and catalog reconciliation. The run log SHA-256
 is `0b5c6ac624056cec825bcedd22e2cd15da76867265b01cc448696a7132860887`.
 This is focused actual generated Rust execution (receipt at 3108cdff),
-not just V8 or source emission. Default-off generated execution, the
-whole updated translated library/CLI and combined main compiler remain
-unverified. The result is neither an independent DP proof nor general
-SQL or production privacy-budget guarantee.
+not just V8 or source emission. The same generated root and same resolved
+lock were then used with `--no-default-features` (without OpenDP). Only
+the host test package recompiled (21.75 s); guest, support and all 256
+crate groups were reused. Five actual focused tests passed in 16.91 s,
+zero failures, zero ignored, 279 filtered. They cover provider refusal,
+quotas, catalog and the existing UDA/deferred behavior. The raw log
+SHA-256 is `de5b0ee20ef7550216d6b7f0a8954e259fecdc20d1bf536441178c2ff805d0e1`
+(receipt 993f29ad). The full updated translated library/CLI and combined
+main compiler remain unverified. The results are neither an independent
+DP proof nor general SQL or production privacy-budget guarantee.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

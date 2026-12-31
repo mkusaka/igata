@@ -1,0 +1,100 @@
+{
+  "repository": "mkusaka/igata",
+  "workflow_run_id": 52979634611,
+  "workflow_job_id": 164035347502,
+  "head_sha": "e50aa9eb645559286629b10a34aadb01cbad7a8b741f9b04cabba6f7dc3308e8",
+  "job_conclusion": "success",
+  "same_slot_step_conclusion": "success",
+  "artifact": {
+    "id": 18335698200,
+    "name": "kani-chain-evidence",
+    "digest": "sha256:80aaca54505e7645d2541c32577053c8a60066883c5464926265cd1d2b796edd",
+    "verified_from_run_metadata": true,
+    "downloaded": false
+  },
+  "source": "GitHub Actions decoded job log and jobs/artifacts metadata",
+  "evidence": {
+    "status": "bounded_model_check_passed",
+    "source_pin": {
+      "commit": "e50aa9eb645559286629b10a34aadb01cbad7a8b741f9b04cabba6f7dc3308e8",
+      "path": "src/lower/expressions.rs"
+    },
+    "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+    "actual_enum_sha256": "3929343d4d0d99684dae95e42c28481d9ed1689232ae4895711c9c7d00fcf636",
+    "actual_same_statement_sha256": "08c16f464523d709b3294f4ca559db0b5bcf6112e61b4a7fc8ff5ec81821c25c",
+    "template_sha256": "a06a1d22818445c77fdd01e737000835f64b917d4fdecaf81c269263b397d15c",
+    "ordinary_rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "scope": "same predicate only; six real Value variants; arbitrary usize slot indices and u64 bits; text payloads empty and not inspected; no slot-version/effect/lifetime invariant",
+    "ordinary_cases": 1296,
+    "kani_covers_expected": 5,
+    "candidates": {
+      "positive.rs": "52c96df1a4500be8332b229f3d7f1ac7e76981a446a77fea9bc48fbf8ab47e72",
+      "wrong_index.rs": "54ad5b3864d71f3703fc90bf0b7c6944a0b0364c2562cdf20ff3dc95792c952e",
+      "wrong_word_alias.rs": "853fdb9e5792a6ce32164d00975fbaac2d8636304319438152ecedeb6703550e",
+      "wrong_term_alias.rs": "a078ecf30beae3279245dc8037fbde7ce54302e382d5f7125841a49e148c420c"
+    },
+    "ordinary": {
+      "positive": {
+        "exit": 0,
+        "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79",
+        "expected_failure": false,
+        "scope": "finite ordinary wiring, not Kani"
+      },
+      "wrong_index": {
+        "exit": 101,
+        "log_sha256": "35aa3696cd6d119392fcd16c3ab220fa77a552d8de5f23888a9629bd1eb5a97e",
+        "expected_failure": true,
+        "scope": "finite ordinary wiring, not Kani"
+      },
+      "wrong_word_alias": {
+        "exit": 101,
+        "log_sha256": "f1d73e4d33c283615c6b2c67c5fdd187f91aa86d883a21bb7c77eb71f3a8770f",
+        "expected_failure": true,
+        "scope": "finite ordinary wiring, not Kani"
+      },
+      "wrong_term_alias": {
+        "exit": 101,
+        "log_sha256": "1f52f57eea245047246be7743b41b267b900434a21cca7befbffad285639acb5",
+        "expected_failure": true,
+        "scope": "finite ordinary wiring, not Kani"
+      }
+    },
+    "kani_version": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+    "runs": {
+      "positive": {
+        "exit": 0,
+        "properties": 154,
+        "failures": [],
+        "covers_satisfied": 5,
+        "log_sha256": "a3efe224b00e2ba466b86c223c5da2210dc5f42a3741f30f5faaad9f46e9d10f"
+      },
+      "wrong_index": {
+        "exit": 1,
+        "properties": 154,
+        "failures": [
+          "\"igata_optimizer_same_slot_predicate\""
+        ],
+        "covers_satisfied": 5,
+        "log_sha256": "45c92f9c5ad477a030aae576c219b308512c9bdb08de9660a6663ceea868f1d7"
+      },
+      "wrong_word_alias": {
+        "exit": 1,
+        "properties": 154,
+        "failures": [
+          "\"igata_optimizer_same_slot_predicate\""
+        ],
+        "covers_satisfied": 5,
+        "log_sha256": "183e8c4e46143edc5f71e10ad6b74a172070386814d70af04a0f209c99d3dac7"
+      },
+      "wrong_term_alias": {
+        "exit": 1,
+        "properties": 166,
+        "failures": [
+          "\"igata_optimizer_same_slot_predicate\""
+        ],
+        "covers_satisfied": 5,
+        "log_sha256": "54b0d289e9c436e83e9f934fdf747d3b26d2e3073234fe245254f1f10f4723b9"
+      }
+    }
+  }
+}
