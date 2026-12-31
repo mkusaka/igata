@@ -1,0 +1,173 @@
+{
+  "status": "verified_independent_simd_float_width_unary_relation_step",
+  "scope": "Standard f64x2.promote_low_f32x4 and f32x4.demote_f64x2_zero prior independent source value relation instantiated into generic UnaryRelationFrame<S> with arbitrary abstract Store. Valid vector accepts all previously allowed outputs, witness total, exact unique value and rejects wrong output on deterministic or consumed source non-NaN cut, distinct allowed output distinct Next. Upper source ignored or high result zero comes from exact prior width relation. Exact frame preservation and invalid shape distinct from rejected choice. No actual emitted/native frame, mixed scalar, runtime process choice/fuel/trap or generalized compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Reuses verified promote_low/demote_zero value relations within generic projected unary vector frame."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_conversion.rs": {
+      "sha256": "2ef3992ddca9091b16efe6b4a6b1345ce29497783e308ff2d6a4742a681aec9b"
+    },
+    "verification/wasm_float_integral.rs": {
+      "sha256": "a9d12efdbd3b055667fb9a04c92a5a731b2125cd3c19642a61a1a0d77042ee8a"
+    },
+    "verification/wasm_simd_float_integral.rs": {
+      "sha256": "bad3eabb471fa9237b1e08c7cc415ad1cef4eda03d00add293768ab4bc84c834"
+    },
+    "verification/wasm_simd_float_integral_whole.rs": {
+      "sha256": "64405ef9f87c762cc629fd940ae77df650751816d87586cf07862eea17d2f0f6"
+    },
+    "verification/wasm_simd_float_width.rs": {
+      "sha256": "22c2af2244b41ef9113e287c6abc81312658303c72b7bfc6ba697ea34ec20667"
+    },
+    "verification/wasm_simd_unary_relation_projection.rs": {
+      "sha256": "c5930a5e281f7c479d8f4cc13a0645b816f4e41ce8e7ee79746af8c7ad37fd67"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_width_evidence.json",
+  "additional_base_historical_receipts": [
+    "verification/wasm_simd_unary_relation_projection_evidence.json"
+  ],
+  "base_verified_obligations": 459,
+  "base_verified_obligations_breakdown": {
+    "float_width": 454,
+    "generic_unary": 5
+  },
+  "observed_additional_logical_obligations": 6,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_width_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_width_steps.rs"
+    ],
+    "sha256": "91accce395990151c2ef6121c078452a3d56fa248834cbe21b1fa0f7ff895c50",
+    "verified": 465,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "c3b8b04ed09ee9d9c831de4cbe2718d59930034776ad1e2a07da19cb501572ec"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/warnings/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_width_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_width_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_width_steps_negative.rs"
+      ],
+      "sha256": "dcd8515751331cf33da6fcec40631519e023ce989c6af04b05766a903b33785f",
+      "verified": 465,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "b3fa82b046c1b4d441263fb89a94097bb344f082cc4eaea9248f82c88e41eecd",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_width_projected_total_rejected",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_projected_unique_changes_value",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_projected_wrong_deterministic_not_rejected",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_projected_distinct_collapses",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_projected_invalid_rejected",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_projected_changes_store",
+          "line": 33,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

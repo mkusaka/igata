@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "status": "unsupported_by_pinned_verifier",
+  "proof_classification": "F02 compiler-side selector still unproved; F06 actual syntax unsupported for this exact verifier. Not a successful proof or exploit test.",
+  "source_origin": {
+    "revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+    "path": "src/fold.rs",
+    "bytes": 11986,
+    "sha256": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864",
+    "selector_half_open_range": [
+      4962,
+      5207
+    ],
+    "selector_bytes": 245,
+    "selector_sha256": "6d4bb189c5a263ab41d6cb32c1acafc614e9d8808e5c28ff3130d8066e7682d2",
+    "crate_edition": "2024"
+  },
+  "projection": "Separate restricted opcode enum Set/Get/Tee/Nop/Opaque and exact (op,usize,u32,bool) tuple metadata. The inner compiler arm is byte-identical. No actual wasmparser, native BTreeSet/visitor or caller reachability is modeled as verified.",
+  "earlier_typed_endpoint_receipt": {
+    "file": "wasm_store_windows_evidence.json",
+    "sha256": "3cd3adeb33f919c99dd0749e5394f8b52f519e2d74f5fe2d2863787ab7ea4e72",
+    "not_equivalent_to_selector_proof": true
+  },
+  "attempts": [
+    {
+      "classification": "harness-only contract parser ambiguity; no production syntax conclusion from this attempt",
+      "run": {
+        "source": "wasm_fold_fusion_arm.rs",
+        "source_sha256": "20dfcaa1c9685555852374f10be2d641a2fcf5f81dfcd2ff150fbbace151f323",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--edition=2024",
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "wasm_fold_fusion_arm.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4308799488,
+        "min_ram_available": 8164323328,
+        "max_lane_bytes": 2945024,
+        "elapsed_s": 0.624,
+        "raw_sha256": "ae00f70f1dac5bbea1ac753e8c1560a1ef963941733731425a55842fda3da64c",
+        "summary": [],
+        "errors": [
+          "error: This block looks like it might be part of the clause. If you meant it to be part of the clause, put a comma before it.",
+          "error: aborting due to 1 previous error"
+        ],
+        "raw_output": "error: This block looks like it might be part of the clause. If you meant it to be part of the clause, put a comma before it.\n  --> wasm_fold_fusion_arm.rs:30:68\n   |\n30 |     requires 0<i, i<old(ops)@.len(),old(ops)@[i as int].0==LocalGet{local_index},\n   |                                                                    ^^^^^^^^^^^^^\n\nerror: aborting due to 1 previous error\n\n"
+      }
+    },
+    {
+      "classification": "explicit unsupported error at unchanged production selector, before solver",
+      "run": {
+        "source": "wasm_fold_fusion_arm.rs",
+        "source_sha256": "0d131fa6d34c0b8efee42a3b9578cb1f30fbbc330d26c85cb65dc94a2538bd9e",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--edition=2024",
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "wasm_fold_fusion_arm.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4308180992,
+        "min_ram_available": 7902572544,
+        "max_lane_bytes": 2965504,
+        "elapsed_s": 2.0,
+        "raw_sha256": "889546f5f913fb9ecbc54f63943325cb39a7449d92ee33f962d4ab52d42d1a83",
+        "summary": [],
+        "errors": [
+          "error: Verus does not currently support `let` expressions in conditions",
+          "error: aborting due to 1 previous error"
+        ],
+        "raw_output": "error: Verus does not currently support `let` expressions in conditions\n  --> wasm_fold_fusion_arm.rs:33:20\n   |\n33 |                 if let LocalSet { local_index: prev } = ops[i - 1].0\n   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: aborting due to 1 previous error\n\n"
+      }
+    }
+  ],
+  "accepted_proofs": 0,
+  "strict_negative_checks_run": 0,
+  "negative_checks_unexecuted": [
+    "inverted local-equality selector",
+    "wrong replacement local opcode",
+    "clobbered metadata flag"
+  ],
+  "rewrite_or_workaround_attempted": false,
+  "reproduction_source": {
+    "name": "wasm_fold_fusion_arm.rs",
+    "sha256": "0d131fa6d34c0b8efee42a3b9578cb1f30fbbc330d26c85cb65dc94a2538bd9e",
+    "contents": "//! Conditional projection of a production selector: exact if-let fragment, projected opcode type.\n#[path=\"wasm_store_windows.rs\"] pub mod windows;\nuse vstd::prelude::*;\nuse windows::copy::wasm::*;\nverus! {\npub enum Op{LocalSet{local_index:u32},LocalGet{local_index:u32},LocalTee{local_index:u32},Nop,Other{opaque:u64}}\nuse Op::*;\npub type Row=(Op,usize,u32,bool);\npub open spec fn with_op(t:Row,p:Op)->Row{(p,t.1,t.2,t.3)}\npub open spec fn rewrite(old:Seq<Row>,i:nat,k:u32)->Seq<Row>\n    recommends 0<i<old.len(),\n{\n    let p=i as int-1;let q=i as int;\n    if old[p].0==(LocalSet{local_index:k}) {\n        old.update(p,with_op(old[p],LocalTee{local_index:k})).update(q,with_op(old[q],Nop))\n    }else{old}\n}\npub open spec fn decode(op:Op)->Option<Instr>{\n    match op{LocalSet{local_index:k}=>Some(windows::copy::write(k as nat,false)),\n        LocalGet{local_index:k}=>Some(Instr::LocalGet(k as nat)),LocalTee{local_index:k}=>Some(windows::copy::write(k as nat,true)),\n        Nop=>Some(windows::copy::nop()),Other{..}=>None}\n}\npub open spec fn represented(f:Function,rows:Seq<Row>,i:nat)->Option<Function>\n    recommends 0<i<rows.len(),i<f.code.len(),\n{\n    match (decode(rows[i as int-1].0),decode(rows[i as int].0)){\n        (Some(a),Some(b))=>Some(windows::replac(f,(i-1) as nat,a,b)),_=>None}\n}\npub fn selected(ops:&mut[Row],i:usize,local_index:u32)\n    requires 0<i, i<old(ops)@.len(),old(ops)@[i as int].0==(LocalGet{local_index}),\n    ensures final(ops)@==rewrite(old(ops)@,i as nat,local_index),\n{\n                if let LocalSet { local_index: prev } = ops[i - 1].0\n                    && prev == local_index\n                {\n                    ops[i - 1].0 = LocalTee { local_index };\n                    ops[i].0 = Nop;\n                }\n}\npub fn source_endpoint(ops:&mut[Row],i:usize,local_index:u32,Ghost(f):Ghost<Function>,Ghost(s):Ghost<Frame>,Ghost(starts):Ghost<Set<nat>>)\n    requires 0<i, i<old(ops)@.len(),i<f.code.len(),!old(ops)@[i as int].3,!starts.contains(i as nat),s.pc+1==i as nat,\n        old(ops)@[i as int-1].0==(LocalSet{local_index}),old(ops)@[i as int].0==(LocalGet{local_index}),\n        windows::ready(f,s,local_index as nat),\n        windows::pair(f,s.pc,windows::copy::write(local_index as nat,false),Instr::LocalGet(local_index as nat)),\n    ensures final(ops)@==rewrite(old(ops)@,i as nat,local_index),\n        represented(f,final(ops)@,i as nat)==Some(windows::fuse(f,s.pc,local_index as nat)),\n        eval_steps(f,s,2)==eval_steps(represented(f,final(ops)@,i as nat).unwrap(),s,2),\n        eval_steps(f,s,2)==Transition::Next(Frame{pc:s.pc+2,locals:s.locals.update(local_index as int,s.stack.last()),..s}),\n        wasm_step(f,s)!=wasm_step(represented(f,final(ops)@,i as nat).unwrap(),s),\n{\n    selected(ops,i,local_index);proof{windows::fusion(f,s,local_index as nat);}\n}\npub proof fn examples()\n    ensures ({let a=seq![(LocalSet{local_index:3u32},17usize,4u32,true),(LocalGet{local_index:3u32},22usize,5u32,false)];\n        rewrite(a,1,3u32)==seq![(LocalTee{local_index:3u32},17usize,4u32,true),(Nop,22usize,5u32,false)]\n        && rewrite(a,1,4u32)==a && decode(Other{opaque:99u64})==None::<Instr>}),\n{\n    let a=seq![(LocalSet{local_index:3u32},17usize,4u32,true),(LocalGet{local_index:3u32},22usize,5u32,false)];\n    assert(rewrite(a,1,3u32) =~= seq![(LocalTee{local_index:3u32},17usize,4u32,true),(Nop,22usize,5u32,false)]);\n}\npub proof fn entire_meta_and_frame(t:Seq<Row>,i:nat,k:u32)\n    requires 0<i<t.len(),\n    ensures rewrite(t,i,k).len()==t.len(),\n        forall|n:int|0<=n<t.len() ==> #[trigger] rewrite(t,i,k)[n].1==t[n].1\n          && rewrite(t,i,k)[n].2==t[n].2 && rewrite(t,i,k)[n].3==t[n].3,\n        forall|n:int|0<=n<t.len() && n!=i as int && n!=i as int-1 ==> #[trigger] rewrite(t,i,k)[n]==t[n],\n{}\n} // verus!\n"
+  },
+  "reproduction": "Write the recorded source text as wasm_fold_fusion_arm.rs beside the unchanged wasm_store_windows.rs (and named dependencies). Use the final attempt flags and pinned verifier; a zero exit or a different diagnostic is not this recorded outcome. Normal Cargo not touched.",
+  "verus_pin": "0.2026.12.27.fb52791"
+}

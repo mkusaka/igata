@@ -1,0 +1,122 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 6,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_missing_final_scratch"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_late_recompute_from_written_slot"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_intermediate_observation_is_final"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_duplicate_writeback_schedule"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 27,
+          "name": "wrong_untouched_slot_allowed"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 33,
+          "name": "wrong_out_of_range_allowed"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 18
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "new_vs_imported": 8,
+      "verified": 18
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1298,
+      "sha256": "729549b16c67932eee68e02446507c0577f723a680afb8872120f25f04ad152a"
+    },
+    "positive.rs": {
+      "bytes": 5765,
+      "sha256": "4e147a4e952833b2f31dd7859aeebecdf223b0b1390500d45c6fc0235a03aef5"
+    },
+    "ssa.rs": {
+      "bytes": 9570,
+      "sha256": "56e83ecd83efb8fe8c3d48ec4d7d1e0b6f9191de3dc912d5a0d20364edb01704"
+    }
+  },
+  "limits": [
+    "The existence/construction of a concrete schedule in the actual emitter, real evaluation order/string generation and actual frame ABI are not proven here.",
+    "Abstract no-observer-at-intermediate premise is not proof of native Trap/fuel/PC behavior, scheduling, side effects, IO/resource or performance.",
+    "No production changes or actual performance measurements."
+  ],
+  "prior_import": {
+    "file": "ssa.rs",
+    "previous_obligations": 10,
+    "prior_receipt_sha256": "1900ff9b90210c6e4d1e96c8297611b0c5ec82204e545fb359090f5376e2fbcd",
+    "sha256": "56e83ecd83efb8fe8c3d48ec4d7d1e0b6f9191de3dc912d5a0d20364edb01704"
+  },
+  "properties": [
+    "Writeback uses only immutable final SSA archived values, never recomputes an RHS from a partially materialized frame.",
+    "Supplied schedule indices are in range, uniquely ordered and touched; complete schedule covers exactly all touched ordinals.",
+    "After every sequential writeback prefix, written slots contain frozen final values and all remaining slots preserve the original frame. Intermediate states need not equal the final frame; observation is only permitted at the complete materialization boundary.",
+    "Any valid complete schedule equals all-final materialize and is independent of order. Composed with prior raw-slot assignment theorem, complete writeback equals original sequential modeled raw frame and leaves abstract external context unchanged."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfbWlzc2luZ19maW5hbF9zY3JhdGNoKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjYgfCAgICAgZW5zdXJlcyBmbHVzaChzc2E6OmV4YW1wbGVfZnJhbWUoKSx3aXRuZXNzKCksc2VxIVswaW50LDFpbnRdLDIpPT1zZXEhWzk5dTY0LDk5dTY0LDEwdTY0XQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHViIHByb29mIGZuIHdyb25nX2xhdGVfcmVjb21wdXRlX2Zyb21fd3JpdHRlbl9zbG90KCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjExIHwgICAgIGVuc3VyZXMgZmx1c2goc3NhOjpleGFtcGxlX2ZyYW1lKCksd2l0bmVzcygpLHNlcSFbMGludCwyaW50LDFpbnRdLDMpPT1zZXEhWzk5dTY0LDk5dTY0LDk5dTY0XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNjoxMwogICB8CjE1IHwgcHViIHByb29mIGZuIHdyb25nX2ludGVybWVkaWF0ZV9vYnNlcnZhdGlvbl9pc19maW5hbCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTYgfCAgICAgZW5zdXJlcyBmbHVzaChzc2E6OmV4YW1wbGVfZnJhbWUoKSx3aXRuZXNzKCksc2VxIVsyaW50LDBpbnQsMWludF0sMSk9PXNlcSFbOTl1NjQsOTl1NjQsMTB1NjRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIxOjEzCiAgIHwKMjEgfCAgICAgZW5zdXJlcyB2YWxpZF9zY2hlZHVsZSh3aXRuZXNzKCksc2VxIVswaW50LDBpbnQsMWludCwyaW50XSwzKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjI0IHwgICAgIGlmIHZhbGlkX3NjaGVkdWxlKHdpdG5lc3MoKSxvcmRlciwzKSB7IGFzc2VydChkaXN0aW5jdF9zbG90KG9yZGVyLDAsMSkpOyB9CiAgIHwgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6Mjc6MTMKICAgfAoyNyB8ICAgICBlbnN1cmVzIHZhbGlkX3NjaGVkdWxlKHNzYTo6aW5pdGlhbChzZXEhWzV1NjQsNnU2NF0pLHNlcSFbMWludF0sMikKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjMwIHwgICAgIGlmIHZhbGlkX3NjaGVkdWxlKHN0LG9yZGVyLDIpIHsgYXNzZXJ0KGFsbG93ZWRfc2xvdChzdCxvcmRlciwwLDIpKTsgfQogICB8ICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczozMzoxMwogICB8CjMzIHwgICAgIGVuc3VyZXMgdmFsaWRfc2NoZWR1bGUod2l0bmVzcygpLHNlcSFbLTFpbnRdLDMpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjM2IHwgICAgIGlmIHZhbGlkX3NjaGVkdWxlKHdpdG5lc3MoKSxvcmRlciwzKSB7IGFzc2VydChhbGxvd2VkX3Nsb3Qod2l0bmVzcygpLG9yZGVyLDAsMykpOyB9CiAgIHwgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogMTggdmVyaWZpZWQsIDYgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNiBwcmV2aW91cyBlcnJvcnMKCg==",
+      "bytes": 2692,
+      "sha256": "bcb5ffc9d8aef98a0c2ca4d0114172985f0a8130ae091cb03901339f75442ded"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxOCB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "4b388fe161f8b775271f1fee14452b66b968c0b7db56b9ca56f3356563120497"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7948060,
+    "mem_available_kib_before": 8042016,
+    "scratch_after_bytes": 19370,
+    "tmp_free_after": 4308541440,
+    "tmp_free_before": 4308549632,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Pure abstract sequential writeback of frozen versioned raw-slot SSA values, conditional on supplied valid unique touched ordinals and complete coverage; no actual emitter/native/IO proof.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

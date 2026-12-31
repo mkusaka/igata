@@ -269,6 +269,14 @@ F32_BATCH_ASSERTIONS = {
 # unchanged; declared names, generic parameter spelling and primary spans
 # are admitted only for these digest-pinned source paths.
 GENERIC_SOURCE_NEGATIVES = {
+    'wasm_simd_float_width_steps_negative.rs': ('dcd8515751331cf33da6fcec40631519e023ce989c6af04b05766a903b33785f', (
+        ('incorrect_width_projected_total_rejected',13,13),
+        ('incorrect_width_projected_unique_changes_value',17,13),
+        ('incorrect_width_projected_wrong_deterministic_not_rejected',21,13),
+        ('incorrect_width_projected_distinct_collapses',25,13),
+        ('incorrect_width_projected_invalid_rejected',29,13),
+        ('incorrect_width_projected_changes_store',33,13),
+    )),
     'wasm_simd_float_sqrt_steps_negative.rs': ('6390024d8e7ac22c7d10463bf8402b5207a8ce6ce0a8a5f19213a798b1da143d', (
         ('incorrect_sqrt_projected_total_rejected',13,13),
         ('incorrect_sqrt_projected_unique_changes_value',17,13),
@@ -323,6 +331,14 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'ssa-writeback-math'/'negative.rs').resolve(): ('729549b16c67932eee68e02446507c0577f723a680afb8872120f25f04ad152a', (
+        ('wrong_missing_final_scratch',6,13),
+        ('wrong_late_recompute_from_written_slot',11,13),
+        ('wrong_intermediate_observation_is_final',16,13),
+        ('wrong_duplicate_writeback_schedule',21,13),
+        ('wrong_untouched_slot_allowed',27,13),
+        ('wrong_out_of_range_allowed',33,13),
+    )),
     (VERIFICATION/'versioned-frame-math'/'negative.rs').resolve(): ('7dbb916e5dd636056961913473754ad576199c722ba8e6255c628f69b216a448', (
         ('wrong_late_alias_read',6,13),
         ('wrong_missing_scratch',11,13),
@@ -1320,6 +1336,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
         (VERIFICATION / 'wasm_simd_float_width.rs', 454, [(VERIFICATION / 'wasm_simd_float_width_negative.rs', 6)]),
+        (VERIFICATION / 'wasm_simd_float_width_steps.rs',465,[(VERIFICATION / 'wasm_simd_float_width_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_float_sqrt.rs', 409, [(VERIFICATION / 'wasm_simd_float_sqrt_basic_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_sqrt_ordinary.rs', 414, [(VERIFICATION / 'wasm_simd_float_sqrt_ordinary_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_sqrt_whole.rs', 422, [(VERIFICATION / 'wasm_simd_float_sqrt_whole_negative.rs', 4)]),
@@ -1561,6 +1578,11 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'flush-threshold-math'/'positive.rs',False,10),(VERIFICATION/'flush-threshold-math'/'negative.rs',True,10)])
     source_cuts.extend([(VERIFICATION/'staged-collector-math'/'positive.rs',False,12),(VERIFICATION/'staged-collector-math'/'negative.rs',True,12)])
     source_cuts.extend([(VERIFICATION/'versioned-frame-math'/'positive.rs',False,10),(VERIFICATION/'versioned-frame-math'/'negative.rs',True,10)])
+    ssa_bytes=(VERIFICATION/'ssa-writeback-math'/'receipt.json').read_bytes();ssa_doc=json.loads(ssa_bytes)
+    ssa_ok=sha(ssa_bytes)=='ef75f588ced940f7443ccbf89c3b19850b3030a95990bf414c12ad95033c759f' and all(sha((VERIFICATION/'ssa-writeback-math'/n).read_bytes())==x['sha256'] for n,x in ssa_doc['files'].items()) and (VERIFICATION/'ssa-writeback-math'/'ssa.rs').read_bytes()==(VERIFICATION/'versioned-frame-math'/'positive.rs').read_bytes() and sha((VERIFICATION/'versioned-frame-math'/'receipt.json').read_bytes())==ssa_doc['prior_import']['prior_receipt_sha256']
+    receipt['historical_executable_fragments']['abstract_ssa_writeback_import']={'scope':'frozen mathematical versioned frame and writeback schedule only; not actual emitter/scheduler/IO/native/fuel/performance','receipt_sha256':sha(ssa_bytes),'status':'recorded_origin_pass' if ssa_ok else 'fail'}
+    success=success and ssa_ok
+    source_cuts.extend([(VERIFICATION/'ssa-writeback-math'/'positive.rs',False,18),(VERIFICATION/'ssa-writeback-math'/'negative.rs',True,18)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10),('ssa-writeback-math',18)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
@@ -350,9 +350,15 @@ class Checks(unittest.TestCase):
         bad=copy.deepcopy(doc);bad['shape_and_erasure']['rejects'].pop();self.assertFalse(run_suite.check_recorded_countdown_batch(bad))
 
     def test_exact_generic_source_registry_receipt(self):
+        self._check_exact_generic_source_registry_receipt('generic-source-registry-evidence.json','9b900df10857687733fd7e90a25f278f927a0fba8fd69063dcfc17407e2944da')
+
+    def test_exact_generic_width_registry_receipt(self):
+        self._check_exact_generic_source_registry_receipt('generic-width-registry-evidence.json','2db9edd5a40cf2804d81f7595180df4468b4da49bbd5c394483d6f079d4a5a5f')
+
+    def _check_exact_generic_source_registry_receipt(self,filename,expected_sha):
         import base64
-        q=VERIFICATION/'verus'/'generic-source-registry-evidence.json'
-        self.assertEqual(run_suite.sha(q.read_bytes()),'9b900df10857687733fd7e90a25f278f927a0fba8fd69063dcfc17407e2944da')
+        q=VERIFICATION/'verus'/filename
+        self.assertEqual(run_suite.sha(q.read_bytes()),expected_sha)
         j=json.loads(q.read_text())
         for name,x in j['families'].items():
             path=VERIFICATION/(name+'_negative.rs');source=path.read_text()
