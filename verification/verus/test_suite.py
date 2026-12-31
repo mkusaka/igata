@@ -121,6 +121,21 @@ class Checks(unittest.TestCase):
         bad['status'] = 'unverified'
         self.assertFalse(run_suite.check_countdown_failure_frame_receipt(doc, parent, bad))
 
+    def test_typed_store_requires_reused_identity_and_exact_mutants(self):
+        doc = json.loads((VERIFICATION/'typed_store_initial_evidence.json').read_text())
+        parent = json.loads((VERIFICATION/'typed_control_initial_evidence.json').read_text())['actual']
+        for kind,row in doc['modules'].items():
+            actual = row['actual']
+            digest = actual['reused_verified_source_receipt_sha256']
+            self.assertTrue(run_suite.check_typed_store_receipt(actual,parent,digest,kind))
+            self.assertFalse(run_suite.check_typed_store_receipt(actual,parent,'wrong',kind))
+            bad = copy.deepcopy(actual)
+            bad['dispatchers']['0']['results']['wrong_fuel']['exit'] = 0
+            self.assertFalse(run_suite.check_typed_store_receipt(bad,parent,digest,kind))
+            bad = copy.deepcopy(actual)
+            bad['functions'][0]['dispatcher_index'] = 5
+            self.assertFalse(run_suite.check_typed_store_receipt(bad,parent,digest,kind))
+
     def test_temporal_receipt_must_match_current_source_and_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

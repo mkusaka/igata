@@ -1,0 +1,387 @@
+{
+  "compiler_source_revision": "b4c91aa3ed5167098ca30b1dc0b893f48421bb6cd5e5d0f8f12b20b82b41048d",
+  "independent_source_revision": "f5bd2deed2d1c8e3a9389ffce113e4cacb8fdd31026842de3eb0724231c49947",
+  "decoder_sha256": "51d60619142275f7d2876dd8d5bb20da526524cbc39b75842c9a4ecc9adceb0c",
+  "decoder_tests": {
+    "exit": 0,
+    "unittest_methods": 4,
+    "rejected_examples": 20
+  },
+  "scope": "actual two stateful modules, each two named exports and one deduplicated dispatcher; independent source export reused; native runtime/link/initialization refinement and whole compiler not proved",
+  "distinct_dispatcher_proof_obligations": 21,
+  "exact_intended_negative_proofs": 4,
+  "binding_negative_controls": 8,
+  "ordinary_total_cases": 840,
+  "modules": {
+    "memory": {
+      "actual": {
+        "status": "verified_named_typed_store_artifact",
+        "scope": "actual admitted typed i32 memory or global roundtrip dispatcher, exact export ABI projection, per-invocation modeled state/fuel; resource initialization and native link/host refinement separate",
+        "input_sha256": "3cd57870f6c76241db373c9024aff9b449a67412470e63538954624166d7eece",
+        "decoded_sha256": "c95f692c16082321254971466d0893519b4626e7e2168115447a38dda29b32c7",
+        "module": {
+          "kind": "memory_roundtrip",
+          "memory_min": 2,
+          "memory_max": 3,
+          "global_initial_i32": null,
+          "functions": [
+            {
+              "index": 0,
+              "export": "First",
+              "kind": "memory_roundtrip",
+              "arity": 2,
+              "slots": 4,
+              "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46"
+            },
+            {
+              "index": 1,
+              "export": "Second",
+              "kind": "memory_roundtrip",
+              "arity": 2,
+              "slots": 4,
+              "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46"
+            }
+          ]
+        },
+        "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+        "source_crate": "typed_control_spec",
+        "independent_semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+        "ordinary_generated_hashes": {
+          "src/part0.rs": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+          "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+          "src/lib.rs": "d7b5c094035d5e6f4fd8af79b5e5a420b046d9528b9a6355569516e6c8b1b71e",
+          "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+        },
+        "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+        "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+        "binding_negative_controls": [
+          "wrong_export_index_rejected",
+          "wrong_func_target_rejected",
+          "wrong_typed_export_execute_rejected",
+          "extra_dispatcher_rejected"
+        ],
+        "functions": [
+          {
+            "index": 0,
+            "export": "First",
+            "kind": "memory_roundtrip",
+            "arity": 2,
+            "slots": 4,
+            "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46",
+            "dispatcher_index": 0,
+            "func_entry": "Func::scalar(2,1,4,Some(f0)),",
+            "actual_dispatch_sha256": "26e8d9685a84fe68ef22db11b3724a5180a1089e8deb16bf8361def3e2690f19",
+            "typed_export_wrapper_sha256": "1f843b4f0aa368b41e8a43c28e6f73267c3d98b80d5d848043995342fb161c49"
+          },
+          {
+            "index": 1,
+            "export": "Second",
+            "kind": "memory_roundtrip",
+            "arity": 2,
+            "slots": 4,
+            "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46",
+            "dispatcher_index": 0,
+            "func_entry": "Func::scalar(2,1,4,Some(f0)),",
+            "actual_dispatch_sha256": "26e8d9685a84fe68ef22db11b3724a5180a1089e8deb16bf8361def3e2690f19",
+            "typed_export_wrapper_sha256": "c014440f40203e5da6d6a45fafc98c0634d7ad10c5ee9b8e8aae4355392be026"
+          }
+        ],
+        "dispatchers": {
+          "0": {
+            "candidates": {
+              "positive": "a9ebe0f37314e117786f28a0086bd607bf416815c8c7d40b2699f630b088d6a3",
+              "wrong_store": "cfa87f2113d9686e1553875f0bd29a524e41c59a748fd9fc35f53b71b9b39630",
+              "wrong_fuel": "7f2b2444e2ca2e25e1328a19755a6f8ecd8571afd61bc1e24220c4456bc15182"
+            },
+            "native_helper_hashes": {
+              "effective_address": "31c2c197f08096e8ed6cb1f48df51907bb1f47030f20f2d4e258f542607f28a8",
+              "checked_window": "6046c73a86f3f5adabc8cbe92f4346191845ca8cd58720ecc9f7bc4503048b32",
+              "load_u32_at": "d1ff89596dfe5f824ecc8e224086073b468266ccfb04537da8599a73ad532472",
+              "store_u32_at": "e9e2e1270237b5d91f008f0c0bd30aa650493cc5bc7a2a68a068c21aadb1ac35",
+              "load_u32_from": "b180ae08bc1f2d4a35357db5e921554575d9f716f8fab054f8aad822a7def547",
+              "store_u32_to": "aade578edfada4dcda6bd513191e3f4826d7961f60f67b0315dc4103fc73a258"
+            },
+            "actual_dispatch_sha256": "26e8d9685a84fe68ef22db11b3724a5180a1089e8deb16bf8361def3e2690f19",
+            "results": {
+              "positive": {
+                "exit": 0,
+                "verified": 16,
+                "errors": 0,
+                "expected_diagnostic": null,
+                "diagnostic_headings": [],
+                "log_sha256": "d163cb26ec303e893b58c3a9e881d0c8c2ba7ebeba830395e486e3c9e3aea407"
+              },
+              "wrong_store": {
+                "exit": 1,
+                "verified": 15,
+                "errors": 1,
+                "expected_diagnostic": "assert(span2@ == store_le_i32(before_span, 0nat, raw_slot_i32(entry[1])).unwrap());",
+                "diagnostic_headings": [
+                  "assertion failed"
+                ],
+                "log_sha256": "a5c5f6e1c8124cde736efd94b90db97672cdeab0011045e703185fbd49c7da16"
+              },
+              "wrong_fuel": {
+                "exit": 1,
+                "verified": 15,
+                "errors": 1,
+                "expected_diagnostic": "actual dispatcher metering invariant or outcome postcondition",
+                "diagnostic_headings": [
+                  "postcondition not satisfied",
+                  "invariant not satisfied at end of loop body"
+                ],
+                "log_sha256": "27ba2bcb14751921a3bc57b8ae4ec23cb86223ea707adc74bba938a022b8d13b"
+              }
+            }
+          }
+        },
+        "source_export": {
+          "exit": 0,
+          "verified": 164,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "5b519f4fddb175dd97e5f05b77f09e728c97058af91bfabe15b84892aaf92da0"
+        },
+        "reused_verified_source_receipt_sha256": "bb92825551007f9b19eac83d8944fe1d6ffbf22e723f7fc89239fbbaaff09c4f",
+        "source_artifacts": {
+          "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f",
+          "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b"
+        },
+        "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+      },
+      "ordinary": {
+        "exit": 0,
+        "cases": {
+          "First": 384,
+          "Second": 384
+        },
+        "total_cases": 768,
+        "ordinary_tree_packages": [
+          "typed-store-consumer",
+          "igata-guest"
+        ],
+        "ordinary_log_sha256": "7e51b4d55168909f0a146f087d03f0ba5a269ec9a1d5d2365db7bf367e08f4ab",
+        "ordinary_tree_sha256": "6b4dd10e9179ebb45f439c67d3986b421692418e13ef41bdbf693a6da3c312ec",
+        "ordinary_generated_hashes": {
+          "src/part0.rs": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+          "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+          "src/lib.rs": "d7b5c094035d5e6f4fd8af79b5e5a420b046d9528b9a6355569516e6c8b1b71e",
+          "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+        },
+        "decoded_initial_declaration_native_checked": true,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "consumer_manifest_sha256": "6e018d4975eb22f77918ac59252709a5fef380ed9e13ef86f5a7b3bdb253947f",
+        "consumer_lock_sha256": "39cabebe718b2cd0dadc2f7b292ddc8973304a18b08cc047e9d58a81503e901a",
+        "consumer_source_sha256": "0dc04013e2611220d1cf263d770f1680ce967f663046eaeddfd0ed521194625f"
+      },
+      "preparation_control": {
+        "sha256": "3d339ccb59ae5ee0e5e5e9685f174d34e98da534fdc4fdcb11f26d9f657c387e",
+        "status": "prepared_not_verified",
+        "identity_equal": true,
+        "solver_invoked": false
+      },
+      "unsupported_control": {
+        "sha256": "76a53c1c072ad0933e79afd7a6da52ee0c493c0f3e21ce1b4e50b0243971e845",
+        "status": "unsupported_input",
+        "reason": "noncanonical or unsupported state roundtrip opcode/offset/index",
+        "input_sha256": "a2c974ee7efec749cb8f028e7b6062e4bbd2439778be2a2dd974e0710e1d3b43",
+        "compiler_invoked": false,
+        "solver_invoked": false
+      }
+    },
+    "global": {
+      "actual": {
+        "status": "verified_named_typed_store_artifact",
+        "scope": "actual admitted typed i32 memory or global roundtrip dispatcher, exact export ABI projection, per-invocation modeled state/fuel; resource initialization and native link/host refinement separate",
+        "input_sha256": "c8f653244c71f84f3b40155e02981e6bda7ecfda94f834c80da9b8cd47236a46",
+        "decoded_sha256": "d33af93dfb3e8df70c8e6329df2ba4a6e50071c35a164e096cbd3f16283030c6",
+        "module": {
+          "kind": "global_roundtrip",
+          "memory_min": null,
+          "memory_max": null,
+          "global_initial_i32": 4294967279,
+          "functions": [
+            {
+              "index": 0,
+              "export": "First",
+              "kind": "global_roundtrip",
+              "arity": 1,
+              "slots": 2,
+              "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b"
+            },
+            {
+              "index": 1,
+              "export": "Second",
+              "kind": "global_roundtrip",
+              "arity": 1,
+              "slots": 2,
+              "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b"
+            }
+          ]
+        },
+        "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+        "source_crate": "typed_control_spec",
+        "independent_semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+        "ordinary_generated_hashes": {
+          "src/part0.rs": "1dcc98cc66856c637b850c02fc5e3e4b7971a79afeda705c910489375ec1c8ec",
+          "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+          "src/lib.rs": "5d164ab0b72d62036d07f8b8afe5238ed23a7787c7c0491fd7911c60d3a23447",
+          "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+        },
+        "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+        "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+        "binding_negative_controls": [
+          "wrong_export_index_rejected",
+          "wrong_func_target_rejected",
+          "wrong_typed_export_execute_rejected",
+          "extra_dispatcher_rejected"
+        ],
+        "functions": [
+          {
+            "index": 0,
+            "export": "First",
+            "kind": "global_roundtrip",
+            "arity": 1,
+            "slots": 2,
+            "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b",
+            "dispatcher_index": 0,
+            "func_entry": "Func::scalar(1,1,2,Some(f0)),",
+            "actual_dispatch_sha256": "14b908a5ba24b0e7e36b3a7af5040b93f7beb1f8a91799ffb1e9c3259dbb7f57",
+            "typed_export_wrapper_sha256": "89c5459be306a03fd376cdcb6a1a6be395baa9159f273f6a7945a75106558585"
+          },
+          {
+            "index": 1,
+            "export": "Second",
+            "kind": "global_roundtrip",
+            "arity": 1,
+            "slots": 2,
+            "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b",
+            "dispatcher_index": 0,
+            "func_entry": "Func::scalar(1,1,2,Some(f0)),",
+            "actual_dispatch_sha256": "14b908a5ba24b0e7e36b3a7af5040b93f7beb1f8a91799ffb1e9c3259dbb7f57",
+            "typed_export_wrapper_sha256": "7e4a63bffd53eaf702f131163af0f9f2c048413a209ab297bfa780241cde441f"
+          }
+        ],
+        "dispatchers": {
+          "0": {
+            "candidates": {
+              "positive": "39b0401d8413c8b677c440b2a1173e8a1d7d3cdc391bbcb5ed0c4869a2aaca2c",
+              "wrong_global": "b08667931037b58a15c6915885df5a83771b2de4c0e8c6605fdcb8812ac90126",
+              "wrong_fuel": "96e492a083b44644a95e59fa9b31ee62316db13adcd2cf0fa6f6a9e61ff2fb7c"
+            },
+            "native_helper_hashes": {},
+            "actual_dispatch_sha256": "14b908a5ba24b0e7e36b3a7af5040b93f7beb1f8a91799ffb1e9c3259dbb7f57",
+            "results": {
+              "positive": {
+                "exit": 0,
+                "verified": 5,
+                "errors": 0,
+                "diagnostics": [],
+                "expected_diagnostic": null,
+                "log_sha256": "7b5e4fff93ae53089ff1e2be33e185bf9a66d29ecafabd0b6f458d69d7ab3e26"
+              },
+              "wrong_global": {
+                "exit": 1,
+                "verified": 4,
+                "errors": 1,
+                "diagnostics": [
+                  "invariant not satisfied at end of loop body"
+                ],
+                "expected_diagnostic": [
+                  "invariant not satisfied at end of loop body",
+                  "rt.globals@ == written_globals(entry_globals, entry[0])",
+                  1
+                ],
+                "log_sha256": "931f81c0dd68a6d8e17e6b0cabb7509701c66f330ac41831da8331676703f2f0"
+              },
+              "wrong_fuel": {
+                "exit": 1,
+                "verified": 4,
+                "errors": 1,
+                "diagnostics": [
+                  "invariant not satisfied at end of loop body"
+                ],
+                "expected_diagnostic": [
+                  "invariant not satisfied at end of loop body",
+                  "rt.globals@ == written_globals(entry_globals, entry[0])",
+                  1
+                ],
+                "log_sha256": "9c471ea4dae86c70d115cb7d18b7264f4c6c13aef79d130f32333487fe29d05f"
+              }
+            }
+          }
+        },
+        "source_export": {
+          "exit": 0,
+          "verified": 164,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "5b519f4fddb175dd97e5f05b77f09e728c97058af91bfabe15b84892aaf92da0"
+        },
+        "reused_verified_source_receipt_sha256": "bb92825551007f9b19eac83d8944fe1d6ffbf22e723f7fc89239fbbaaff09c4f",
+        "source_artifacts": {
+          "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f",
+          "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b"
+        },
+        "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+      },
+      "ordinary": {
+        "exit": 0,
+        "cases": {
+          "First": 36,
+          "Second": 36
+        },
+        "total_cases": 72,
+        "ordinary_tree_packages": [
+          "typed-store-consumer",
+          "igata-guest"
+        ],
+        "ordinary_log_sha256": "f1b99b859f674f674a3f9fff9e17c21aa2533e24d7a45f4f41788e7fe8357e5e",
+        "ordinary_tree_sha256": "b1213ad8c05f32351aeabc9939297eb53699e5fce9d3635e31b7083b108f5a72",
+        "ordinary_generated_hashes": {
+          "src/part0.rs": "1dcc98cc66856c637b850c02fc5e3e4b7971a79afeda705c910489375ec1c8ec",
+          "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+          "src/lib.rs": "5d164ab0b72d62036d07f8b8afe5238ed23a7787c7c0491fd7911c60d3a23447",
+          "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+        },
+        "decoded_initial_declaration_native_checked": true,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "consumer_manifest_sha256": "6e018d4975eb22f77918ac59252709a5fef380ed9e13ef86f5a7b3bdb253947f",
+        "consumer_lock_sha256": "39cabebe718b2cd0dadc2f7b292ddc8973304a18b08cc047e9d58a81503e901a",
+        "consumer_source_sha256": "19e7d7b1421c66f34b4ca5e9460ff237437007f8c390555e45803165bf4c4aaa"
+      },
+      "preparation_control": {
+        "sha256": "12c8c46f5715f63ff79672a8ec16f755df9b8104c196e334dc04cfef5ae4b19b",
+        "status": "prepared_not_verified",
+        "identity_equal": true,
+        "solver_invoked": false
+      },
+      "unsupported_control": {
+        "sha256": "5b16ce94b1a02f6f56d9a38055f976c8a763c122a99d2368c78b5e570eaecdeb",
+        "status": "unsupported_input",
+        "reason": "expected mutable i32 global",
+        "input_sha256": "e055a93c7e64fac2f40478e87c3750a172c27328d4c3bd59241fabf108b81212",
+        "compiler_invoked": false,
+        "solver_invoked": false
+      }
+    }
+  },
+  "scratch_resource_observation": {
+    "same_runner_tmpfs": true,
+    "guard_max_bytes": 15728640,
+    "sampled_scratch_max_bytes": 13030283,
+    "final_scratch_logical_bytes": 16359271,
+    "sampled_workspace_free_min_bytes": 4510593024,
+    "sampled_ram_available_min_bytes": 8792723456,
+    "proof_monitor_sha256": "b1b2787ba9084c610d3e767cd3be31f7419c3c13dc45a2ea7ed7c03fc24fb23c",
+    "ordinary_monitor_sha256": "206c17e5dbe6bca754447298c3d97c96e4e2bf4130c2cbfa0f48397151f86118",
+    "raw_artifacts": "retained on isolated temporary scratch; compact source/hash receipt retained, fresh Hosted replay will retain actual logs and selected artifacts"
+  },
+  "initial_environment_failure": {
+    "status": "prepared_not_verified",
+    "reason": "Verus could not locate existing rustup executable before solver startup; fixed path to already installed exact toolchain, no additional toolchain download",
+    "log_sha256": "bc52606bd9094f72277aa0c97a6b1b4c5ec6d60a0bacda53e76c2ace7bbb3888"
+  }
+}

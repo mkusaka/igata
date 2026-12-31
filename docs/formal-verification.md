@@ -1034,6 +1034,80 @@ python3 verification/loom/run.py --target /tmp/igata-loom-target \
     --output /tmp/igata-loom-evidence
 ```
 
+### Automatically attaching memory and mutable-global state proofs
+
+`verification/verify_typed_store.py` extends the conservative binary
+decoder to two additional **separate** stateful module families. It
+accepts one nonshared memory32 declaration with checked page limits
+and direct i32 store/load roundtrips at memory index zero, natural
+alignment and offset zero, or one mutable i32 global initialized by
+a canonical i32.const and exact set/get roundtrips. Source names are
+not fixed; the decoder checks the typed parameters, original
+instructions and declaration, and accepts no imports, extra resource
+or arbitrary instructions. Four decoder test methods cover 20
+invalid/unsupported examples. These cut-specific source/metadata
+checks are not a general Wasm validator or an initialization theorem.
+
+The proof runner binds every actual export, function table entry,
+dispatcher frame, and **typed public wrapper** to the independently
+decoded source. Identical source bodies may share a dispatcher only
+with independently equal body/type identity; each named wrapper
+still has an exact source-derived typed raw slot conversion and
+execute-index check. The memory proof uses the six exact existing
+native address/window/fused-u32 helper bodies and actual emitted
+dispatcher with erased proof annotations. The global proof uses the
+actual mutable global-0 dispatcher with modeled high-global and
+memory frame. An already validated independent source-export
+artifact may be reused (its source spec, compiled metadata and
+registry SHA-256 identities are checked); otherwise the runner can
+export an independent source model itself. Normal generated code
+and Cargo dependencies remain unchanged.
+
+The fresh actual demo has two separately compiled modules. Both
+have arbitrary export names `First` and `Second` with independently
+decoded identical source bodies and two distinct typed wrappers,
+sharing one actual dispatcher per module. The memory declaration
+has two initial pages and max three; the mutable global initializer
+is the i32 bit pattern of -17. Real Verus verified 16 obligations
+for the memory dispatcher/native helpers and five for the global
+dispatcher, using the existing independently proved 164-obligation
+source export. Four intentionally wrong generated store/global
+or fuel expressions failed their intended proof obligations.
+Eight altered output identity controls (wrong export/FUNC/typed
+wrapper execute binding and extra dispatcher, per module) were
+rejected before solver execution; omitted proof execution remains
+`prepared_not_verified` with identical candidate hashes, and
+unsupported input (changed memory offset or immutable-global
+shape) is explicitly rejected before generation.
+
+Ordinary actual typed native API tests of the same generated guests
+passed 840 finite value/state/trap/fuel cases: 384 per named memory
+wrapper and 36 per named global wrapper (768 and 72). The tests
+also observe two initial memory pages and the typed -17 initializer,
+preserve raw unchanged global state on early fuel failure, and check
+untouched memory/global/high-global state. Each ordinary Cargo graph
+contains only its consumer and `igata-guest`. These are finite
+native checks, not proofs of native initialization, native link,
+`Instance::invoke`/execute, arbitrary interruption, or whole compiler
+refinement. The compact identity/actual solver/ordinary receipts,
+including the first pre-verifier environment failure, are in
+`verification/typed_store_initial_evidence.json`; the large local
+artifact copies remain in temporary scratch and Hosted replay
+retains its own fresh receipts.
+
+```sh
+# Reuse a verified independent source export from the mixed control demo.
+python3 verification/verify_typed_store_demo.py \
+    --source-proof /tmp/igata-typed-control-demo --igata-bin target/debug/igata \
+    --verus /path/to/verus --output /tmp/igata-typed-store-demo
+python3 verification/check_ordinary_typed_store.py /tmp/igata-typed-store-demo/memory
+python3 verification/check_ordinary_typed_store.py /tmp/igata-typed-store-demo/global
+# Arbitrary admitted named stateful binary, no fixed demo name:
+python3 verification/verify_typed_store.py --input-wasm input.wasm \
+    --igata-bin target/debug/igata --verus /path/to/verus \
+    --output /tmp/igata-typed-store
+```
+
 ### Coverage expansion and acceptance
 
 - Prove original typed integer instruction semantics, including wrapping,

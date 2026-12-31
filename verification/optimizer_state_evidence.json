@@ -1,0 +1,57 @@
+{
+  "status": "verified_independent_pending_optimizer_state_simulation",
+  "scope": "arbitrary sound contiguous pending suffix and materialized register snapshot; projected push/pop, arbitrary total unary/binary, typed scalar select of low i32 condition, materialization barrier, local.set/tee preserve observable stack/locals; actual callsites, string emission, effect/trap/fuel/native flush refinement remain unverified",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/optimizer_pending.rs": {
+      "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+    }
+  },
+  "base_verified_obligations": 17,
+  "base_historical_receipt": "verification/optimizer_pending_prefix_evidence.json",
+  "new_verified_obligations": 8,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/optimizer_state.rs"
+    ],
+    "sha256": "dc293166aad4c907f1097354f81c9e42ca4e121e0d69f018bfd8d1e1fb89e49f",
+    "verified": 25,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated errors excluding aggregate abort, no timeout/unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "optimizer_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/optimizer_state_negative.rs"
+      ],
+      "sha256": "202957958134bd2d0f69bc88cdf7eafb2982434c3b0313d2489119ec28c212da",
+      "verified": 26,
+      "extra_fixture_or_witness_checks": 1,
+      "errors": 8,
+      "exit": 1,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

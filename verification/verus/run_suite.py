@@ -52,8 +52,9 @@ ARTIFACTS = {
 ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_scalar.py': 'verify_typed_scalar_demo.py',
     'verify_typed_control.py': 'verify_typed_control_demo.py',
+    'verify_typed_store.py': 'verify_typed_store_demo.py',
 }
-DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py'}
+DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -190,6 +191,54 @@ def check_typed_scalar_sidecar_receipt(doc: dict, source_receipt_sha: str) -> bo
         return False
 
 
+def check_typed_store_receipt(doc: dict, parent: dict, parent_sha: str, kind: str) -> bool:
+    '''Require exact source export and each admitted real dispatcher and mutant.'''
+    try:
+        if kind not in ('memory','global'):
+            return False
+        functions = doc['functions']
+        target = doc['dispatchers']['0']
+        results = target['results']
+        wrong = 'wrong_store' if kind == 'memory' else 'wrong_global'
+        if not (doc['status'] == 'verified_named_typed_store_artifact'
+                and parent['status'] == 'verified_named_typed_control_artifact'
+                and doc['reused_verified_source_receipt_sha256'] == parent_sha
+                and all(doc[k] == parent[k] for k in ('compiler_sha256',
+                    'independent_semantics_sha256', 'source_artifacts', 'source_export'))
+                and doc['source_export']['exit'] == 0 and doc['source_export']['errors'] == 0
+                and doc['source_export']['verified'] >= 164
+                and artifact_version_matches(doc, 'compiler')
+                and doc['module']['kind'] == kind+'_roundtrip'
+                and [(fn['export'],fn['dispatcher_index']) for fn in functions] ==
+                    [('First',0),('Second',0)]
+                and set(doc['dispatchers']) == {'0'}
+                and set(doc['binding_negative_controls']) == {'wrong_export_index_rejected',
+                    'wrong_func_target_rejected','wrong_typed_export_execute_rejected','extra_dispatcher_rejected'}
+                and set(results) == {'positive',wrong,'wrong_fuel'}
+                and set(target['candidates']) == set(results)
+                and len(set(target['candidates'].values())) == 3
+                and results['positive']['exit'] == 0 and results['positive']['errors'] == 0
+                and results['positive']['verified'] >= (16 if kind == 'memory' else 5)
+                and all(results[k]['exit'] == 1 and results[k]['errors'] == 1
+                        and results[k]['verified'] == results['positive']['verified'] - 1
+                        and results[k]['expected_diagnostic'] for k in (wrong,'wrong_fuel'))):
+            return False
+        if kind == 'memory':
+            return (not results['positive']['diagnostic_headings']
+                    and set(target['native_helper_hashes']) == {'effective_address','checked_window',
+                        'load_u32_at','store_u32_at','load_u32_from','store_u32_to'}
+                    and results[wrong]['diagnostic_headings'] == ['assertion failed']
+                    and set(results['wrong_fuel']['diagnostic_headings']) <=
+                    {'postcondition not satisfied','invariant not satisfied at end of loop body'}
+                    and 1 <= len(results['wrong_fuel']['diagnostic_headings']) <= 2)
+        return (not results['positive']['diagnostics'] and not target['native_helper_hashes']
+                and all(results[k]['diagnostics'] == ['invariant not satisfied at end of loop body']
+                        and results[k]['expected_diagnostic'][1] == 'rt.globals@ == written_globals(entry_globals, entry[0])'
+                        for k in (wrong,'wrong_fuel')))
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError):
+        return False
+
+
 def check_countdown_failure_frame_receipt(doc: dict, parent: dict, prior: dict) -> bool:
     '''Check the exact compositional predecessor, artifact, and both raw-slot controls.'''
     try:
@@ -322,6 +371,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_float_rounding.rs', 370, [
             (VERIFICATION / 'wasm_float_rounding_negative.rs', 8),
         ]),
+        (VERIFICATION / 'wasm_float_arithmetic.rs', 381, [(VERIFICATION / 'wasm_float_arithmetic_negative.rs', 10)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -350,6 +400,11 @@ def proof_suite(args: argparse.Namespace) -> int:
         source_cuts.append((path, False, minimum))
         source_cuts.extend((negative, True, minimum) for negative, _ in group)
     source_cuts.extend([(pending_positive, False, MIN_PENDING_OBLIGATIONS), (pending_negative, True, MIN_PENDING_OBLIGATIONS)])
+    state_positive = VERIFICATION / 'optimizer_state.rs'
+    state_negative = VERIFICATION / 'optimizer_state_negative.rs'
+    if sum(name.startswith('incorrect_') for _, name in source_functions(state_negative.read_text())) < 8:
+        raise ValueError('missing abstract optimizer state negative obligations')
+    source_cuts.extend([(state_positive, False, 25), (state_negative, True, 25)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
@@ -368,7 +423,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         write_json(out / 'proof-suite.json', receipt)
     present = {p.name for p in VERIFICATION.glob('verify_*.py')}
     registered = set(ARTIFACTS) | set(ATTACHMENT_ENTRYPOINTS) | DEPENDENT_ARTIFACTS
-    if not set(ATTACHMENT_ENTRYPOINTS.values()) <= set(ARTIFACTS):
+    if not set(ATTACHMENT_ENTRYPOINTS.values()) <= (set(ARTIFACTS) | DEPENDENT_ARTIFACTS):
         raise ValueError('arbitrary input proof CLI has no registered actual artifact demo')
     if present != registered:
         receipt['artifact_registration_error'] = {'missing': sorted(registered-present),
@@ -494,6 +549,46 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['artifacts'][case] = record
     success &= frame_ok
     write_json(out / 'proof-suite.json', receipt)
+    case = 'typed-store'
+    origin = out/'typed-control'
+    target = out/case
+    store_ok = False
+    if receipt['artifacts'].get('typed-control',{}).get('status') == 'pass':
+        code, log = execute([sys.executable, str(VERIFICATION/'verify_typed_store_demo.py'),
+                             '--source-proof',str(origin),'--igata-bin',str(args.igata_bin),
+                             '--verus',str(args.verus),'--output',str(target)],
+                            out/(case+'.log'),args.artifact_timeout)
+        store_receipts = {}
+        record = {'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code == 0:
+            try:
+                parent_path = origin/'evidence.json'
+                parent = json.loads(parent_path.read_text())
+                store_ok = True
+                for kind in ('memory','global'):
+                    path = target/kind/'evidence.json'
+                    verified = json.loads(path.read_text())
+                    prepared = json.loads((target/kind/'preparation-control.json').read_text())
+                    unsupported = json.loads((target/kind/'unsupported-control.json').read_text())
+                    ok = (check_typed_store_receipt(verified,parent,sha(parent_path.read_bytes()),kind)
+                          and unsupported['status'] == 'unsupported_input'
+                          and not unsupported['compiler_invoked'] and not unsupported['solver_invoked']
+                          and prepared['status'] == 'prepared_not_verified'
+                          and all(prepared[k] == verified[k] for k in
+                                  ('input_sha256','decoded_sha256','functions','ordinary_generated_hashes','binding_negative_controls')))
+                    store_receipts[kind] = {'passed':ok,'evidence_sha256':sha(path.read_bytes())}
+                    store_ok &= ok
+            except (OSError,ValueError,TypeError,KeyError):
+                store_ok = False
+        record['modules'] = store_receipts
+        record['status'] = 'pass' if store_ok else 'fail'
+        if not store_ok:
+            record['reason'] = 'actual stateful proof, source export, binding or control receipt mismatch'
+    else:
+        record = {'status':'blocked','reason':'verified typed-control source export missing'}
+    receipt['artifacts'][case] = record
+    success &= store_ok
+    write_json(out/'proof-suite.json',receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
     tla_scripts = {path.name for path in (VERIFICATION / 'tla').glob('*.py')}
@@ -732,6 +827,32 @@ def ordinary_suite(args: argparse.Namespace) -> int:
         if not same_ok:
             receipt['cases'][case] = {'status':'blocked','reason':'exact shared typed-control ordinary artifact evidence missing or mismatched'}
         success &= same_ok
+    for kind, expected in [('memory',768),('global',72)]:
+        case = 'typed-store-'+kind
+        path = out/'typed-store'/kind
+        ok = False
+        if previous['artifacts'].get('typed-store',{}).get('status') == 'pass':
+            code, log = execute([sys.executable,str(VERIFICATION/'check_ordinary_typed_store.py'),str(path)],
+                                out/(case+'-ordinary.log'),args.artifact_timeout)
+            evidence = path/'ordinary-evidence.json'
+            record = {'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+            if code == 0 and evidence.is_file():
+                try:
+                    doc = json.loads(evidence.read_text())
+                    verified = json.loads((path/'evidence.json').read_text())
+                    ok = (doc['exit'] == 0 and doc['total_cases'] == expected
+                          and doc['cases'] == {'First':expected//2,'Second':expected//2}
+                          and doc['ordinary_tree_packages'] == ['typed-store-consumer','igata-guest']
+                          and doc['ordinary_generated_hashes'] == verified['ordinary_generated_hashes']
+                          and doc['decoded_initial_declaration_native_checked'])
+                except (ValueError,KeyError,TypeError,OSError):
+                    ok = False
+                record['evidence_sha256'] = sha(evidence.read_bytes())
+            record['status'] = 'pass' if ok else 'fail'
+        else:
+            record = {'status':'blocked','reason':'actual stateful proof missing'}
+        receipt['cases'][case] = record
+        success &= ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)
     return 0 if success else 1
