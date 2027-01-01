@@ -1,0 +1,48 @@
+name: Bounded new optimizer and branch-range mathematical proofs
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verification-pure-math-optimizer-branch.yml']
+permissions:
+  contents: read
+concurrency:
+  group: verification-pure-math-optimizer-branch-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  proofs:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0a26763507acc775a528f0f000f64fe411aae35349e241c4487500876714b595
+          path: pinned-base
+          persist-credentials: false
+      - name: Check exact reviewed core bytes before executing the runner
+        run: |
+          cd docs/verification-evidence/pure-math-optimizer-branch-plan
+          printf '%s  %s\n' '7e0e706e9a507893241ba0b22020dfb3902e9bb723e001f6afadbc264bff6fe8' material-core.json | sha256sum --check
+          python3 -B -c 'import json,hashlib,pathlib; m=json.loads(pathlib.Path("material-core.json").read_text()); assert all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())'
+      - name: Verify only the two new pinned mathematical candidates
+        run: >-
+          python3 -B docs/verification-evidence/pure-math-optimizer-branch-plan/run.py
+          --base pinned-base
+          --scratch "$RUNNER_TEMP/pure-math-optimizer-branch-scratch"
+          --out "$RUNNER_TEMP/pure-math-optimizer-branch-evidence"
+      - name: Preserve bounded exact accepted raw and structured rejection receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pure-math-optimizer-branch-evidence
+          path: |
+            ${{ runner.temp }}/pure-math-optimizer-branch-evidence/*.json
+            ${{ runner.temp }}/pure-math-optimizer-branch-evidence/*.log
+          if-no-files-found: error
+          retention-days: 7

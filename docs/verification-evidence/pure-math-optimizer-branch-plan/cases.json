@@ -1,0 +1,134 @@
+[
+  {
+    "id": "optimizer-events",
+    "positive_name": "optimizer_event_sequence.rs",
+    "negative_name": "optimizer_event_sequence_negative.rs",
+    "positive_sha256": "338726022f989a94b142fcbb97fe7cbdd31559a0fcb4e35878ff2437139206b3",
+    "negative_sha256": "1167bd475639f685631fa095a0906865f8f718b7999fd8efe9665ce49757e3db",
+    "positive_bytes": 17816,
+    "negative_bytes": 1889,
+    "positive_exact": 45,
+    "positive_minimum": 45,
+    "negative_expected": [
+      {
+        "function": "incorrect_event_wrong_h_admitted",
+        "line": 10,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_stale_local_alias",
+        "line": 13,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_local_not_written",
+        "line": 16,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_drop_handled_after_threshold",
+        "line": 19,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_fallback_consumes_operand",
+        "line": 22,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_fallback_counts_as_handled",
+        "line": 25,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_threshold_fallback_keeps_ops",
+        "line": 28,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_boundary_counts_as_source_op",
+        "line": 31,
+        "column": 13
+      },
+      {
+        "function": "incorrect_event_checkpoint_after_first_op",
+        "line": 34,
+        "column": 13
+      }
+    ],
+    "dependencies": [
+      {
+        "path": "verification/optimizer_pending.rs",
+        "bytes": 23204,
+        "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+      },
+      {
+        "path": "verification/optimizer_state.rs",
+        "bytes": 11111,
+        "sha256": "dc293166aad4c907f1097354f81c9e42ca4e121e0d69f018bfd8d1e1fb89e49f"
+      },
+      {
+        "path": "verification/optimizer_reduction_state.rs",
+        "bytes": 3833,
+        "sha256": "0a027029143063eb497a880e97fa04efaa6c1062b8b06e68ad04234ce26c9a74"
+      },
+      {
+        "path": "verification/generic_source_first_failure.rs",
+        "bytes": 5805,
+        "sha256": "571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1"
+      }
+    ],
+    "source_anchors": [
+      {
+        "path": "src/lower/expressions.rs",
+        "bytes": 12829,
+        "sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+      }
+    ],
+    "known_note_templates": [],
+    "scope": "Independent narrow admitted scalar deferred/eager source event relation, explicit abstract total operations and reduced equality premise, exact height admission, separate optimization ops/source seen/handled/block charge, materialized fallback not source trap, structural checkpoint token order only. No actual validator, string renderer, dispatch/version mapping, fuel, native or whole compiler theorem. Threshold fixture admitted state, not claim actual reachability."
+  },
+  {
+    "id": "br-table-ranges",
+    "positive_name": "wasm_br_table_range_partition.rs",
+    "negative_name": "wasm_br_table_range_partition_negative.rs",
+    "positive_sha256": "01c4eb2297c8bdd5b2be1a23aa1c4aca9cf5995e0fd08a6e4fece0097a97e00d",
+    "negative_sha256": "36ac840b8cf98b122ceaa13e744d839f6f5b2169d382a8b7220e7d5dbc283117",
+    "positive_bytes": 3451,
+    "negative_bytes": 887,
+    "positive_exact": 7,
+    "positive_minimum": 7,
+    "negative_expected": [
+      {
+        "function": "incorrect_omit_inclusive_upper",
+        "line": 6,
+        "column": 13
+      },
+      {
+        "function": "incorrect_cross_default_gap",
+        "line": 9,
+        "column": 13
+      },
+      {
+        "function": "incorrect_out_of_bounds_reuses_last_arm",
+        "line": 12,
+        "column": 13
+      },
+      {
+        "function": "incorrect_unsigned_high_bit_wraps_into_first_arm",
+        "line": 15,
+        "column": 13
+      }
+    ],
+    "dependencies": [],
+    "source_anchors": [
+      {
+        "path": "src/lower.rs",
+        "bytes": 62848,
+        "sha256": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0"
+      }
+    ],
+    "known_note_templates": [],
+    "scope": "Independent abstract right-to-left maximal non-default inclusive range partition and unsigned selection. Not actual forward Rust parser/writer/branch-label/jump/fuel/native."
+  }
+]

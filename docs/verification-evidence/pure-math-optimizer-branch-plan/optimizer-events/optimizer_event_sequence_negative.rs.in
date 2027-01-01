@@ -1,0 +1,36 @@
+//! False admitted event-sequence snapshot/counter/checkpoint contracts.
+#[path="optimizer_event_sequence.rs"]
+mod optimizer_event_sequence;
+use vstd::prelude::*;
+use optimizer_event_sequence::*;
+use optimizer_event_sequence::optimizer_reduction_state::optimizer_state::*;
+use optimizer_event_sequence::generic_source_first_failure::*;
+verus! {
+proof fn incorrect_event_wrong_h_admitted()
+    ensures match counted_event(event_version_start(),EventRequest{h:0,event:AdmittedScalarEvent::LocalGet(0)}){GenericStep::Next(_)=>true,_=>false},
+{lemma_event_threshold_fixture();}
+proof fn incorrect_event_stale_local_alias()
+    ensures observation(event_version_three().p)==seq![9u64,9u64],
+{lemma_event_version_witness();}
+proof fn incorrect_event_local_not_written()
+    ensures observation(event_version_three().p)==seq![7u64,9u64],
+{lemma_event_version_witness();}
+proof fn incorrect_event_drop_handled_after_threshold()
+    ensures match counted_event(event_threshold_fixture(),EventRequest{h:2,event:AdmittedScalarEvent::Drop}){GenericStep::Next(_)=>true,_=>false},
+{lemma_event_threshold_fixture();}
+proof fn incorrect_event_fallback_consumes_operand()
+    ensures observation(event_threshold_fallback().p)!=observation(event_threshold_fixture().p),
+{lemma_event_threshold_fixture();}
+proof fn incorrect_event_fallback_counts_as_handled()
+    ensures event_threshold_fallback().handled==17,
+{lemma_event_threshold_fixture();}
+proof fn incorrect_event_threshold_fallback_keeps_ops()
+    ensures event_threshold_fallback().ops==1,
+{lemma_event_threshold_fixture();}
+proof fn incorrect_event_boundary_counts_as_source_op()
+    ensures boundary_state(event_version_three()).seen==4,
+{lemma_event_boundary_witness();}
+proof fn incorrect_event_checkpoint_after_first_op()
+    ensures finalized_block_tokens(10,3)[0]==StructuralBlockMarker::SourceOp(10),
+{lemma_structural_checkpoint(10,3);}
+}

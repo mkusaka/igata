@@ -1,0 +1,147 @@
+{
+  "status": "source_only_candidates_unverified",
+  "case_scope": {
+    "optimizer_events": {
+      "old_capsule_sha256": "15173910e64a9d619979f74b42b25e4f830aa7c2b789a3e00a54f9e6e4151376",
+      "reviewed_alpha_rename": [
+        {
+          "path": "verification/optimizer_event_sequence.rs",
+          "old_sha": "07175f14d40a976be244eb0367d1f8588427412807c4da177bfa817a34ae54ea",
+          "new_sha": "338726022f989a94b142fcbb97fe7cbdd31559a0fcb4e35878ff2437139206b3",
+          "new_bytes": 17816,
+          "changes": 6,
+          "delta": "--- \n+++ \n@@ -273,13 +273,13 @@\n     assert(counted_event(s,r)==GenericStep::Fail(PendingEventFailure::MaterializedFallback(t)));\n     lemma_counted_fallback(s,r,t);\n }\n-pub ghost enum StructuralBlockToken{Tick(nat),SourceOp(nat)}\n-pub open spec fn finalized_block_tokens(start:nat,cost:nat)->Seq<StructuralBlockToken>{\n-    seq![StructuralBlockToken::Tick(cost)]+Seq::new(cost,|i:int|StructuralBlockToken::SourceOp(start+(if i>=0{i as nat}else{0nat})))\n+pub ghost enum StructuralBlockMarker{Tick(nat),SourceOp(nat)}\n+pub open spec fn finalized_block_tokens(start:nat,cost:nat)->Seq<StructuralBlockMarker>{\n+    seq![StructuralBlockMarker::Tick(cost)]+Seq::new(cost,|i:int|StructuralBlockMarker::SourceOp(start+(if i>=0{i as nat}else{0nat})))\n }\n pub proof fn lemma_structural_checkpoint(start:nat,cost:nat)\n-    ensures finalized_block_tokens(start,cost).len()==cost+1,finalized_block_tokens(start,cost)[0]==StructuralBlockToken::Tick(cost),\n-        forall |k:int|0<=k<cost==>#[trigger] finalized_block_tokens(start,cost)[k+1]==StructuralBlockToken::SourceOp(start+k as nat),\n+    ensures finalized_block_tokens(start,cost).len()==cost+1,finalized_block_tokens(start,cost)[0]==StructuralBlockMarker::Tick(cost),\n+        forall |k:int|0<=k<cost==>#[trigger] finalized_block_tokens(start,cost)[k+1]==StructuralBlockMarker::SourceOp(start+k as nat),\n {}\n pub proof fn lemma_event_boundary_witness()\n     ensures ({let s=event_version_three();let t=boundary_state(s);\n"
+        },
+        {
+          "path": "verification/optimizer_event_sequence_negative.rs",
+          "old_sha": "a3b35c5b9091ef3e7729db397fe761f8aa9f968bd5eceb1b288ac9e068a133c4",
+          "new_sha": "1167bd475639f685631fa095a0906865f8f718b7999fd8efe9665ce49757e3db",
+          "new_bytes": 1889,
+          "changes": 1,
+          "delta": "--- \n+++ \n@@ -31,6 +31,6 @@\n     ensures boundary_state(event_version_three()).seen==4,\n {lemma_event_boundary_witness();}\n proof fn incorrect_event_checkpoint_after_first_op()\n-    ensures finalized_block_tokens(10,3)[0]==StructuralBlockToken::SourceOp(10),\n+    ensures finalized_block_tokens(10,3)[0]==StructuralBlockMarker::SourceOp(10),\n {lemma_structural_checkpoint(10,3);}\n }\n"
+        }
+      ],
+      "count_derivation": "28 prior reduction-state obligations + 6 independently accepted generic fold + 10 distinct named proof functions + 1 recursive eager spec = prospective 45. No new solver has run.",
+      "negative_targets": [
+        {
+          "function": "incorrect_event_wrong_h_admitted",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_stale_local_alias",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_local_not_written",
+          "line": 16,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_drop_handled_after_threshold",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_fallback_consumes_operand",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_fallback_counts_as_handled",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_threshold_fallback_keeps_ops",
+          "line": 28,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_boundary_counts_as_source_op",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_event_checkpoint_after_first_op",
+          "line": 34,
+          "column": 13
+        }
+      ],
+      "semantic_limits": "Admitted explicit scalar operation and current-observation reduction relation, materialized fallback and finite first failure, structural abstract counters only. Not compiler emitted operations/stack height validation/native/fuel."
+    },
+    "br_table": {
+      "capsule_sha256": "576fe06ab36666e33cb1441418f6ab1fa1fd7cc68ab5bdf0c32b0de8ecdf7bba",
+      "count_derivation": "4 proof functions (one recursive) + 3 recursive spec termination checks = prospective 7. Similar accepted prior counts: spool-math 9+2=11, parent-chain 7+2=9, UTF16 7+4=11 above prior 23. The resolved-label adapter and forward iteration are held until the base is actually accepted.",
+      "negative_targets": [
+        {
+          "function": "incorrect_omit_inclusive_upper",
+          "line": 6,
+          "column": 13
+        },
+        {
+          "function": "incorrect_cross_default_gap",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_out_of_bounds_reuses_last_arm",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unsigned_high_bit_wraps_into_first_arm",
+          "line": 15,
+          "column": 13
+        }
+      ],
+      "semantic_limits": "Right-to-left abstract compaction and unsigned selection; not actual forward iterator, parser, branch label stack, copier, emitter or fuel."
+    }
+  },
+  "actual_prior_synthetic_rejection": {
+    "stage": "before_solver",
+    "candidate": "optimizer-events",
+    "reason": "unpublishable_raw",
+    "source_sha256": "a3b35c5b9091ef3e7729db397fe761f8aa9f968bd5eceb1b288ac9e068a133c4",
+    "line": 34,
+    "source_symbol": "StructuralBlockToken",
+    "interpretation": "The conservative existing public-log policy rejects the benign abstract type-name substring. It is not an actual solver result or secret. Owner-reviewed exact alpha-renaming in both source files restores the intended parser control without any policy/gate relaxation."
+  },
+  "independent_dependency_identities": {
+    "verification/optimizer_pending.rs": {
+      "path": "verification/optimizer_pending.rs",
+      "bytes": 23204,
+      "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+    },
+    "verification/optimizer_state.rs": {
+      "path": "verification/optimizer_state.rs",
+      "bytes": 11111,
+      "sha256": "dc293166aad4c907f1097354f81c9e42ca4e121e0d69f018bfd8d1e1fb89e49f"
+    },
+    "verification/optimizer_reduction_state.rs": {
+      "path": "verification/optimizer_reduction_state.rs",
+      "bytes": 3833,
+      "sha256": "0a027029143063eb497a880e97fa04efaa6c1062b8b06e68ad04234ce26c9a74"
+    },
+    "verification/generic_source_first_failure.rs": {
+      "path": "verification/generic_source_first_failure.rs",
+      "bytes": 5805,
+      "sha256": "571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1"
+    },
+    "src/lower/expressions.rs": {
+      "path": "src/lower/expressions.rs",
+      "bytes": 12829,
+      "sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+    },
+    "src/lower.rs": {
+      "path": "src/lower.rs",
+      "bytes": 62848,
+      "sha256": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0"
+    }
+  },
+  "pinned_base": {
+    "commit": "0a26763507acc775a528f0f000f64fe411aae35349e241c4487500876714b595",
+    "tree": "7bf06db8a93071f18150d2680ec4f295f0f0a131d6546f42700fc09268732850"
+  }
+}

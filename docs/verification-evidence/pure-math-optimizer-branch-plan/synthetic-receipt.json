@@ -1,0 +1,17 @@
+{
+  "status": "actual_source_only_memory_mock",
+  "accepted_proof_results": 0,
+  "accepted_synthetic_cases": 6,
+  "diagnostic_controls": 14,
+  "guard_accepts": 1,
+  "guard_refusals": 12,
+  "ordinary_invocations": 0,
+  "rejected_adverse_controls": 53,
+  "solver_invocations": 0,
+  "version_exact_accepts": 1,
+  "version_exact_refusals": 8,
+  "actual_solver": false,
+  "prior_synthetic_rejection_preserved": true,
+  "source_public_name_only_changed": true,
+  "gate_guard_diagnostic_unchanged": true
+}

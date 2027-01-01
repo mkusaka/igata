@@ -1,0 +1,27 @@
+{
+  "status": "source_only_lexical_inventory_no_verifier_execution",
+  "revision": "fb5279106582f89d3b3124a4650f55c31780443c",
+  "canonical_path": "verus-source-census.json",
+  "canonical_bytes": 8758,
+  "canonical_sha256": "3d24b4aa0c7ec704f42de6c39efc280b9ff142d0c3c0599d26ae5b5effbcf82e",
+  "canonical_serialization": "sorted keys, compact separators, UTF-8, no final LF or synthetic_refusals key",
+  "reproducer_path": "check_verus_source_inventory.py",
+  "reproducer_sha256": "1bbcf20f7de5e19eb839835202c3018011b74f8b69e83b8c53fbfb440e41df5a",
+  "source_census": {
+    "cli": 40,
+    "attribute_prefix_entries": 116,
+    "attribute_unique": 104,
+    "vstd_direct_modules": 55,
+    "vstd_default_groups": 29
+  },
+  "prior_source_only_controls_refused": 8,
+  "independent_review": {
+    "source_files": 3,
+    "same_canonical_sha256": "3d24b4aa0c7ec704f42de6c39efc280b9ff142d0c3c0599d26ae5b5effbcf82e",
+    "source_only": true,
+    "independently_per_file_mutations_refused": 3,
+    "prior_F_controls_refused": 8,
+    "solver": 0
+  },
+  "scope": "Read-only official pinned three source files; not proof coverage or actual Verus use, no verifier execution."
+}

@@ -1,0 +1,176 @@
+{
+  "status": "hosted_fresh_sidecar_diagnostic_rejected",
+  "run": 53059181274,
+  "job": 164299661815,
+  "head": "0a26763507acc775a528f0f000f64fe411aae35349e241c4487500876714b595",
+  "tree": "7bf06db8a93071f18150d2680ec4f295f0f0a131d6546f42700fc09268732850",
+  "original_rejected_run": 53057530290,
+  "original_child_raw_sha256": "ed376d223bc40b31bd9cfd2e4e6d427ffa9dcc7c8bdaa43ab5b65cdd69d63553",
+  "material_manifest_sha256": "81628385d344a64d49103980844910e48cef6689070c5c6e3a6c690b1b6cefcf",
+  "pinned_source": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+  "pinned_tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8",
+  "official_hosted_synthetic": [
+    {
+      "actual_compiler_solver_or_CI": false,
+      "counter_parse_accepts": 1,
+      "counter_parse_refusals": 3,
+      "mock_only": true,
+      "observer_resource_accepts": 1,
+      "observer_resource_refusals": 12,
+      "receipt_refusals": 41,
+      "resource_refusals": 5,
+      "valid_resource_boundary": 1,
+      "whole_valid_cases": 1
+    },
+    {
+      "actual_child": false,
+      "adverse_raw": 22,
+      "guard_binding_refused": 6,
+      "mock_only": true,
+      "modeled_milestones": 23,
+      "observer_mock_accept": 1,
+      "observer_mock_refuse": 9,
+      "suppressed_wrong_context": 6,
+      "valid_failure_only": 1,
+      "verification_acceptances": 0,
+      "withheld_observer_controls": 3
+    }
+  ],
+  "official_compact_stages": [
+    {
+      "bytes": 353,
+      "exit": 0,
+      "raw_sha256": "677b899713ec164b4237cb3b1afc98ef6d8803985dd4993adda398a914737fce",
+      "stage": "self-test"
+    },
+    {
+      "bytes": 325,
+      "exit": 0,
+      "raw_sha256": "2191e77ef8fa19f02b9bbdf1c1a5e889268318b10480010cf78cc47b05f48fe6",
+      "stage": "install-ordinary"
+    },
+    {
+      "bytes": 261,
+      "exit": 0,
+      "raw_sha256": "dce31f6a8cddbb64b01d66b9ddfd25bdb7705c42c6e9eedacf66654f176b1ee9",
+      "stage": "install-proof"
+    },
+    {
+      "bytes": 198,
+      "exit": 0,
+      "raw_sha256": "e582bc0c85af96820a08c387aa34d86f27326eb54e3679012f364798ec954770",
+      "stage": "rustc-version"
+    },
+    {
+      "bytes": 37,
+      "exit": 0,
+      "raw_sha256": "bd2b130b42ec14ace9f1fc99d33bd1602a77d7148d1929a519959bc702b42aa3",
+      "stage": "cargo-version"
+    },
+    {
+      "bytes": 0,
+      "exit": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "fetch-verus"
+    },
+    {
+      "bytes": 0,
+      "exit": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "expand-verus"
+    },
+    {
+      "bytes": 183,
+      "exit": 0,
+      "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+      "stage": "verus-version"
+    },
+    {
+      "bytes": 1181,
+      "exit": 0,
+      "raw_sha256": "392f8f99d18a5872ba4f06a5151bfa68e04ffb5bf7aa76ac3793630d79b6d6b9",
+      "stage": "fetch-locked"
+    },
+    {
+      "bytes": 1066,
+      "exit": 0,
+      "raw_sha256": "505a3a9c742ee8b89392ea081d291c14fc2e396788c4bcd2af0f8eac33f9c74d",
+      "stage": "fresh-compiler"
+    },
+    {
+      "bytes": 0,
+      "exit": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "reference-generate"
+    },
+    {
+      "bytes": 124,
+      "exit": 0,
+      "raw_sha256": "32b57c0327c21eba0029618cf19bac9112f20f31497d8c056bedaf81e0b493f0",
+      "stage": "reference-inventory"
+    },
+    {
+      "bytes": 14388,
+      "exit": 0,
+      "raw_sha256": "055a8cf2c349596c0449c621b7971b98e8dbb1ca3ae88d4b3db2651afb2f432d",
+      "stage": "actual-control"
+    },
+    {
+      "bytes": 124,
+      "exit": 0,
+      "raw_sha256": "32b57c0327c21eba0029618cf19bac9112f20f31497d8c056bedaf81e0b493f0",
+      "stage": "origin-inventory"
+    },
+    {
+      "bytes": 4553,
+      "exit": 0,
+      "raw_sha256": "a403abe9b0fc7290731804a2bad8a36f569415dcb035ab16a6c4fd664169f208",
+      "stage": "failure-progress"
+    },
+    {
+      "bytes": 3777,
+      "exit": 0,
+      "raw_sha256": "b760cbff966779b1d3bd62f44f1904d12301250a13b10b681496793e9a9e54b2",
+      "stage": "failure-frame"
+    },
+    {
+      "bytes": 124,
+      "exit": 0,
+      "raw_sha256": "32b57c0327c21eba0029618cf19bac9112f20f31497d8c056bedaf81e0b493f0",
+      "stage": "before-sidecar"
+    },
+    {
+      "bytes": 330,
+      "exit": 1,
+      "raw_sha256": "ed376d223bc40b31bd9cfd2e4e6d427ffa9dcc7c8bdaa43ab5b65cdd69d63553",
+      "stage": "prove-sidecars"
+    }
+  ],
+  "provider_final": {
+    "compiler_sha256": "5f2bea9cf231f0bc93f13b421037ce6acd2b25c58fcee71f8b24ddde21343de1",
+    "failure": {
+      "reason": "child_exit",
+      "stage": "prove-sidecars"
+    },
+    "receipt_sha256": "24cb2f9666873c6060d578402cea182bd3af71a5b3bd7d52d6a1ddd8f6e4aedf",
+    "reference_tree_sha256": "ea2db59be949a4554a8379d013143809df968d0f5ee8077740453afaed214eb4",
+    "sidecar_failure_diagnostic": {
+      "case": "positive",
+      "diagnostic": "last_milestone_only",
+      "export": "Pick",
+      "last_checkpoint": "solver_process_returned",
+      "reason_code": "summary_count",
+      "schema": 1,
+      "status": "not_verified"
+    },
+    "status": "not_verified"
+  },
+  "provider_artifact_metadata": {
+    "id": 18368303762,
+    "name": "fresh-mixed-cfg-diagnostic-structured",
+    "size": 1908,
+    "digest": "sha256:7e34486a2cd09647f0d9b525aa182bdeb9302c5b819cb31ad6e8492675f46dfd"
+  },
+  "raw_logs_independently_retrieved": false,
+  "interpretation": "The identical child raw SHA/size and new exact bounded event pair identify last checkpoint Pick positive solver-process returned, refusal summary_count. Last checkpoint is not necessarily precise failed operation. No raw solver summary or actual solver verdict was read; no sidecar producer/client or ordinary acceptance and no runtime proof. No scope adoption."
+}

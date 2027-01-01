@@ -1,0 +1,296 @@
+//! Independent source-only admitted scalar pending-expression event sequence.
+//! Relates eager observed stack/local values to deferred PendingState. No
+//! actual validator, emitter string/dispatch, native state or fuel proof.
+#[path="optimizer_reduction_state.rs"]
+pub mod optimizer_reduction_state;
+#[path="generic_source_first_failure.rs"]
+pub mod generic_source_first_failure;
+use vstd::prelude::*;
+use optimizer_reduction_state::*;
+use optimizer_reduction_state::optimizer_state::*;
+use optimizer_reduction_state::optimizer_state::optimizer_pending::*;
+use generic_source_first_failure::*;
+verus! {
+pub ghost enum AdmittedScalarEvent{
+    Nop,Const32(u32),Const64(u64),LocalGet(nat),Drop,
+    Unary(spec_fn(u64)->u64),Binary(spec_fn(u64,u64)->u64),Select,
+    LocalWrite{local:nat,tee:bool},
+    Reduced{rule:PureReduction,op:spec_fn(u64,u64)->u64},
+    Boundary,OpaqueBarrier,
+}
+pub ghost struct EventRequest{pub h:nat,pub event:AdmittedScalarEvent}
+pub ghost struct CountedPending{
+    pub p:PendingState,pub ops:nat,pub seen:nat,pub handled:nat,pub block_cost:nat,pub closed_cost:nat,pub closed_charges:Seq<nat>,
+}
+pub ghost enum PendingEventFailure{NotAdmitted,MaterializedFallback(CountedPending)}
+pub open spec fn counted_sound(s:CountedPending)->bool{
+    state_sound(s.p)&&s.ops<=16&&s.handled<=s.seen&&s.closed_cost+s.block_cost==s.seen
+}
+pub open spec fn threshold_prologue(s:CountedPending)->CountedPending{
+    if s.ops==16{CountedPending{p:materialize(s.p),ops:1,..s}}
+    else{CountedPending{ops:s.ops+1,..s}}
+}
+pub proof fn lemma_threshold_prologue(s:CountedPending)
+    requires counted_sound(s),
+    ensures counted_sound(threshold_prologue(s)),observation(threshold_prologue(s).p)==observation(s.p),
+        threshold_prologue(s).p.height==s.p.height,threshold_prologue(s).p.locals==s.p.locals,
+        threshold_prologue(s).seen==s.seen,threshold_prologue(s).handled==s.handled,
+        threshold_prologue(s).block_cost==s.block_cost,threshold_prologue(s).closed_cost==s.closed_cost,
+        if s.ops==16{threshold_prologue(s).ops==1&&threshold_prologue(s).p.pending.len()==0}else{threshold_prologue(s).ops==s.ops+1&&threshold_prologue(s).p==s.p},
+{
+    if s.ops==16{lemma_materialize_state(s.p);}
+}
+pub open spec fn eager_scalar(o:Seq<u64>,locals:nat,e:AdmittedScalarEvent)->Option<Seq<u64>>{
+    let h=o.len();
+    if locals>h{None}else{match e{
+        AdmittedScalarEvent::Nop|AdmittedScalarEvent::Boundary=>Some(o),
+        AdmittedScalarEvent::Const32(v)=>Some(o.push(v as u64)),
+        AdmittedScalarEvent::Const64(v)=>Some(o.push(v)),
+        AdmittedScalarEvent::LocalGet(l)=>if l<locals{Some(o.push(o[l as int]))}else{None},
+        AdmittedScalarEvent::Drop=>if locals<h{Some(o.subrange(0,(h-1) as int))}else{None},
+        AdmittedScalarEvent::Unary(op)=>if locals<h{Some(o.subrange(0,(h-1) as int).push(op(o.last())))}else{None},
+        AdmittedScalarEvent::Binary(op)|AdmittedScalarEvent::Reduced{op,..}=>if locals+2<=h{Some(o.subrange(0,(h-2) as int).push(op(o[(h-2) as int],o.last())))}else{None},
+        AdmittedScalarEvent::Select=>if locals+3<=h{Some(o.subrange(0,(h-3) as int).push(if o.last() as u32!=0u32{o[(h-3) as int]}else{o[(h-2) as int]}))}else{None},
+        AdmittedScalarEvent::LocalWrite{local,tee}=>if locals<h&&local<locals{
+            let written=o.subrange(0,(h-1) as int).update(local as int,o.last());
+            Some(if tee{written.push(o.last())}else{written})
+        }else{None},
+        AdmittedScalarEvent::OpaqueBarrier=>None,
+    }}
+}
+pub open spec fn handled_admission(p:PendingState,e:AdmittedScalarEvent)->bool{
+    state_sound(p)&&match e{
+        AdmittedScalarEvent::Nop=>true,
+        AdmittedScalarEvent::Const32(_)|AdmittedScalarEvent::Const64(_)=>p.height<p.slots.len(),
+        AdmittedScalarEvent::LocalGet(l)=>l<p.locals&&p.height<p.slots.len(),
+        AdmittedScalarEvent::Drop=>p.locals<p.height&&p.pending.len()>0,
+        AdmittedScalarEvent::Unary(_)=>p.locals<p.height,
+        AdmittedScalarEvent::Binary(_)=>p.locals+2<=p.height,
+        AdmittedScalarEvent::Select=>p.locals+3<=p.height,
+        AdmittedScalarEvent::LocalWrite{local,..}=>p.locals<p.height&&local<p.locals,
+        AdmittedScalarEvent::Reduced{rule,op}=>p.locals+2<=p.height&&
+            reduction_value(rule,observation(p)[(p.height-2) as int],observation(p).last())==op(observation(p)[(p.height-2) as int],observation(p).last()),
+        _=>false,
+    }
+}
+pub open spec fn deferred_scalar(p:PendingState,e:AdmittedScalarEvent)->PendingState{
+    match e{
+        AdmittedScalarEvent::Nop=>p,
+        AdmittedScalarEvent::Const32(v)=>after_push(p,literal_term(v as u64)),
+        AdmittedScalarEvent::Const64(v)=>after_push(p,literal_term(v)),
+        AdmittedScalarEvent::LocalGet(l)=>after_push(p,slot_term(l)),
+        AdmittedScalarEvent::Drop=>after_pop(p),
+        AdmittedScalarEvent::Unary(op)=>defer_unary(p,op),
+        AdmittedScalarEvent::Binary(op)=>defer_binary(p,op),
+        AdmittedScalarEvent::Select=>defer_select(p),
+        AdmittedScalarEvent::LocalWrite{local,tee}=>defer_local_write(p,local,tee),
+        AdmittedScalarEvent::Reduced{rule,..}=>after_reduced_binary(p,rule),
+        _=>materialize(p),
+    }
+}
+pub proof fn lemma_admitted_scalar(p:PendingState,e:AdmittedScalarEvent)
+    requires handled_admission(p,e),
+    ensures state_sound(deferred_scalar(p,e)),deferred_scalar(p,e).locals==p.locals,
+        eager_scalar(observation(p),p.locals,e)==Some(observation(deferred_scalar(p,e))),
+{
+    lemma_flush_snapshot(p.pending,p.slots);
+    let obs=observation(p);
+    assert(obs.len()==p.height);
+    match e{
+        AdmittedScalarEvent::Nop=>{},
+        AdmittedScalarEvent::Const32(v)=>{
+            let t=literal_term(v as u64);
+            lemma_literal_term_sound(v as u64,p.slots.len());
+            assert(reads_untouched_by_pending(t,p.pending));
+            lemma_state_push(p,t);
+        },
+        AdmittedScalarEvent::Const64(v)=>{
+            let t=literal_term(v);
+            lemma_literal_term_sound(v,p.slots.len());
+            assert(reads_untouched_by_pending(t,p.pending));
+            lemma_state_push(p,t);
+        },
+        AdmittedScalarEvent::LocalGet(l)=>{
+            let t=slot_term(l);
+            lemma_slot_term_sound(l,p.slots.len());
+            assert(l<p.height-p.pending.len());
+            lemma_local_read_disjoint_suffix(p.pending,p.height,l);
+            assert(!pending_destination(p.pending,l));
+            assert(obs[l as int]==p.slots[l as int]);
+            lemma_state_push(p,t);
+        },
+        AdmittedScalarEvent::Drop=>{lemma_state_pop(p);},
+        AdmittedScalarEvent::Unary(op)=>{lemma_defer_unary(p,op);},
+        AdmittedScalarEvent::Binary(op)=>{lemma_defer_binary(p,op);},
+        AdmittedScalarEvent::Select=>{lemma_defer_select(p);},
+        AdmittedScalarEvent::LocalWrite{local,tee}=>{lemma_defer_local_write(p,local,tee);},
+        AdmittedScalarEvent::Reduced{rule,op}=>{
+            lemma_reduced_binary_refines_total_operation(p,rule,op);
+            lemma_defer_binary(p,op);
+        },
+        _=>{assert(false);},
+    }
+}
+pub open spec fn handled_state(p:CountedPending,e:AdmittedScalarEvent)->CountedPending{
+    CountedPending{p:deferred_scalar(p.p,e),ops:match e{AdmittedScalarEvent::LocalWrite{..}=>0,_=>p.ops},seen:p.seen+1,handled:p.handled+1,block_cost:p.block_cost+1,..p}
+}
+pub open spec fn fallback_state(p:CountedPending)->CountedPending{
+    CountedPending{p:materialize(p.p),ops:0,seen:p.seen+1,block_cost:p.block_cost+1,..p}
+}
+pub open spec fn boundary_state(s:CountedPending)->CountedPending{
+    CountedPending{p:materialize(s.p),ops:0,block_cost:0,closed_cost:s.closed_cost+s.block_cost,closed_charges:s.closed_charges.push(s.block_cost),..s}
+}
+pub open spec fn is_fallback(p:CountedPending,e:AdmittedScalarEvent)->bool{
+    match e{AdmittedScalarEvent::OpaqueBarrier=>true,AdmittedScalarEvent::Drop=>p.p.locals<p.p.height&&p.p.pending.len()==0,_=>false}
+}
+pub open spec fn counted_event(s:CountedPending,r:EventRequest)->GenericStep<CountedPending,PendingEventFailure>{
+    if !counted_sound(s)||r.h!=s.p.height{GenericStep::Fail(PendingEventFailure::NotAdmitted)}
+    else{match r.event{
+        AdmittedScalarEvent::Boundary=>GenericStep::Next(boundary_state(s)),
+        e=>{
+            let p=threshold_prologue(s);
+            if is_fallback(p,e){GenericStep::Fail(PendingEventFailure::MaterializedFallback(fallback_state(p)))}
+            else if !handled_admission(p.p,e){GenericStep::Fail(PendingEventFailure::NotAdmitted)}
+            else{GenericStep::Next(handled_state(p,e))}
+        },
+    }}
+}
+pub proof fn lemma_counted_next(s:CountedPending,r:EventRequest,t:CountedPending)
+    requires counted_sound(s),counted_event(s,r)==GenericStep::Next(t),
+    ensures counted_sound(t),t.p.locals==s.p.locals,
+        eager_scalar(observation(s.p),s.p.locals,r.event)==Some(observation(t.p)),
+        match r.event{AdmittedScalarEvent::Boundary=>t.seen==s.seen&&t.handled==s.handled&&t.ops==0&&t.block_cost==0&&t.closed_cost==s.closed_cost+s.block_cost&&t.closed_charges==s.closed_charges.push(s.block_cost)&&t.p.pending.len()==0,
+        _=>t.seen==s.seen+1&&t.handled==s.handled+1&&t.block_cost==s.block_cost+1&&t.closed_cost==s.closed_cost&&t.closed_charges==s.closed_charges},
+{
+    match r.event{
+        AdmittedScalarEvent::Boundary=>{
+            lemma_materialize_state(s.p);assert(t==boundary_state(s));
+            lemma_flush_snapshot(s.p.pending,s.p.slots);
+        },
+        e=>{
+            let p=threshold_prologue(s);lemma_threshold_prologue(s);
+            assert(handled_admission(p.p,e));
+            lemma_admitted_scalar(p.p,e);assert(t==handled_state(p,e));
+        },
+    }
+}
+pub proof fn lemma_counted_fallback(s:CountedPending,r:EventRequest,t:CountedPending)
+    requires counted_sound(s),counted_event(s,r)==GenericStep::Fail(PendingEventFailure::MaterializedFallback(t)),
+    ensures counted_sound(t),t.p.pending.len()==0,t.ops==0,observation(t.p)==observation(s.p),t.p.locals==s.p.locals,t.p.height==s.p.height,
+        t.seen==s.seen+1,t.handled==s.handled,t.block_cost==s.block_cost+1,t.closed_cost==s.closed_cost,t.closed_charges==s.closed_charges,
+{
+    let p=threshold_prologue(s);lemma_threshold_prologue(s);
+    lemma_materialize_state(p.p);assert(t==fallback_state(p));
+}
+pub open spec fn counted_step_function()->spec_fn(CountedPending,EventRequest)->GenericStep<CountedPending,PendingEventFailure>{
+    |s:CountedPending,r:EventRequest|counted_event(s,r)
+}
+pub open spec fn eager_events(o:Seq<u64>,locals:nat,rs:Seq<EventRequest>)->Option<Seq<u64>>
+    decreases rs.len(),
+{
+    if rs.len()==0{Some(o)}else{match eager_scalar(o,locals,rs[0].event){
+        Some(next)=>eager_events(next,locals,rs.subrange(1,rs.len() as int)),None=>None,
+    }}
+}
+pub proof fn lemma_counted_sequence(s:CountedPending,rs:Seq<EventRequest>,index:nat,t:CountedPending)
+    requires counted_sound(s),generic_run(counted_step_function(),s,rs,index)==GenericRun::Done(t),
+    ensures counted_sound(t),t.p.locals==s.p.locals,eager_events(observation(s.p),s.p.locals,rs)==Some(observation(t.p)),
+    decreases rs.len(),
+{
+    if rs.len()==0{assert(t==s);}else{match counted_event(s,rs[0]){
+        GenericStep::Next(mid)=>{
+            lemma_counted_next(s,rs[0],mid);
+            let tail=rs.subrange(1,rs.len() as int);
+            assert(generic_run(counted_step_function(),mid,tail,index+1)==GenericRun::Done(t));
+            lemma_counted_sequence(mid,tail,index+1,t);
+        },_=>{assert(false);},
+    }}
+}
+pub proof fn lemma_counted_first_failure(s:CountedPending,rs:Seq<EventRequest>,index:nat,at:nat,before:CountedPending,reason:PendingEventFailure)
+    requires counted_sound(s),generic_run(counted_step_function(),s,rs,index)==(GenericRun::Failure{at,before,reason}),
+    ensures index<=at<index+rs.len(),counted_sound(before),
+        eager_events(observation(s.p),s.p.locals,rs.subrange(0,(at-index) as int))==Some(observation(before.p)),
+        match reason{PendingEventFailure::MaterializedFallback(t)=>counted_sound(t)&&t.p.pending.len()==0&&t.ops==0&&observation(t.p)==observation(before.p)&&t.seen==before.seen+1&&t.handled==before.handled,_=>true},
+{
+    let step=counted_step_function();
+    lemma_generic_failure_exact(step,s,rs,index,at,before,reason);
+    let pre=rs.subrange(0,(at-index) as int);
+    lemma_counted_sequence(s,pre,index,before);
+    if let PendingEventFailure::MaterializedFallback(t)=reason{
+        assert(counted_event(before,rs[(at-index) as int])==GenericStep::Fail(reason));
+        lemma_counted_fallback(before,rs[(at-index) as int],t);
+    }
+}
+pub open spec fn event_version_start()->CountedPending{
+    CountedPending{p:PendingState{slots:seq![7u64,0u64,0u64,0u64],pending:Seq::empty(),height:1,locals:1},ops:0,seen:0,handled:0,block_cost:0,closed_cost:0,closed_charges:Seq::empty()}
+}
+pub open spec fn event_version_one()->CountedPending{
+    handled_state(threshold_prologue(event_version_start()),AdmittedScalarEvent::LocalGet(0))
+}
+pub open spec fn event_version_two()->CountedPending{
+    handled_state(threshold_prologue(event_version_one()),AdmittedScalarEvent::Const64(9))
+}
+pub open spec fn event_version_three()->CountedPending{
+    handled_state(threshold_prologue(event_version_two()),AdmittedScalarEvent::LocalWrite{local:0,tee:false})
+}
+pub open spec fn event_version_requests()->Seq<EventRequest>{
+    seq![EventRequest{h:1,event:AdmittedScalarEvent::LocalGet(0)},EventRequest{h:2,event:AdmittedScalarEvent::Const64(9)},EventRequest{h:3,event:AdmittedScalarEvent::LocalWrite{local:0,tee:false}}]
+}
+pub proof fn lemma_event_version_witness()
+    ensures counted_sound(event_version_start()),counted_sound(event_version_one()),counted_sound(event_version_three()),
+        observation(event_version_three().p)==seq![9u64,7u64],
+        generic_run(counted_step_function(),event_version_start(),event_version_requests(),0)==GenericRun::Done(event_version_three()),
+        event_version_three().seen==3,event_version_three().handled==3,event_version_three().ops==0,event_version_three().p.pending.len()==0,
+{
+    let s=event_version_start();let a=event_version_one();let b=event_version_two();let c=event_version_three();let es=event_version_requests();
+    assert(counted_sound(s));assert(observation(s.p) =~= seq![7u64]);
+    assert(handled_admission(threshold_prologue(s).p,es[0].event));
+    assert(counted_event(s,es[0])==GenericStep::Next(a));lemma_counted_next(s,es[0],a);
+    assert(handled_admission(threshold_prologue(a).p,es[1].event));
+    assert(counted_event(a,es[1])==GenericStep::Next(b));lemma_counted_next(a,es[1],b);
+    assert(handled_admission(threshold_prologue(b).p,es[2].event));
+    assert(counted_event(b,es[2])==GenericStep::Next(c));lemma_counted_next(b,es[2],c);
+    assert(observation(a.p) =~= seq![7u64,7u64]);
+    assert(observation(b.p) =~= seq![7u64,7u64,9u64]);
+    assert(observation(c.p) =~= seq![9u64,7u64]);
+    reveal_with_fuel(generic_run,4);
+}
+pub open spec fn event_threshold_fixture()->CountedPending{
+    CountedPending{ops:16,seen:16,handled:16,block_cost:16,..event_version_one()}
+}
+pub open spec fn event_threshold_fallback()->CountedPending{fallback_state(threshold_prologue(event_threshold_fixture()))}
+pub proof fn lemma_event_threshold_fixture()
+    ensures counted_sound(event_threshold_fixture()),counted_sound(event_threshold_fallback()),
+        counted_event(event_threshold_fixture(),EventRequest{h:2,event:AdmittedScalarEvent::Drop})==GenericStep::Fail(PendingEventFailure::MaterializedFallback(event_threshold_fallback())),
+        observation(event_threshold_fallback().p)==observation(event_threshold_fixture().p),
+        event_threshold_fallback().ops==0,event_threshold_fallback().seen==17,event_threshold_fallback().handled==16,event_threshold_fallback().p.pending.len()==0,
+        counted_event(event_version_start(),EventRequest{h:0,event:AdmittedScalarEvent::LocalGet(0)})==GenericStep::Fail(PendingEventFailure::NotAdmitted),
+{
+    lemma_event_version_witness();
+    let s=event_threshold_fixture();let t=event_threshold_fallback();let r=EventRequest{h:2,event:AdmittedScalarEvent::Drop};
+    assert(counted_sound(s));lemma_threshold_prologue(s);
+    assert(threshold_prologue(s).p.pending.len()==0);
+    assert(counted_event(s,r)==GenericStep::Fail(PendingEventFailure::MaterializedFallback(t)));
+    lemma_counted_fallback(s,r,t);
+}
+pub ghost enum StructuralBlockMarker{Tick(nat),SourceOp(nat)}
+pub open spec fn finalized_block_tokens(start:nat,cost:nat)->Seq<StructuralBlockMarker>{
+    seq![StructuralBlockMarker::Tick(cost)]+Seq::new(cost,|i:int|StructuralBlockMarker::SourceOp(start+(if i>=0{i as nat}else{0nat})))
+}
+pub proof fn lemma_structural_checkpoint(start:nat,cost:nat)
+    ensures finalized_block_tokens(start,cost).len()==cost+1,finalized_block_tokens(start,cost)[0]==StructuralBlockMarker::Tick(cost),
+        forall |k:int|0<=k<cost==>#[trigger] finalized_block_tokens(start,cost)[k+1]==StructuralBlockMarker::SourceOp(start+k as nat),
+{}
+pub proof fn lemma_event_boundary_witness()
+    ensures ({let s=event_version_three();let t=boundary_state(s);
+        counted_event(s,EventRequest{h:2,event:AdmittedScalarEvent::Boundary})==GenericStep::Next(t)
+        &&observation(t.p)==observation(s.p)&&t.seen==3&&t.handled==3&&t.block_cost==0&&t.closed_cost==3&&t.closed_charges==seq![3nat]
+        &&t.ops==0&&t.p.pending.len()==0}),
+{
+    lemma_event_version_witness();let s=event_version_three();let t=boundary_state(s);let r=EventRequest{h:2,event:AdmittedScalarEvent::Boundary};
+    lemma_flush_snapshot(s.p.pending,s.p.slots);assert(s.p.height==2);
+    assert(s.block_cost==3&&s.closed_cost==0&&s.closed_charges.len()==0);
+    assert(counted_event(s,r)==GenericStep::Next(t));lemma_counted_next(s,r,t);
+    assert(t.closed_charges =~= seq![3nat]);
+}
+}
