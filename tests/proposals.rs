@@ -36,6 +36,64 @@ fn core_proposals() {
     check("proposals", include_str!("fixtures/proposals.in"));
 }
 #[test]
+fn wide_integer_carry_and_borrow_preserve_the_surrounding_stack() {
+    let tmp = Temp::new("wide-limb-oracle");
+    let input = tmp.0.join("op.wat");
+    let out = tmp.0.join("guest");
+    fs::write(
+        &input,
+        r#"(module
+          (func (export "add") (param i64 i64 i64 i64 i64) (result i64 i64 i64 i64)
+            local.get 0
+            local.get 1 local.get 2 local.get 3 local.get 4 i64.add128
+            local.get 2)
+          (func (export "sub") (param i64 i64 i64 i64 i64) (result i64 i64 i64 i64)
+            local.get 0
+            local.get 1 local.get 2 local.get 3 local.get 4 i64.sub128
+            local.get 2))"#,
+    )
+    .unwrap();
+    igata::compile(&input, &out).unwrap();
+    fs::write(
+        out.join("src/main.rs"),
+        r#"
+        use igata_guest::{Instance, Limits};
+        fn main() {
+            let mut vm = Instance::new((), Limits::default()).unwrap();
+            let limbs = [0u64, 1, 0x8000_0000_0000_002d, u64::MAX];
+            let sentinel = 0x3157_2468_abc0_fed9u64;
+            for al in limbs {
+                for ah in limbs {
+                    for bl in limbs {
+                        for bh in limbs {
+                            let args = [sentinel, al, ah, bl, bh];
+                            // Independent word-wise oracle: never pack the inputs into u128.
+                            let (lo, carry) = al.overflowing_add(bl);
+                            let hi = ah.wrapping_add(bh).wrapping_add(u64::from(carry));
+                            assert_eq!(vm.invoke("add", &args), Ok(vec![sentinel, lo, hi, ah]));
+                            let (lo, borrow) = al.overflowing_sub(bl);
+                            let hi = ah.wrapping_sub(bh).wrapping_sub(u64::from(borrow));
+                            assert_eq!(vm.invoke("sub", &args), Ok(vec![sentinel, lo, hi, ah]));
+                        }
+                    }
+                }
+            }
+        }
+        "#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1"])
+            .current_dir(&out)
+            .env("CARGO_PROFILE_DEV_PANIC", "abort")
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
 fn shared_entities() {
     check("entities", include_str!("fixtures/entities.in"));
 }

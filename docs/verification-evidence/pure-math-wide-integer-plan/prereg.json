@@ -1,0 +1,154 @@
+{
+  "status": "source-only_v3_unverified_actual_admission_false",
+  "base": {
+    "head": "6dabd763c7ebce097fd9352755ac446e83395db66108cd0e4fc6b6014a99197a",
+    "tree": "570ba29410d3ef981d63758ff5016fa9cb42f274e8d2f1c664ca466696af0e06",
+    "source_path": "src/lower.rs",
+    "source_bytes": 62848,
+    "source_sha256": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+    "lines": [
+      1100,
+      1110
+    ]
+  },
+  "scope": "Independent two-limb mathematical add/sub projection and admitted four-slot window, not real generated Rust, validator, native, locals layout, whole optimizer, fuel or deployed behavior.",
+  "proof": {
+    "positive_minimum": 11,
+    "positive_exact": null,
+    "positive_functions": [
+      "pack_exact",
+      "split_exact",
+      "wrap_add_exact",
+      "wrap_sub_exact",
+      "add_reference_exact",
+      "sub_reference_exact",
+      "magnitude_unique",
+      "lowering_add",
+      "lowering_sub",
+      "lowering_slots",
+      "carry_borrow_witnesses"
+    ],
+    "bit_vector_assertions": 4,
+    "quantified_assertions": 2,
+    "spec_recommends": 2,
+    "empty_main": true,
+    "negative_import": "exact positive",
+    "negative_false_spans": [
+      {
+        "name": "wrong_add_carry",
+        "line": 26,
+        "column": 13
+      },
+      {
+        "name": "wrong_sub_borrow",
+        "line": 32,
+        "column": 13
+      },
+      {
+        "name": "wrong_sub_order",
+        "line": 38,
+        "column": 13
+      },
+      {
+        "name": "wrong_result_order",
+        "line": 45,
+        "column": 13
+      }
+    ],
+    "negative_expected_errors": 4,
+    "negative_verified_count_rule": "equal actual accepted positive count; extra verified negative definitions may cause rejection, never normalize or waive",
+    "unrelated_diagnostics": "reject",
+    "actual_verified_count": null,
+    "proof_credit": 0
+  },
+  "tools": {
+    "verus_release": "0.2026.12.27.fb52791",
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "bundle_sha256": "5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75",
+    "banner_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "bundle_expected_bytes": null,
+    "extraction": "independent regular-file ZIP inventory and bounded extractor; actual official member metadata not observed; unknown modes/path types fail closed.",
+    "bundle_bytes_policy": "observed_nonzero_le_cap_and_pinned_sha256",
+    "asset_size_status": "Authoritative exact release byte count unobserved. New source-only policy uses the already known exact archive SHA-256 plus nonzero measured download size within unchanged 512 MiB cap, recorded before extraction; no size guessed. Separate actual approval still required.",
+    "standard_identity": "Observe the absolute PATH-selected git, rustup, curl and selected Python path identities (path SHA-256s, real executable binary SHA-256 and bytes), recheck exact selection and invoke the selected lexical paths. This binds observed provider tools, not independent expected binary provenance.",
+    "rust_selection": "Five hard-bound probes: rustup which rustc/cargo, selected rustc --print sysroot, rustc -Vv and cargo -Vv. Require exact canonical selected bin paths under fresh pinned sysroot, rustc 1.100.1 host x86_64, allowlisted observed numeric Cargo version only. Bind observed binaries and full bounded regular sysroot inventory, recheck before and after proof. Unknown links/layout/count/size fail closed. Not proof of verifier internals invoking the selected compiler."
+  },
+  "bounds": {
+    "hosted_outer_minutes": 20,
+    "inner_minutes": 17,
+    "proof_child_seconds": 90,
+    "setup_child_seconds": [
+      360,
+      180,
+      120,
+      30
+    ],
+    "initial_git_child_seconds": [
+      10,
+      10,
+      10
+    ],
+    "remaining_live_reserve_seconds": 60,
+    "minimum_free_gib": 10,
+    "minimum_ram_gib": 4,
+    "maximum_growth_gib": 3,
+    "maximum_capture_bytes": 262144,
+    "maximum_receipt_bytes": 16384,
+    "oom_cgroup_system": "unchanged",
+    "capture": "Absolute per-child deadline includes 2 seconds cleanup; success before that reserve requires full pipe EOF, WNOWAIT own leader & PGID/SID census, reaped leader, absent group; failure prefixes never complete capture; no arbitrary/detached process claim.",
+    "cleanup_in_child_seconds": 2,
+    "proof_success_before_seconds": 88,
+    "total_known_child_budget_including_reserve_seconds": 985,
+    "remaining_outer_preflight_and_rechecks_seconds": 35,
+    "maximum_compressed_bundle_bytes": 536870912,
+    "maximum_expanded_bundle_bytes": 1073741824,
+    "maximum_member_bytes": 536870912,
+    "maximum_bundle_entries": 20000,
+    "maximum_bundle_manifest_bytes": 4194304,
+    "mutable_homes": "fresh owned canonical 0700 HOME/CARGO_HOME/RUSTUP_HOME/TMPDIR/TMP/TEMP on guarded same device; repeated inode checks; not a kernel write sandbox",
+    "outer_anchor": "external reviewed monitor begins before either checkout, same-device anchor initial baseline, monotonic deadline 17 minutes from first start, heartbeat age<=5s and latch absent throughout; final external continuous monitor receipt and provider terminal success required.",
+    "rust_identity_probe_seconds": 5,
+    "rust_identity_probe_count": 5,
+    "hash_chunk_bytes": 4194304,
+    "maximum_rust_inventory_bytes": 2147483648,
+    "maximum_rust_entries": 50000
+  },
+  "controls": {
+    "planned_parser": {
+      "accepts": 2,
+      "refusals": 17
+    },
+    "planned_capture": {
+      "accepts": 1,
+      "refusals": 5
+    },
+    "planned_guard": {
+      "accepts": 1,
+      "refusals": 11
+    },
+    "executed": false,
+    "planned_zip_inventory": {
+      "accepts": 1,
+      "refusals": 16
+    },
+    "hash_stream": "Source-only reviewed bounded chunk guard checks; actual I/O/hash performance and synthetic host controls unexecuted."
+  },
+  "receipt": {
+    "raw_logs": "not emitted or retained as artifacts",
+    "strict_parser_diagnostics": "exact approved public gate; zero unknown; no warning/recommendation/rlimit waiver",
+    "terminal_acceptance": "External exact core pin, exact source and full extracted tool inventory readbacks, both strict complete guarded cases, bounded receipt full readback/marker, separately approved continuous outer monitor final and provider terminal success. Runner marker alone is not acceptance.",
+    "actual_admission": false,
+    "failure": "prefix bytes/hash/EOF/observed exit/cleanup_failed only, never complete capture or proof success",
+    "marker_file": "out/marker.json, exclusive no-follow write, fsync, full readback, <=4096 bytes; exact same canonical structured object as final stdout marker; outer verifies receipt digest and monitor final and provider success.",
+    "tool_identity": "Exact observed standard path and executable digest/size, Rust probe output digest/size and allowed rustc/cargo version fields only, selected canonical path hashes and full bounded sysroot inventory digest/count/bytes. No raw host paths/version logs."
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "status": "inert_design_unverified_actual_admission_false",
+  "scope": "New pure source-derived I64Add128/I64Sub128 mathematical projection and admitted four-slot suffix only; no actual emitted Rust, native runtime, complete compiler, optimizer, validation/layout/fuel claim",
+  "future_workflow_path": ".github/workflows/verification-wide-integer-addsub.yml",
+  "inert_path": "docs/verification-evidence/pure-math-wide-integer-outer-plan/activation-workflow.yml.in",
+  "activation": {
+    "current_admission": false,
+    "trigger": "none (inert .yml.in)",
+    "future_trigger": "workflow_dispatch explicit boolean default false; shell admission flag and runner ACTUAL_ADMISSION must separately be enabled in exact reviewed activation, no push trigger",
+    "blockers": [
+      "Final C2 v3 source-only policy must keep exact pinned archive SHA and URL, null exact-size metadata (unobserved), hard 512 MiB compressed ceiling, bounded capture watch + HTTPS-only redirects; measured nonzero observed size <= cap and exact SHA before extraction. Root approved this proposal for source planning, not actual activation of unreviewed bytes.",
+      "Final C2 v3 material-core and enabled runner bytes need independent source review/external exact pin; ACTUAL_ADMISSION remains false.",
+      "Implement and independently review exact outer-report.py against final C2 v3 receipt/marker schema and exact tool identity probe metadata; pin exact SHA.",
+      "Review full cap sum including checkout, all v2 setup/check/material stages and final reporting. No cap reductions or substitute old proof/workflow/registry.",
+      "Explicit authorization to activate exact dedicated candidate; inert publication is not activation."
+    ],
+    "approved_source_plan_size_policy": {
+      "status": "Root approved source-only v3 prereg direction; not actual admission or permission to run",
+      "exact_official_asset_bytes": null,
+      "policy": "observed_nonzero_le_cap_and_pinned_sha256",
+      "compressed_cap_bytes": 536870912,
+      "evidence": "Accepted public generic comparison-bounds-plan/run.py at 6dabd… uses exact URL/SHA and bounded guarded acquisition, no exact byte-size metadata; official asset metadata unavailable",
+      "proposal": "HTTPS-only redirects and curl max-filesize 536870912 + capture watch/full EOF/exit0. Actual measured size >0<=cap and exact archive SHA before extraction, no guessed size. No expanded/member/entry/manifest/growth/child cap reduced; new exact prereg/runner/core and activation review mandatory."
+    }
+  },
+  "inputs": {
+    "base": {
+      "head": "6dabd763c7ebce097fd9352755ac446e83395db66108cd0e4fc6b6014a99197a",
+      "tree": "570ba29410d3ef981d63758ff5016fa9cb42f274e8d2f1c664ca466696af0e06",
+      "source": "src/lower.rs",
+      "bytes": 62848,
+      "sha256": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0"
+    },
+    "P": {
+      "path": "wide_integer_addsub_projection.rs.in",
+      "bytes": 9734,
+      "sha256": "b4e1c10606ebcb21710d83af70a9c85439340a5b8b38618e4aafd54bd11768a8"
+    },
+    "N": {
+      "path": "wide_integer_addsub_projection_negative.rs.in",
+      "bytes": 1757,
+      "sha256": "896af2ff70c0c1d9c66a8a184185086415353c393b5d1580c96efb39a79ae478"
+    },
+    "accepted_public_references": {
+      "formal_docs": "docs/formal-verification.md @6dabd763… L64-66 and L1140-1142",
+      "gate": {
+        "path": "docs/verification-evidence/pure-math-comparison-bounds-plan/gate.py",
+        "bytes": 6488,
+        "sha256": "d0e8e38265d71f61abc0380afffc73d35349c636c937f1b499feaaac3c39d3d5"
+      },
+      "guard": {
+        "path": "docs/verification-evidence/pure-math-comparison-bounds-plan/guard.py",
+        "bytes": 6543,
+        "sha256": "bb3d7437464fdd3e7128904c3590c5b89e56c509ff27acdca65f031460ef7698"
+      },
+      "verus": {
+        "release": "0.2026.12.27.fb52791",
+        "rust": "1.100.1-x86_64-unknown-linux-gnu",
+        "archive_url": "https://github.com/verus-lang/verus/releases/download/release/0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip",
+        "archive_sha256": "5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75",
+        "archive_bytes": null,
+        "banner_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+        "flags": [
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10"
+        ],
+        "archive_size_policy": "observed_nonzero_le_cap_and_pinned_sha256",
+        "maximum_compressed_bytes": 536870912
+      }
+    },
+    "final_activated_material_core_sha256": null,
+    "final_activated_runner_sha256": null,
+    "final_outer_report_sha256": null,
+    "outer_monitor": {
+      "path": "outer-monitor.py",
+      "bytes": 12511,
+      "sha256": "398784c14f509ae6e38001d55ecceeec74a53a6aaf48324a182a76e6fedba16a"
+    }
+  },
+  "physical": {
+    "hosted_job_outer_minutes": 20,
+    "inner_total_seconds": 1020,
+    "anchor": "monotonic_ns captured before checkout, one shared Linux monotonic clock, external dynamic anchor SHA immutable",
+    "active_checkout": "two separate sparse exact checkouts using pinned actions/checkout, each timeout 1m and no persistent credentials; both under physical monitor; managed checkout may continue to its step cap after monitor latch, no actual verifier starts and no proof is accepted",
+    "constraints": {
+      "minimum_free_bytes": 10737418240,
+      "minimum_ram_bytes": 4294967296,
+      "maximum_growth_bytes": 3221225472,
+      "finite_cgroup_headroom_floor_bytes": 4294967296,
+      "oom": "exact selected leaf OOM/kill, system oom_kill, cgroup dev+inode unchanged",
+      "heartbeat_interval_target_ms": 400,
+      "maximum_sample_gap_ns": 3000000000,
+      "runner_heartbeat_max_age_ns": 5000000000,
+      "device": "all writable roots + /tmp same physical device, monitor before/after continuous scope"
+    },
+    "child_caps": {
+      "proof_total_seconds": 90,
+      "setup_total_seconds": [
+        360,
+        180,
+        120,
+        30
+      ],
+      "initial_git_seconds": [
+        10,
+        10,
+        10
+      ],
+      "capture_bytes": 262144,
+      "receipt_bytes": 16384,
+      "marker_bytes": 4096,
+      "final_remaining_reserve_seconds": 60,
+      "rust_identity_probe_total_seconds": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ]
+    },
+    "budget_note": "Planned v3 full caps 30+690+25+180+60=985s of 1020, leaving 35s for checkout, staging and extra core/material rechecks; explicit full-budget check before runner, then runner's own per-stage reservations. No child timeout or cleanup cap silently shrunk. Exact final v3 prereg must match; refuse on insufficient full budget."
+  },
+  "final_gate": {
+    "provider": "exact dedicated activation commit/run/job attempt; completed terminal success only, no cancellation/skips/missing marker",
+    "marker": "C2 writes exclusive readback marker.json <=4096 B with status/pair_accepted/receipt_bytes/receipt_sha256/P,N verified/errors/exit/intended and outer_monitor_final_required=true; outer independently matches actual receipt, no proof credit from candidate marker",
+    "receipt": "Strict regular mode0600 <=16384 B canonical/duplicate-free JSON readback; exact core/runner/input/guard/tool pins and flags, five complete selected Rust identity probes and exact bounded sysroot inventory (final v3 receipt schema reviewed before activation), observed release bytes nonzero <=512MiB and exact verified archive SHA before extraction, complete bundle inventory, full bounded EOF/reaped/absent group captures, no prefix as complete. Each proof child <=90s incl cleanup; P accepted exit0/errors0/verified>=11; N accepted exit1/errors4/verified==actual accepted P, intended function names and exact spans from pinned generic gate. No assume/compiler/native claims.",
+    "monitor": "outer-anchor SHA exact captured precheckout, guard-final kind v1 + same anchor_sha256/start_ns/device, monitor-exit0/no latch, valid sample count>1,gap<=3s,all thresholds,unchanged OOM, elapsed<1020s; final normalizer additionally checks current monotonic_ns before emitting",
+    "output": "Only fixed compact terminal JSON: actual P/N verified/error/exit/intended fields; exact proof/marker/monitor/anchor/core hashes and IDs; no raw logs or artifacts; compiler/native/global completion credit0"
+  },
+  "actual_invocations": 0,
+  "proof_credit": 0
+}
