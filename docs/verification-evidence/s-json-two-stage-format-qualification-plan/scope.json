@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "status": "prospective_source_only",
+  "kind": "two-stage-format-qualification-only",
+  "proof_credit": 0,
+  "negative_eligible": false,
+  "positive_invocation_cap": 1,
+  "single_negative_invocation_cap": 1,
+  "negative_condition": "separate actual schema_observation_ready only; no proof acceptance/negative eligibility",
+  "original_full_negative_invocations": 0,
+  "prior_actual_qualification": {
+    "run_id": 53086887515,
+    "job_id": 164389237989,
+    "path": "docs/verification-evidence/s-json-format-qualification-actual-unaccepted.json",
+    "sha256": "6f9d789f76acdcbd20bd5ea80f1f8055573a5a5bec45173cdc63a327414cbaf9",
+    "proof_credit": 0,
+    "negative_invocations": 0
+  },
+  "preflight": {
+    "reject_only_groups": 12,
+    "refusals": 67,
+    "synthetic_structural_accepts": 1,
+    "structural_refusals": 31,
+    "actual_schema_observation_ready": false,
+    "local_executed": false,
+    "synthetic_budget_accepts": 2,
+    "synthetic_budget_refusals": 6
+  },
+  "limits": {
+    "outer_minutes": 20,
+    "guard_minutes": 17,
+    "child_seconds": 90,
+    "combined_raw_bytes_per_child": 262144,
+    "format_meta_bytes": 4096,
+    "function_records": 256,
+    "total_notes": 512,
+    "free_bytes_min": 10737418240,
+    "ram_bytes_min": 4294967296,
+    "growth_bytes_max": 3221225472,
+    "oom_unchanged": true,
+    "verifier_launch_remaining_seconds_min": 120,
+    "finalization_reserve_seconds": 30
+  },
+  "format_flags": [
+    "--crate-type",
+    "lib",
+    "--num-threads",
+    "1",
+    "--no-cheating",
+    "--multiple-errors",
+    "10",
+    "--output-json",
+    "--error-format=json"
+  ],
+  "toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "verus_release": "0.2026.12.27.fb52791",
+  "positive_source": {
+    "id": 1,
+    "name": "wasm_six_call_fixture_math.rs",
+    "sha256": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a",
+    "expected": [
+      7,
+      0
+    ],
+    "actual": null
+  },
+  "single_negative_source": {
+    "id": 3,
+    "name": "wasm_six_call_fixture_math_single_negative.rs",
+    "sha256": "e57f2a7147ddc23b3b85e5b4a69dc72bf8346f30acea5426c3a551bf890dfd7f",
+    "bytes": 352,
+    "expected": [
+      7,
+      1
+    ],
+    "actual": null,
+    "primary_line": 8,
+    "primary_column": 13
+  },
+  "original_full_negative": {
+    "id": 2,
+    "sha256": "f532d1ddfc39dc7c0dcd497e3deffc35d1a20eaeb9d46ed1daf6355248d0a50a",
+    "inert": true
+  }
+}

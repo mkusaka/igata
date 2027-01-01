@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "status": "format_qualification_observed_unaccepted",
+  "scope": "one selected new standalone abstract S positive format observation; not proof acceptance, not native refinement, no negative invocation",
+  "provider": {
+    "run_id": 53086887515,
+    "job_id": 164389237989,
+    "head": "0b60d7fdedfb87cc9707352437c4cc78b274f8801648d34cc8484f77ae7af612",
+    "conclusion": "failure",
+    "steps": [
+      {
+        "number": 1,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 2,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 3,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 4,
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "number": 8,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 9,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "material_manifest_sha256": "463cbc03f699211f0aeb41e83e9b9b94b50e3db8ec792e18ea33f324fca5a32b",
+  "source_sha256": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a",
+  "proof_credit": 0,
+  "negative_eligible": false,
+  "positive_invocations": 1,
+  "negative_invocations": 0,
+  "actual_solver_summary_reported": [
+    7,
+    0
+  ],
+  "strict_qualification_stop": "func_details_schema_unqualified",
+  "workflow_exit_interpretation": "runner intentionally exits nonzero even after complete qualification observation; no proof acceptance or future negative authority",
+  "ordinary_anchor": "docs/verification-evidence/wasi-mock-host-composition-actual.json",
+  "decoded_public_job_log": {
+    "bytes": 19712,
+    "sha256": "c92be4fce47c5db9770e1c2b846cf269f531f213374b4f0753573f08dee4c90a",
+    "compact_rows": 6,
+    "malformed": 0
+  },
+  "compact_rows": [
+    {
+      "tag": "IGATA_S_JSON_QUAL_PREFLIGHT",
+      "object": {
+        "actual_verifier_invocations": 0,
+        "groups": 10,
+        "local_synthetic_executed": false,
+        "manifest_sha256": "463cbc03f699211f0aeb41e83e9b9b94b50e3db8ec792e18ea33f324fca5a32b",
+        "negative_eligible": false,
+        "proof_credit": 0,
+        "refusals": 48,
+        "status": "synthetic_reject_only_pass"
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_QUAL_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "rustup",
+        "stderr": [
+          239,
+          "7246bddb1f971b9a36b507cbe439082e4042edf1a40855d00c30631b11d363d4",
+          true
+        ],
+        "stdout": [
+          86,
+          "d13894ba5ea0cdb338a43295a77b1a193f106c71e77c041894de20c0ef848a94",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_QUAL_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "download",
+        "stderr": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ],
+        "stdout": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_QUAL_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "extract",
+        "stderr": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ],
+        "stdout": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_QUAL_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "version",
+        "stderr": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ],
+        "stdout": [
+          183,
+          "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_QUAL_RESULT",
+      "object": {
+        "capture": {
+          "exit": 0,
+          "launched": true,
+          "limit": "none",
+          "signal": null,
+          "stderr": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            true
+          ],
+          "stdout": [
+            6755,
+            "8a9388cdaad9ab032f5d39de6721695b12b0620583c5cc43b21f969e1373b54d",
+            true
+          ]
+        },
+        "manifest_sha256": "463cbc03f699211f0aeb41e83e9b9b94b50e3db8ec792e18ea33f324fca5a32b",
+        "negative_eligible": false,
+        "negative_invocations": 0,
+        "positive_invocations": 1,
+        "proof_credit": 0,
+        "qualification": {
+          "diag_counts": {
+            "child_records": 0,
+            "geometry_mismatch": 0,
+            "records": 0,
+            "scan_complete": true,
+            "spans": 0,
+            "top_errors": 0,
+            "top_records": 0,
+            "unknown_fields": 0
+          },
+          "diags": [],
+          "err": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            true
+          ],
+          "kind": "format_qualification_only",
+          "mode": "positive",
+          "negative_eligible": false,
+          "out": [
+            6755,
+            "8a9388cdaad9ab032f5d39de6721695b12b0620583c5cc43b21f969e1373b54d",
+            true
+          ],
+          "platform_shape": [
+            [
+              4,
+              4
+            ],
+            0
+          ],
+          "process": [
+            0,
+            null,
+            "none"
+          ],
+          "proof_credit": 0,
+          "reason": "func_details_schema_unqualified",
+          "root_shape": [
+            [
+              6,
+              6,
+              0,
+              6
+            ],
+            0
+          ],
+          "status": "stopped",
+          "summary": [
+            7,
+            0,
+            true,
+            true,
+            false,
+            false
+          ],
+          "summary_shape": [
+            [
+              3,
+              3,
+              2,
+              2,
+              2,
+              2
+            ],
+            0
+          ],
+          "verus_shape": [
+            [
+              4,
+              4,
+              4,
+              4,
+              6
+            ],
+            0
+          ]
+        },
+        "resource_snapshot": {
+          "minimum_free": 90242695168,
+          "minimum_ram": 15071010816,
+          "oom_counters_unchanged": true,
+          "peak_growth": 826834944
+        },
+        "source_sha256": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a",
+        "status": "qualification_observed_unaccepted"
+      }
+    }
+  ]
+}

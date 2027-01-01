@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "status": "aggregate_cancelled_proof_incomplete_ordinary_failed",
+  "scope": "original registered proof and ordinary gates; bounded diagnostic projection only, not new proof credit",
+  "provider": {
+    "run_id": 53075675272,
+    "job_id": 164353362543,
+    "head": "70743b90c01133b1995227f57cc8074c2f42a41a7482efd1b622b16c218262cf",
+    "conclusion": "cancelled",
+    "proof_step": "cancelled",
+    "ordinary_step": "failure",
+    "preservation_step": "success"
+  },
+  "proof_summary_present": false,
+  "proof_credit_added": 0,
+  "cancellation_cause_known": false,
+  "ordinary_registered_suite_passed": false,
+  "ordinary_summary_scope": "exact bounded projected statuses from actual ordinary receipt, not inferred underlying proof failures",
+  "decoded_public_job_log": {
+    "bytes": 85111,
+    "sha256": "09dac0285c4429835346dbf0f0a1f5bc8d6e73bdeffc391af32aa0573c29411a",
+    "compact_rows": 2,
+    "malformed": 0
+  },
+  "compact_rows": [
+    {
+      "tag": "IGATA_VERUS_AGGREGATE_SUMMARY",
+      "object": {
+        "child_decoded_log_digests_not_projected": true,
+        "failed_gate_reason_present_in_projection": true,
+        "failure_chunks": 1,
+        "failure_count": 13,
+        "failure_details_complete": true,
+        "failure_rows_omitted": 0,
+        "groups": [
+          {
+            "group": "ordinary_live",
+            "registered_ids": 22,
+            "status_counts": {
+              "blocked": 8,
+              "pass": 14
+            }
+          },
+          {
+            "group": "ordinary_reused",
+            "registered_ids": 5,
+            "status_counts": {
+              "blocked": 5
+            }
+          },
+          {
+            "group": "ordinary_not_applicable",
+            "registered_ids": 8,
+            "status_counts": {
+              "not_applicable": 8
+            }
+          }
+        ],
+        "projection_consistent_with_success": true,
+        "receipt_file_bytes_sha256": "f306b5241a8776bc605c9ae56302a8f3b455fc75c5f2a649cacccabd2abed409",
+        "registered_suite_passed": false,
+        "registration": {},
+        "registration_error_groups": 0,
+        "schema": 1,
+        "scope": "Statuses of original receipt gates; not new proof/count credit.",
+        "suite": "ordinary",
+        "summary_status": "diagnostic_projection_only"
+      }
+    },
+    {
+      "tag": "IGATA_VERUS_AGGREGATE_FAILURES",
+      "object": {
+        "chunk": 1,
+        "rows": [
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_live",
+            "id": "bitcounts",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_artifact_origin",
+            "group": "ordinary_live",
+            "id": "downstream-chain",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_live",
+            "id": "i32-extra",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_live",
+            "id": "typed-bitcount",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_live",
+            "id": "typed-division",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_reusable_origin",
+            "group": "ordinary_live",
+            "id": "typed-scalar-sidecar",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_live",
+            "id": "typed-store-global",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_live",
+            "id": "typed-store-memory",
+            "status": "blocked"
+          },
+          {
+            "category": "reused_artifact_identity",
+            "group": "ordinary_reused",
+            "id": "countdown-failure",
+            "status": "blocked"
+          },
+          {
+            "category": "reused_artifact_identity",
+            "group": "ordinary_reused",
+            "id": "countdown-failure-frame",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_reused",
+            "id": "typed-bitcount-sidecar",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_reused",
+            "id": "typed-division-sidecar",
+            "status": "blocked"
+          },
+          {
+            "category": "blocked_gate",
+            "group": "ordinary_reused",
+            "id": "typed-store-sidecar",
+            "status": "blocked"
+          }
+        ],
+        "suite": "ordinary"
+      }
+    }
+  ]
+}
