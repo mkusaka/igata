@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "status": "prospective_source_only",
+  "kind": "format_qualification_only",
+  "proof_credit": 0,
+  "negative_eligible": false,
+  "positive_invocation_cap": 1,
+  "negative_invocation_cap": 0,
+  "prospective_math_counts": {
+    "positive": [
+      7,
+      0
+    ],
+    "negative": [
+      7,
+      11
+    ],
+    "actual": null
+  },
+  "local_synthetic_executed": false,
+  "preflight": {
+    "groups": 10,
+    "refusals": 48,
+    "full_pass_producer_mock": false
+  },
+  "limits": {
+    "outer_minutes": 20,
+    "guard_minutes": 17,
+    "positive_seconds": 90,
+    "combined_raw_bytes": 262144,
+    "qualification_metadata_bytes": 4096,
+    "free_bytes_min": 10737418240,
+    "ram_bytes_min": 4294967296,
+    "growth_bytes_max": 3221225472,
+    "oom_unchanged": true
+  },
+  "format_flags": [
+    "--crate-type",
+    "lib",
+    "--num-threads",
+    "1",
+    "--no-cheating",
+    "--multiple-errors",
+    "10",
+    "--output-json",
+    "--error-format=json"
+  ],
+  "ordinary_anchor": {
+    "path": "docs/verification-evidence/wasi-mock-host-composition-actual.json",
+    "sha256": "f01d517c6173b6c46eaa9abd55763bc8ac220e3a5f1ab87a717589e03a6c5309",
+    "proof_dependency": false
+  },
+  "official_tool": {
+    "version": "0.2026.12.27.fb52791",
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+    "bundle_sha256": "5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75"
+  },
+  "source_map": {
+    "id": 1,
+    "path": "wasm_six_call_fixture_math.rs",
+    "expected_external_mapping": "relative basename; other paths stop",
+    "sha256": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a",
+    "bytes": 13043
+  },
+  "inert_negative": {
+    "sha256": "f532d1ddfc39dc7c0dcd497e3deffc35d1a20eaeb9d46ed1daf6355248d0a50a",
+    "bytes": 1700,
+    "ever_invoked": false
+  }
+}

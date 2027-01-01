@@ -1,0 +1,251 @@
+//! Pure mathematical observation model for the selected six valid S fixture calls.
+//! No host API, native mapping, actual charge placement or external operation.
+//! Positions are admitted abstract page windows; they are not fixture byte-address recovery.
+use vstd::prelude::*;
+verus! {
+pub ghost enum FixtureMode { Denied, FixedMock }
+pub ghost struct FixtureFrame<U> {
+    pub page:Seq<u8>,
+    pub other:U,
+    pub stdout:Seq<u8>,
+    pub stderr:Seq<u8>,
+    pub fuel:nat,
+}
+pub ghost struct ReturnedFixtureCall<U> {
+    pub errno:u32,
+    pub frame:FixtureFrame<U>,
+}
+pub ghost struct FixtureLane<U> {
+    pub initial:FixtureFrame<U>,
+    pub clock:ReturnedFixtureCall<U>,
+    pub random:ReturnedFixtureCall<U>,
+}
+pub ghost struct SixCallFixture<U> {
+    pub first_default:FixtureLane<U>,
+    pub mock:FixtureLane<U>,
+    pub last_default:FixtureLane<U>,
+}
+pub open spec fn fixed_clock_bytes()->Seq<u8>{
+    seq![42u8,0u8,0u8,0u8,0u8,0u8,0u8,0u8]
+}
+pub open spec fn fixed_random_bytes()->Seq<u8>{
+    seq![9u8,9u8,9u8,9u8,9u8,9u8,9u8,9u8]
+}
+pub open spec fn fixture_windows_admitted(page:Seq<u8>,clock_at:nat,random_at:nat)->bool{
+    page.len()==65536&&clock_at+8<=page.len()&&random_at+8<=page.len()
+}
+pub open spec fn write_eight(page:Seq<u8>,at:nat,payload:Seq<u8>)->Seq<u8>
+    recommends at+8<=page.len(),payload.len()==8,
+{
+    Seq::new(page.len(),|i:int| if (at as int)<=i<(at as int)+8{payload[i-(at as int)]}else{page[i]})
+}
+pub proof fn lemma_write_eight_frame(page:Seq<u8>,at:nat,payload:Seq<u8>)
+    requires at+8<=page.len(),payload.len()==8,
+    ensures
+        write_eight(page,at,payload).len()==page.len(),
+        forall |j:int| 0<=j<8 ==> #[trigger] write_eight(page,at,payload)[(at as int)+j]==payload[j],
+        forall |i:int| 0<=i<page.len()&&(i<(at as int)||i>=(at as int)+8)
+            ==> #[trigger] write_eight(page,at,payload)[i]==page[i],
+{
+    let written=write_eight(page,at,payload);
+    assert(written.len()==page.len());
+    assert forall |j:int| 0<=j<8 implies #[trigger] written[(at as int)+j]==payload[j] by {
+        assert(0<=(at as int)+j<page.len());
+    }
+    assert forall |i:int| 0<=i<page.len()&&(i<(at as int)||i>=(at as int)+8)
+        implies #[trigger] written[i]==page[i] by {}
+}
+// Fixed model charges for exactly these admitted ordinary returns.
+pub open spec fn fixture_initial<U>(page:Seq<u8>,other:U,stdout:Seq<u8>,stderr:Seq<u8>)->FixtureFrame<U>{
+    FixtureFrame{page,other,stdout,stderr,fuel:20}
+}
+pub open spec fn fixture_clock<U>(mode:FixtureMode,s:FixtureFrame<U>,at:nat)->ReturnedFixtureCall<U>
+    recommends s.fuel==20,s.page.len()==65536,at+8<=s.page.len(),
+{
+    match mode{
+        FixtureMode::Denied=>ReturnedFixtureCall{errno:76,frame:FixtureFrame{fuel:14,..s}},
+        FixtureMode::FixedMock=>ReturnedFixtureCall{errno:0,
+            frame:FixtureFrame{page:write_eight(s.page,at,fixed_clock_bytes()),fuel:14,..s}},
+    }
+}
+pub open spec fn fixture_random<U>(mode:FixtureMode,s:FixtureFrame<U>,at:nat)->ReturnedFixtureCall<U>
+    recommends s.fuel==14,s.page.len()==65536,at+8<=s.page.len(),
+{
+    match mode{
+        FixtureMode::Denied=>ReturnedFixtureCall{errno:76,frame:FixtureFrame{fuel:9,..s}},
+        FixtureMode::FixedMock=>ReturnedFixtureCall{errno:0,
+            frame:FixtureFrame{page:write_eight(s.page,at,fixed_random_bytes()),fuel:9,..s}},
+    }
+}
+pub proof fn lemma_fixture_clock<U>(mode:FixtureMode,s:FixtureFrame<U>,at:nat)
+    requires s.fuel==20,s.page.len()==65536,at+8<=s.page.len(),
+    ensures ({
+        let c=fixture_clock(mode,s,at);
+        c.frame.fuel==14&&c.frame.fuel==(s.fuel-6) as nat
+        &&c.frame.page.len()==s.page.len()&&c.frame.other==s.other&&c.frame.stdout==s.stdout&&c.frame.stderr==s.stderr
+        &&(match mode{
+            FixtureMode::Denied=>c.errno==76&&c.frame.page==s.page,
+            FixtureMode::FixedMock=>c.errno==0&&c.frame.page==write_eight(s.page,at,fixed_clock_bytes()),
+        })
+    }),
+{
+    match mode{
+        FixtureMode::Denied=>{},
+        FixtureMode::FixedMock=>{lemma_write_eight_frame(s.page,at,fixed_clock_bytes());},
+    }
+}
+pub proof fn lemma_fixture_random<U>(mode:FixtureMode,s:FixtureFrame<U>,at:nat)
+    requires s.fuel==14,s.page.len()==65536,at+8<=s.page.len(),
+    ensures ({
+        let c=fixture_random(mode,s,at);
+        c.frame.fuel==9&&c.frame.fuel==(s.fuel-5) as nat
+        &&c.frame.page.len()==s.page.len()&&c.frame.other==s.other&&c.frame.stdout==s.stdout&&c.frame.stderr==s.stderr
+        &&(match mode{
+            FixtureMode::Denied=>c.errno==76&&c.frame.page==s.page,
+            FixtureMode::FixedMock=>c.errno==0&&c.frame.page==write_eight(s.page,at,fixed_random_bytes()),
+        })
+    }),
+{
+    match mode{
+        FixtureMode::Denied=>{},
+        FixtureMode::FixedMock=>{lemma_write_eight_frame(s.page,at,fixed_random_bytes());},
+    }
+}
+pub open spec fn fixture_lane<U>(mode:FixtureMode,page:Seq<u8>,clock_at:nat,random_at:nat,other:U,stdout:Seq<u8>,stderr:Seq<u8>)->FixtureLane<U>
+    recommends fixture_windows_admitted(page,clock_at,random_at),
+{
+    let initial=fixture_initial(page,other,stdout,stderr);
+    let clock=fixture_clock(mode,initial,clock_at);
+    let random=fixture_random(mode,clock.frame,random_at);
+    FixtureLane{initial,clock,random}
+}
+pub open spec fn six_call_fixture<U>(page:Seq<u8>,clock_at:nat,random_at:nat,other:U,stdout:Seq<u8>,stderr:Seq<u8>)->SixCallFixture<U>
+    recommends fixture_windows_admitted(page,clock_at,random_at),
+{
+    // Each lane starts independently from the same abstract values.
+    SixCallFixture{
+        first_default:fixture_lane(FixtureMode::Denied,page,clock_at,random_at,other,stdout,stderr),
+        mock:fixture_lane(FixtureMode::FixedMock,page,clock_at,random_at,other,stdout,stderr),
+        last_default:fixture_lane(FixtureMode::Denied,page,clock_at,random_at,other,stdout,stderr),
+    }
+}
+pub proof fn lemma_fixture_lane<U>(mode:FixtureMode,page:Seq<u8>,clock_at:nat,random_at:nat,other:U,stdout:Seq<u8>,stderr:Seq<u8>)
+    requires fixture_windows_admitted(page,clock_at,random_at),
+    ensures ({
+        let lane=fixture_lane(mode,page,clock_at,random_at,other,stdout,stderr);
+        lane.initial==fixture_initial(page,other,stdout,stderr)
+        &&lane.clock.frame.fuel==14&&lane.random.frame.fuel==9
+        &&lane.clock.frame.page.len()==page.len()&&lane.random.frame.page.len()==page.len()
+        &&lane.clock.frame.other==other&&lane.random.frame.other==other
+        &&lane.clock.frame.stdout==stdout&&lane.random.frame.stdout==stdout
+        &&lane.clock.frame.stderr==stderr&&lane.random.frame.stderr==stderr
+        &&(match mode{
+            FixtureMode::Denied=>lane.clock.errno==76&&lane.random.errno==76
+                &&lane.clock.frame.page==page&&lane.random.frame.page==page,
+            FixtureMode::FixedMock=>lane.clock.errno==0&&lane.random.errno==0
+                &&lane.clock.frame.page==write_eight(page,clock_at,fixed_clock_bytes())
+                &&lane.random.frame.page==write_eight(lane.clock.frame.page,random_at,fixed_random_bytes()),
+        })
+    }),
+{
+    let initial=fixture_initial(page,other,stdout,stderr);
+    lemma_fixture_clock(mode,initial,clock_at);
+    let clock=fixture_clock(mode,initial,clock_at);
+    lemma_fixture_random(mode,clock.frame,random_at);
+}
+pub proof fn lemma_six_call_fixture<U>(page:Seq<u8>,clock_at:nat,random_at:nat,other:U,stdout:Seq<u8>,stderr:Seq<u8>)
+    requires fixture_windows_admitted(page,clock_at,random_at),
+    ensures ({
+        let r=six_call_fixture(page,clock_at,random_at,other,stdout,stderr);
+        r.first_default==r.last_default
+        &&r.first_default.initial==fixture_initial(page,other,stdout,stderr)
+        &&r.mock.initial==fixture_initial(page,other,stdout,stderr)
+        &&r.last_default.initial==fixture_initial(page,other,stdout,stderr)
+        &&seq![r.first_default.clock.errno,r.mock.clock.errno,r.last_default.clock.errno]==seq![76u32,0u32,76u32]
+        &&seq![r.first_default.random.errno,r.mock.random.errno,r.last_default.random.errno]==seq![76u32,0u32,76u32]
+        &&r.first_default.clock.frame.fuel==14&&r.mock.clock.frame.fuel==14&&r.last_default.clock.frame.fuel==14
+        &&r.first_default.random.frame.fuel==9&&r.mock.random.frame.fuel==9&&r.last_default.random.frame.fuel==9
+        &&r.first_default.clock.frame.page==page&&r.first_default.random.frame.page==page
+        &&r.last_default.clock.frame.page==page&&r.last_default.random.frame.page==page
+        &&r.mock.clock.frame.page==write_eight(page,clock_at,fixed_clock_bytes())
+        &&r.mock.random.frame.page==write_eight(r.mock.clock.frame.page,random_at,fixed_random_bytes())
+        &&r.first_default.clock.frame.other==other&&r.first_default.random.frame.other==other
+        &&r.mock.clock.frame.other==other&&r.mock.random.frame.other==other
+        &&r.last_default.clock.frame.other==other&&r.last_default.random.frame.other==other
+        &&r.first_default.clock.frame.stdout==stdout&&r.first_default.random.frame.stdout==stdout
+        &&r.mock.clock.frame.stdout==stdout&&r.mock.random.frame.stdout==stdout
+        &&r.last_default.clock.frame.stdout==stdout&&r.last_default.random.frame.stdout==stdout
+        &&r.first_default.clock.frame.stderr==stderr&&r.first_default.random.frame.stderr==stderr
+        &&r.mock.clock.frame.stderr==stderr&&r.mock.random.frame.stderr==stderr
+        &&r.last_default.clock.frame.stderr==stderr&&r.last_default.random.frame.stderr==stderr
+    }),
+{
+    lemma_fixture_lane(FixtureMode::Denied,page,clock_at,random_at,other,stdout,stderr);
+    lemma_fixture_lane(FixtureMode::FixedMock,page,clock_at,random_at,other,stdout,stderr);
+}
+// Sequential writes: if the admitted windows overlap, the second write wins.
+pub proof fn lemma_fixture_mock_page<U>(page:Seq<u8>,clock_at:nat,random_at:nat,other:U,stdout:Seq<u8>,stderr:Seq<u8>)
+    requires fixture_windows_admitted(page,clock_at,random_at),
+    ensures ({
+        let final_page=six_call_fixture(page,clock_at,random_at,other,stdout,stderr).mock.random.frame.page;
+        final_page.len()==page.len()&&
+        forall |i:int| 0<=i<page.len() ==> #[trigger] final_page[i]==
+            (if (random_at as int)<=i<(random_at as int)+8{fixed_random_bytes()[i-(random_at as int)]}
+            else if (clock_at as int)<=i<(clock_at as int)+8{fixed_clock_bytes()[i-(clock_at as int)]}
+            else{page[i]})
+    }),
+{
+    lemma_six_call_fixture(page,clock_at,random_at,other,stdout,stderr);
+    let first=write_eight(page,clock_at,fixed_clock_bytes());
+    let last=write_eight(first,random_at,fixed_random_bytes());
+    lemma_write_eight_frame(page,clock_at,fixed_clock_bytes());
+    lemma_write_eight_frame(first,random_at,fixed_random_bytes());
+    assert forall |i:int| 0<=i<page.len() implies #[trigger] last[i]==
+        (if (random_at as int)<=i<(random_at as int)+8{fixed_random_bytes()[i-(random_at as int)]}
+        else if (clock_at as int)<=i<(clock_at as int)+8{fixed_clock_bytes()[i-(clock_at as int)]}
+        else{page[i]}) by {
+        if (random_at as int)<=i<(random_at as int)+8{
+            assert(0<=i-(random_at as int)<8);
+            assert(last[i]==fixed_random_bytes()[i-(random_at as int)]);
+        }else{
+            assert(last[i]==first[i]);
+            if (clock_at as int)<=i<(clock_at as int)+8{
+                assert(0<=i-(clock_at as int)<8);
+                assert(first[i]==fixed_clock_bytes()[i-(clock_at as int)]);
+            }else{
+                assert(first[i]==page[i]);
+            }
+        }
+    }
+}
+// Mathematical witnesses use arbitrary valid, disjoint offsets, not recovered fixture offsets.
+pub open spec fn abstract_witness_page()->Seq<u8>{
+    Seq::new(65536,|i:int|3u8)
+}
+pub open spec fn fixture_witness()->SixCallFixture<nat>{
+    six_call_fixture(abstract_witness_page(),0,8,99nat,Seq::empty(),Seq::empty())
+}
+pub proof fn lemma_fixture_witness()
+    ensures
+        fixture_witness().first_default.clock.errno==76,
+        fixture_witness().mock.random.errno==0,
+        fixture_witness().mock.clock.frame.page[0]==42u8,
+        fixture_witness().mock.clock.frame.page[7]==0u8,
+        fixture_witness().mock.random.frame.page[8]==9u8,
+        fixture_witness().mock.random.frame.page[15]==9u8,
+        fixture_witness().first_default.clock.frame.page[0]==3u8,
+        fixture_witness().last_default.random.frame.page[8]==3u8,
+        fixture_witness().mock.random.frame.page[16]==3u8,
+        fixture_witness().first_default==fixture_witness().last_default,
+        fixture_witness().mock.clock.frame.fuel==14,
+        fixture_witness().mock.random.frame.fuel==9,
+        fixture_witness().mock.random.frame.other==99,
+        fixture_witness().mock.random.frame.stdout.len()==0&&fixture_witness().mock.random.frame.stderr.len()==0,
+{
+    let page=abstract_witness_page();
+    lemma_six_call_fixture(page,0,8,99nat,Seq::empty(),Seq::empty());
+    lemma_fixture_mock_page(page,0,8,99nat,Seq::empty(),Seq::empty());
+    lemma_write_eight_frame(page,0,fixed_clock_bytes());
+    assert(page[0]==3u8&&page[8]==3u8&&page[16]==3u8);
+}
+}

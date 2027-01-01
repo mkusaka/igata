@@ -1,0 +1,389 @@
+"""Source-only, standalone format-qualification proposal.
+NOT an acceptance parser, runner, or authorization to execute.
+The two parent-pinned S files are the only recognized diagnostic source identities.
+No complete producer schema/status/diagnostic identity has been qualified.
+"""
+import hashlib
+import json
+
+RAW_LIMIT = 256 * 1024
+META_LIMIT = 4096
+MAX_DEPTH = 24
+MAX_RECORDS = 32
+MAX_SPANS = 64
+MAX_CHILD_DEPTH = 8
+MAX_EXCERPT_LINES = 64
+
+SOURCE_PINS = {
+    1: (13043, "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a"),
+    2: (1700, "f532d1ddfc39dc7c0dcd497e3deffc35d1a20eaeb9d46ed1daf6355248d0a50a"),
+}
+INTENDED_START_LINES = (8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38)
+INTENDED_START_COLUMN = 13
+
+# Only names observed in the public producer or official test structures.
+# Presence/type reporting is not an assertion that the complete schema is known.
+ROOT_FIELDS = ("verification-results", "func-details", "times-ms", "verus")
+# Exact public pinned VerusBuildInfo::to_json type shape. Values are not reported.
+VERUS_FIELDS = ("profile", "version", "toolchain", "commit", "platform")
+PLATFORM_FIELDS = ("os", "arch")
+SUMMARY_FIELDS = ("verified", "errors", "is-verifying-entire-crate", "success",
+                  "encountered-error", "encountered-vir-error")
+DIAG_FIELDS = ("level", "message", "code", "spans", "children", "rendered")
+SPAN_FIELDS = ("file_name", "line_start", "line_end", "column_start",
+               "column_end", "byte_start", "byte_end", "is_primary",
+               "label", "text")
+TEXT_FIELDS = ("text", "highlight_start", "highlight_end")
+LEVELS = {"error": 1, "warning": 2, "note": 3, "failure-note": 4, "help": 5}
+# Type indices: absent=0, null=1, bool=2, int=3, str=4, list=5, object=6.
+FIXED_LIMITS = ("none", "timeout", "oom", "resource", "capture", "guard")
+FIXED_MODES = ("positive", "negative")
+
+
+class Stop(Exception):
+    pass
+
+
+def stop(reason):
+    # Only fixed literals from this source are passed to stop().
+    raise Stop(reason)
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def type_id(x):
+    t = type(x)
+    return {type(None): 1, bool: 2, int: 3, str: 4, list: 5, dict: 6}.get(t, 7)
+
+
+def count_int(x):
+    return type(x) is int and 0 <= x <= 2147483647
+
+
+def pairs(items):
+    result = {}
+    for k, v in items:
+        if k in result:
+            stop("duplicate_key")
+        result[k] = v
+    return result
+
+
+def number(s):
+    if len(s) > 12:
+        stop("number_bound")
+    result = int(s)
+    if not -2147483648 <= result <= 2147483647:
+        stop("number_bound")
+    return result
+
+
+def no_float(_):
+    # No floating/nonfinite numeric field is qualified.
+    stop("numeric_type_unqualified")
+
+
+def depth_guard(s):
+    quoted = escaped = False
+    depth = 0
+    for ch in s:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+        elif ch == '"':
+            quoted = True
+        elif ch in "[{":
+            depth += 1
+            if depth > MAX_DEPTH:
+                stop("json_depth")
+        elif ch in "]}":
+            depth -= 1
+            if depth < 0:
+                stop("malformed_json")
+    if quoted or escaped or depth:
+        stop("malformed_json")
+
+
+def decode(b):
+    try:
+        s = b.decode("utf-8", "strict")
+    except UnicodeError:
+        stop("utf8")
+    depth_guard(s)
+    try:
+        return json.loads(s, object_pairs_hook=pairs, parse_int=number,
+                          parse_float=no_float, parse_constant=no_float)
+    except Stop:
+        raise
+    except (ValueError, RecursionError, OverflowError):
+        stop("malformed_json")
+
+
+def shape(obj, keys):
+    if type(obj) is not dict:
+        stop("object_required")
+    # Report only types in the fixed, public-source field order and unknown count.
+    # Neither unknown field names nor any field values are included here.
+    unknown = sum(k not in keys for k in obj)
+    return [[type_id(obj[k]) if k in obj else 0 for k in keys], unknown]
+
+
+def stream_identity(b, complete):
+    if type(b) is not bytes or type(complete) is not bool:
+        stop("capture_metadata")
+    # The hash always identifies the received buffer, not a purported full stream.
+    # For an over-cap input no digest is computed.
+    return [len(b), sha(b) if len(b) <= RAW_LIMIT else None, complete]
+
+
+def valid_map(source_map):
+    if type(source_map) is not dict or len(source_map) > len(SOURCE_PINS):
+        stop("source_manifest")
+    seen = set()
+    for path, item in source_map.items():
+        # Path values are only used for exact comparison, never emitted.
+        if type(path) is not str or not path or type(item) is not tuple or len(item) != 2:
+            stop("source_manifest")
+        sid, data = item
+        if type(sid) is not int or sid not in SOURCE_PINS or sid in seen:
+            stop("source_manifest")
+        size, digest = SOURCE_PINS[sid]
+        if type(data) is not bytes or len(data) != size or sha(data) != digest:
+            stop("source_manifest")
+        seen.add(sid)
+
+
+def raw_text_flags(b, start, end, coords, entries):
+    # Explicitly HYPOTHETICAL geometry checks. These do not assert rustc/Verus
+    # byte/column conventions. They must not be used as acceptance authority.
+    in_range = 0 <= start <= end <= len(b)
+    if not in_range:
+        return [False, False, False, False]
+    try:
+        a = b[:start].decode("utf-8", "strict")
+        z = b[:end].decode("utf-8", "strict")
+        whole = b.decode("utf-8", "strict")
+    except UnicodeError:
+        return [True, False, False, False]
+    def point(prefix):
+        return (prefix.count("\n") + 1, len(prefix.rsplit("\n", 1)[-1]) + 1)
+    ls, le, cs, ce = coords
+    coord_match = point(a) == (ls, cs) and point(z) == (le, ce)
+    lines = whole.split("\n")
+    excerpt_match = (
+        1 <= ls <= le <= len(lines) and len(entries) == le - ls + 1
+        and all(entry["text"] == lines[ls + i - 1]
+                and 1 <= entry["highlight_start"] <= entry["highlight_end"] <= len(entry["text"]) + 1
+                for i, entry in enumerate(entries))
+    )
+    return [True, True, coord_match, excerpt_match]
+
+
+def span_record(obj, source_map, stats):
+    stats["spans"] += 1
+    if stats["spans"] > MAX_SPANS:
+        stop("span_cap")
+    form, unknown = shape(obj, SPAN_FIELDS)
+    stats["unknown_fields"] += unknown
+    if unknown:
+        stop("unknown_span_field")
+    keys = ("line_start", "line_end", "column_start", "column_end",
+            "byte_start", "byte_end")
+    if (type(obj.get("file_name")) is not str or
+            not all(count_int(obj.get(k)) for k in keys) or
+            type(obj.get("is_primary")) is not bool or
+            "label" not in obj or type_id(obj["label"]) not in (1, 4) or
+            type(obj.get("text")) is not list):
+        stop("span_shape_unqualified")
+    entries = obj["text"]
+    if len(entries) > MAX_EXCERPT_LINES:
+        stop("excerpt_cap")
+    for entry in entries:
+        tf, tu = shape(entry, TEXT_FIELDS)
+        stats["unknown_fields"] += tu
+        if tu:
+            stop("unknown_excerpt_field")
+        if tf != [4, 3, 3] or not all(count_int(entry[k]) for k in TEXT_FIELDS[1:]):
+            stop("excerpt_shape_unqualified")
+    identity = source_map.get(obj["file_name"])
+    if identity is None:
+        # Do not output the filename or any unpinned source text or offsets.
+        stop("unknown_source")
+    sid, data = identity
+    vals = [obj[k] for k in keys]
+    # Pinned source offsets and line/column numbers only; no snippet/label/path.
+    flags = raw_text_flags(data, vals[4], vals[5], vals[:4], entries)
+    # Explicitly check basic bounds independently of the geometry hypothesis.
+    if not flags[0] or not flags[1]:
+        stop("source_range")
+    # Never export arbitrary coordinates from an unresolved geometry mismatch.
+    # A mismatch reports fixed counters only; it is still unqualified, not proof.
+    if not flags[2] or not flags[3]:
+        stats["geometry_mismatch"] += 1
+        stop("source_geometry_unqualified")
+    return [sid, form, vals, obj["is_primary"], len(entries), flags]
+
+
+def diagnostic_record(obj, source_map, stats, depth=0):
+    stats["records"] += 1
+    stats["top_records" if depth == 0 else "child_records"] += 1
+    if stats["records"] > MAX_RECORDS or depth > MAX_CHILD_DEPTH:
+        stop("diagnostic_cap")
+    form, unknown = shape(obj, DIAG_FIELDS)
+    stats["unknown_fields"] += unknown
+    if unknown:
+        stop("unknown_diagnostic_field")
+    # These are observation requirements, not an asserted complete schema.
+    if (type(obj.get("level")) is not str or type(obj.get("message")) is not str or
+            type(obj.get("spans")) is not list or type(obj.get("children")) is not list):
+        stop("diagnostic_shape_unqualified")
+    lvl = LEVELS.get(obj["level"], 0)
+    if not lvl:
+        stop("unknown_level")
+    # Any warning record stops immediately. No warning can become a qualified
+    # observation by virtue of being nested or appearing in rendered text.
+    if lvl == LEVELS["warning"]:
+        stop("warning_level")
+    # No raw message classification is guessed. Even known levels have
+    # UNQUALIFIED diagnostic category/identity in this draft.
+    if lvl == LEVELS["error"] and depth == 0:
+        stats["top_errors"] += 1
+    if type_id(obj.get("code")) not in (1, 6) or type_id(obj.get("rendered")) not in (1, 4):
+        stop("diagnostic_shape_unqualified")
+    spans = [span_record(x, source_map, stats) for x in obj["spans"]]
+    kids = [diagnostic_record(x, source_map, stats, depth + 1) for x in obj["children"]]
+    return [lvl, 0, form, spans, kids]
+
+
+def qualify(mode, stdout, stderr, *, stdout_complete, stderr_complete,
+            exit_code, signal, limit, source_map):
+    """Pure observation only. No files, execution, parser-gate modification.
+    Never returns proof credit or negative-run eligibility.
+    All unverified full-schema/status questions are intentional stops.
+    """
+    receipt = {"kind": "format_qualification_only", "proof_credit": 0,
+               "negative_eligible": False, "status": "stopped"}
+    try:
+        if type(mode) is not str or mode not in FIXED_MODES:
+            stop("mode")
+        receipt["mode"] = mode
+        if (type(exit_code) not in (int, type(None)) or type(signal) not in (int, type(None)) or
+            (exit_code is not None and not count_int(exit_code)) or
+            (signal is not None and not count_int(signal)) or
+            type(limit) is not str or limit not in FIXED_LIMITS):
+            stop("process_metadata")
+        receipt["process"] = [exit_code, signal, limit]
+        receipt["out"] = stream_identity(stdout, stdout_complete)
+        receipt["err"] = stream_identity(stderr, stderr_complete)
+        if not stdout_complete or not stderr_complete:
+            stop("capture_incomplete")
+        if len(stdout) + len(stderr) > RAW_LIMIT:
+            stop("capture_cap")
+        if signal is not None or limit != "none":
+            stop("process_limited")
+        if exit_code != (0 if mode == "positive" else 1):
+            stop("unexpected_exit")
+        valid_map(source_map)
+        root = decode(stdout)
+        receipt["root_shape"] = shape(root, ROOT_FIELDS)
+        if receipt["root_shape"][1]:
+            stop("unknown_stdout_field")
+        if "times-ms" in root:
+            # No --time in the proposed scope. Do not assume this field is safe.
+            stop("timing_schema_unqualified")
+        # The pinned stdout producer always includes this build-info object.
+        # This validates the documented type shape only, not build identity.
+        if "verus" not in root:
+            stop("verus_metadata_missing")
+        build_info = root["verus"]
+        if type(build_info) is not dict:
+            stop("verus_shape_unqualified")
+        receipt["verus_shape"] = shape(build_info, VERUS_FIELDS)
+        if receipt["verus_shape"][1]:
+            stop("unknown_verus_field")
+        if receipt["verus_shape"][0] != [4, 4, 4, 4, 6]:
+            stop("verus_shape_unqualified")
+        receipt["platform_shape"] = shape(build_info["platform"], PLATFORM_FIELDS)
+        if receipt["platform_shape"][1]:
+            stop("unknown_platform_field")
+        if receipt["platform_shape"][0] != [4, 4]:
+            stop("platform_shape_unqualified")
+        summary = root.get("verification-results")
+        receipt["summary_shape"] = shape(summary, SUMMARY_FIELDS)
+        if receipt["summary_shape"][1]:
+            stop("unknown_summary_field")
+        if receipt["summary_shape"][0] != [3, 3, 2, 2, 2, 2]:
+            stop("summary_shape_unqualified")
+        verified, errors = summary["verified"], summary["errors"]
+        if not count_int(verified) or not count_int(errors):
+            stop("summary_count_type")
+        receipt["summary"] = [summary[k] for k in SUMMARY_FIELDS]
+        if verified != 7 or errors != (0 if mode == "positive" else 11):
+            stop("summary_count")
+        if not summary["is-verifying-entire-crate"]:
+            stop("partial_crate")
+        # A positive contradictory status or VIR error is always stopped.
+        # Negative status semantics are NOT inferred from positive or exit code.
+        if summary["encountered-vir-error"]:
+            stop("vir_error")
+        if mode == "positive" and (not summary["success"] or summary["encountered-error"]):
+            stop("positive_status_conflict")
+        stats = {"records": 0, "top_records": 0, "child_records": 0, "spans": 0,
+                 "top_errors": 0, "unknown_fields": 0, "geometry_mismatch": 0,
+                 "scan_complete": False}
+        # All counts are observed prefixes unless scan_complete is true.
+        receipt["diag_counts"] = stats
+        receipt["diags"] = []
+        if stderr:
+            # A nonempty stream must be complete newline-separated JSON records.
+            # Exact producer framing remains unqualified; CR/blank tolerated nowhere.
+            if not stderr.endswith(b"\n"):
+                stop("stderr_framing")
+            lines = stderr[:-1].split(b"\n")
+            if len(lines) > MAX_RECORDS:
+                stop("diagnostic_cap")
+            for b in lines:
+                if not b or b.endswith(b"\r") or not b.strip():
+                    stop("stderr_framing")
+                receipt["diags"].append(diagnostic_record(decode(b), source_map, stats))
+            stats["scan_complete"] = True
+            if mode == "positive":
+                stop("positive_diagnostic_unqualified")
+            if stats["top_errors"] != errors:
+                stop("diagnostic_count")
+            # The exact independent negative diagnostic identity/span/abort schema
+            # is NOT known and no partial-negative qualification is credited.
+            stop("negative_diagnostic_schema_unqualified")
+        stats["scan_complete"] = True
+        if mode == "negative":
+            stop("negative_diagnostics_missing")
+        if "func-details" in root:
+            # The public field name is known, its complete value schema is not.
+            # Shape metadata only; do not inspect/emit its keys or values.
+            stop("func_details_schema_unqualified")
+        # No absence-only synthetic case is a valid full-stream positive.
+        stop("full_schema_unqualified")
+    except Stop as e:
+        receipt["reason"] = e.args[0]
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        # No exception text, raw JSON values, paths, or source text can escape.
+        receipt["reason"] = "observation_error"
+    return bounded_receipt(receipt)
+
+
+def bounded_receipt(receipt):
+    # Internal only. The caller supplies our fixed-key/type metadata, never JSON
+    # records or any untrusted strings from the producer.
+    if len(json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode("ascii")) > META_LIMIT:
+        # Cap refusal, not an accepted truncated diagnostic inventory.
+        return {"kind": "format_qualification_only", "proof_credit": 0,
+                "negative_eligible": False, "status": "stopped",
+                "reason": "metadata_cap",
+                "out": receipt.get("out"), "err": receipt.get("err")}
+    return receipt

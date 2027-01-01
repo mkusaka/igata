@@ -1,0 +1,40 @@
+//! False mathematical fixture observation claims, valid windows only.
+#[path="wasm_six_call_fixture_math.rs"]
+mod wasm_six_call_fixture_math;
+use wasm_six_call_fixture_math::*;
+use vstd::prelude::*;
+verus! {
+proof fn incorrect_fixture_default_success()
+    ensures fixture_witness().first_default.clock.errno==0,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_mock_denied()
+    ensures fixture_witness().mock.random.errno==76,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_wrong_clock_endian()
+    ensures fixture_witness().mock.clock.frame.page[7]==42u8,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_wrong_random_byte()
+    ensures fixture_witness().mock.random.frame.page[15]==8u8,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_default_writes()
+    ensures fixture_witness().first_default.clock.frame.page[0]==42u8,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_outside_page_bytes_changed()
+    ensures fixture_witness().mock.random.frame.page[16]==9u8,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_last_default_inherits_mock()
+    ensures fixture_witness().last_default.random.frame.page[8]==9u8,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_clock_fuel()
+    ensures fixture_witness().mock.clock.frame.fuel==15,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_final_fuel()
+    ensures fixture_witness().mock.random.frame.fuel==10,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_unrelated_frame_changed()
+    ensures fixture_witness().mock.random.frame.other==0,
+{lemma_fixture_witness();}
+proof fn incorrect_fixture_stdio_written()
+    ensures fixture_witness().mock.random.frame.stdout.len()>0,
+{lemma_fixture_witness();}
+}
