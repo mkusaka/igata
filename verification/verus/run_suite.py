@@ -363,6 +363,12 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'wasm_br_table_range_partition_negative.rs').resolve(): ('36ac840b8cf98b122ceaa13e744d839f6f5b2169d382a8b7220e7d5dbc283117', (
+        ('incorrect_omit_inclusive_upper',6,13),
+        ('incorrect_cross_default_gap',9,13),
+        ('incorrect_out_of_bounds_reuses_last_arm',12,13),
+        ('incorrect_unsigned_high_bit_wraps_into_first_arm',15,13),
+    )),
     (VERIFICATION/'generic_source_first_failure_negative.rs').resolve(): ('9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74', (
         ('incorrect_generic_failure_index_is_local',8,13),
         ('incorrect_generic_failure_rolls_back_state',11,13),
@@ -589,6 +595,8 @@ ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECOR
 }
 
 HOSTED_PURE_MATH_EXACT = {
+    (VERIFICATION/'wasm_br_table_range_partition.rs').resolve(): ('01c4eb2297c8bdd5b2be1a23aa1c4aca9cf5995e0fd08a6e4fece0097a97e00d', 7, False, 0),
+    (VERIFICATION/'wasm_br_table_range_partition_negative.rs').resolve(): ('36ac840b8cf98b122ceaa13e744d839f6f5b2169d382a8b7220e7d5dbc283117', 7, True, 4),
     (VERIFICATION/'generic_source_first_failure.rs').resolve(): ('571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1', 6, False, 0),
     (VERIFICATION/'generic_source_first_failure_negative.rs').resolve(): ('9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74', 6, True, 5),
     (VERIFICATION/'arena-epoch-math'/'positive.rs').resolve(): ('137e2b12e9130d101908b9f1ab50de397865ce57f1632ace5480ddd57aacd93c', 10, False, 0),
@@ -1828,6 +1836,14 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['hosted_generic_first_failure_origin']={'scope':'actual strict individual generic source-only model pair; whole remaining batch failed; compact official log/raw digest, no independent raw replay','receipt_sha256':sha(generic_receipt_bytes),'status':'recorded_origin_pass' if generic_hosted_ok else 'fail'}
     success=success and generic_hosted_ok
     if generic_hosted_ok:source_cuts.extend([(generic_pos,False,6),(generic_neg,True,6)])
+    branch_range_hosted_bytes=(ROOT/'docs/verification-evidence/pure-math-optimizer-branch-actual-partial.json').read_bytes()
+    branch_range_hosted_doc=json.loads(branch_range_hosted_bytes)
+    branch_range_receipt_bytes=(VERIFICATION/'wasm_br_table_range_partition_evidence.json').read_bytes();branch_range_receipt=json.loads(branch_range_receipt_bytes)
+    branch_range_pos=VERIFICATION/'wasm_br_table_range_partition.rs';branch_range_neg=VERIFICATION/'wasm_br_table_range_partition_negative.rs'
+    branch_range_hosted_ok=(sha(branch_range_hosted_bytes)=='3ebb7c376d8b8f4b292fc7b912fc4947abc3e55cfa0fb67535259ce57568b5f7' and branch_range_hosted_doc['conclusion']=='failure' and branch_range_hosted_doc['accepted_individual_cases']==['br-table-ranges'] and branch_range_hosted_doc['unaccepted_cases']==['optimizer-events'] and branch_range_hosted_doc['artifact_metadata']['retrieved'] is False and sha(branch_range_receipt_bytes)=='5a0490c3fa4fcfc07d6b413f6ea83133796919163bdb2f33c00c9565f38a7fcb' and branch_range_receipt['central_receipt_sha256']==sha(branch_range_hosted_bytes) and branch_range_receipt['raw_logs_independently_retrieved'] is False and sha(branch_range_pos.read_bytes())=='01c4eb2297c8bdd5b2be1a23aa1c4aca9cf5995e0fd08a6e4fece0097a97e00d' and sha(branch_range_neg.read_bytes())=='36ac840b8cf98b122ceaa13e744d839f6f5b2169d382a8b7220e7d5dbc283117' and [x['verified'] for x in branch_range_receipt['stages']]==[7,7] and [x['errors'] for x in branch_range_receipt['stages']]==[0,4] and all(x['accepted'] is True for x in branch_range_receipt['stages']))
+    receipt['historical_executable_fragments']['hosted_br_table_range_origin']={'scope':'actual strict individual abstract mathematical branch-range partition; no actual lowering/emitter/native proof; whole batch failed; compact official log/raw digest, no independent raw replay','receipt_sha256':sha(branch_range_receipt_bytes),'status':'recorded_origin_pass' if branch_range_hosted_ok else 'fail'}
+    success=success and branch_range_hosted_ok
+    if branch_range_hosted_ok:source_cuts.extend([(branch_range_pos,False,7),(branch_range_neg,True,7)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

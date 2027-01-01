@@ -1,0 +1,264 @@
+{
+  "status": "hosted_strict_individual_partial_batch",
+  "run_id": 53060398159,
+  "job_id": 164303730602,
+  "head": "12fda8c6dce7941341adf81806590e8dad0ef9527a00ae6bd48978b8e1029bbc",
+  "tree": "54145604d2b06f54140e2931b2ec43ea76bf9ce253c23c1ad952f0d89a4e1fa5",
+  "conclusion": "failure",
+  "accepted_individual_cases": [
+    "br-table-ranges"
+  ],
+  "unaccepted_cases": [
+    "optimizer-events"
+  ],
+  "material_manifest_sha256": "58711c6106fdc2959467b51cee14bfbc8fe547e12dfde7f2f1c7913f015fb5e1",
+  "official_compact_records": [
+    {
+      "tag": "PREFLIGHT",
+      "data": {
+        "baseline": "0a26763507acc775a528f0f000f64fe411aae35349e241c4487500876714b595",
+        "candidate_ids": [
+          "optimizer-events",
+          "br-table-ranges"
+        ],
+        "material_manifest_sha256": "58711c6106fdc2959467b51cee14bfbc8fe547e12dfde7f2f1c7913f015fb5e1",
+        "synthetic": {
+          "accepted_proof_results": 0,
+          "accepted_synthetic_cases": 6,
+          "diagnostic_controls": 14,
+          "guard_accepts": 1,
+          "guard_refusals": 12,
+          "ordinary_invocations": 0,
+          "rejected_adverse_controls": 53,
+          "solver_invocations": 0,
+          "version_exact_accepts": 1,
+          "version_exact_refusals": 8
+        },
+        "tree": "7bf06db8a93071f18150d2680ec4f295f0f0a131d6546f42700fc09268732850"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 325,
+        "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+        "stage": "rustup"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "download"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "extract"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 183,
+        "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+        "stage": "version"
+      }
+    },
+    {
+      "tag": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 0,
+        "id": "optimizer-events",
+        "mode": "positive",
+        "raw_bytes": 2251,
+        "raw_sha256": "147befda33d49910e6a3c0bc3d5b6b63e35bc8aaa54c7f51c50617268b295b15",
+        "reason": "unknown_or_duplicate_note"
+      }
+    },
+    {
+      "tag": "DIAGNOSTIC",
+      "data": {
+        "bytes": 2251,
+        "category_counts": {
+          "automatic_trigger_note": 2,
+          "other_note": 3
+        },
+        "id": "optimizer-events",
+        "location_rows_omitted": 0,
+        "locations": [
+          {
+            "category": "automatic_trigger_note",
+            "column": 23,
+            "count": 1,
+            "line": 60,
+            "source_id": "verification/optimizer_state.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 19,
+            "count": 1,
+            "line": 97,
+            "source_id": "verification/optimizer_state.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 64,
+            "count": 1,
+            "line": 60,
+            "source_id": "verification/optimizer_state.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 19,
+            "count": 1,
+            "line": 97,
+            "source_id": "verification/optimizer_state.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 56,
+            "count": 1,
+            "line": 97,
+            "source_id": "verification/optimizer_state.rs"
+          }
+        ],
+        "long_lines_skipped": 0,
+        "mode": "positive",
+        "parse_state": "parsed_diagnostic_only",
+        "reported_summary": [
+          45,
+          0
+        ],
+        "secondary_or_unattributed_locations": 0,
+        "sha256": "147befda33d49910e6a3c0bc3d5b6b63e35bc8aaa54c7f51c50617268b295b15",
+        "status": "failed_strict_gate_diagnostic_only",
+        "terminal_error_count": null,
+        "unlocated_counts": {}
+      }
+    },
+    {
+      "tag": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 0,
+        "exit": 0,
+        "id": "br-table-ranges",
+        "intended": [],
+        "mode": "positive",
+        "note_count": 0,
+        "raw_bytes": 44,
+        "raw_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b",
+        "verified": 7
+      }
+    },
+    {
+      "tag": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 4,
+        "exit": 1,
+        "id": "br-table-ranges",
+        "intended": [
+          "incorrect_cross_default_gap",
+          "incorrect_omit_inclusive_upper",
+          "incorrect_out_of_bounds_reuses_last_arm",
+          "incorrect_unsigned_high_bit_wraps_into_first_arm"
+        ],
+        "mode": "negative",
+        "note_count": 0,
+        "raw_bytes": 1712,
+        "raw_sha256": "db21d3373dd57951e04a32ed9de55a2309fb3555c93425afeeb418322ecbdf29",
+        "verified": 7
+      }
+    },
+    {
+      "tag": "COMPLETE",
+      "data": {
+        "accepted_cases": {
+          "br-table-ranges": true,
+          "optimizer-events": false
+        },
+        "baseline": "0a26763507acc775a528f0f000f64fe411aae35349e241c4487500876714b595",
+        "candidate_adopted": false,
+        "complete": false,
+        "guard": {
+          "minimum_free": 90204528640,
+          "minimum_ram": 15054303232,
+          "oom_final": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6687,
+            "system_oom_kill": 0
+          },
+          "oom_initial": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6687,
+            "system_oom_kill": 0
+          },
+          "peak_growth": 826929152
+        },
+        "setup": [
+          {
+            "exit": 0,
+            "raw_bytes": 325,
+            "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+            "stage": "rustup"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "download"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "extract"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 183,
+            "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+            "stage": "version"
+          }
+        ],
+        "status": "pure_math_batch_incomplete",
+        "tools": {
+          "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+          "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+          "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea",
+          "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+          "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+          "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765"
+        },
+        "tree": "7bf06db8a93071f18150d2680ec4f295f0f0a131d6546f42700fc09268732850"
+      }
+    }
+  ],
+  "artifact_metadata": {
+    "id": 18368742837,
+    "name": "pure-math-optimizer-branch-evidence",
+    "bytes": 3847,
+    "digest": "sha256:3dd8f814a8530bd0ebd3fdfd80f93a86c973090a2e70caea007e17a871e53514",
+    "retrieved": false
+  },
+  "interpretation": {
+    "optimizer_events": "Process exit 0 and bounded diagnostic summary 45/0; strict gate rejected unknown_or_duplicate_note. Compact locations are entirely in unchanged inherited optimizer_state.rs choose expressions 60 and 97 (no source duplicate). Whether distinct note classes at same span or duplicated renderer is unknown; historical receipts did not record exact note templates. No negative run; no acceptance.",
+    "br_table_ranges": "Strict math-only individual 7/0 plus 7/4 at predeclared counts and four precise intended negative postconditions. Whole batch failed. No actual compiler rule/emitter/jump/fuel/native proof, resolved adapter/forward held."
+  },
+  "raw_logs_independently_retrieved": false
+}

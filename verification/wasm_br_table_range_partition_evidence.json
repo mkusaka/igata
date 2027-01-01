@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_accepted_individual_math_pair",
+  "run_id": 53060398159,
+  "job_id": 164303730602,
+  "overall_batch": "failed_partial_1_of_2",
+  "source": {
+    "positive": {
+      "bytes": 3451,
+      "sha256": "01c4eb2297c8bdd5b2be1a23aa1c4aca9cf5995e0fd08a6e4fece0097a97e00d"
+    },
+    "negative": {
+      "bytes": 887,
+      "sha256": "36ac840b8cf98b122ceaa13e744d839f6f5b2169d382a8b7220e7d5dbc283117"
+    }
+  },
+  "stages": [
+    {
+      "accepted": true,
+      "errors": 0,
+      "exit": 0,
+      "id": "br-table-ranges",
+      "intended": [],
+      "mode": "positive",
+      "note_count": 0,
+      "raw_bytes": 44,
+      "raw_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b",
+      "verified": 7
+    },
+    {
+      "accepted": true,
+      "errors": 4,
+      "exit": 1,
+      "id": "br-table-ranges",
+      "intended": [
+        "incorrect_cross_default_gap",
+        "incorrect_omit_inclusive_upper",
+        "incorrect_out_of_bounds_reuses_last_arm",
+        "incorrect_unsigned_high_bit_wraps_into_first_arm"
+      ],
+      "mode": "negative",
+      "note_count": 0,
+      "raw_bytes": 1712,
+      "raw_sha256": "db21d3373dd57951e04a32ed9de55a2309fb3555c93425afeeb418322ecbdf29",
+      "verified": 7
+    }
+  ],
+  "central_receipt_path": "docs/verification-evidence/pure-math-optimizer-branch-actual-partial.json",
+  "central_receipt_sha256": "3ebb7c376d8b8f4b292fc7b912fc4947abc3e55cfa0fb67535259ce57568b5f7",
+  "raw_logs_independently_retrieved": false,
+  "scope": "Abstract right-to-left maximal inclusive non-default branch-depth partition and unsigned selection only; not actual lowering/parser/forward iterator/native"
+}

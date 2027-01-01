@@ -1,0 +1,253 @@
+use super::{balance_groups, lower_batch};
+use crate::{lower::Lowered, parse};
+use std::{sync::{mpsc, Mutex}, time::Duration};
+use wasmparser::{BinaryReaderError, Frame, FuncToValidate, FuncValidator,
+    FuncValidatorAllocations, FunctionBody, Operator, ValType, ValidatorResources};
+
+fn padded_module() -> Vec<u8> {
+    let body = format!(" (func {})", "nop ".repeat(4096));
+    let mut wat = String::from("(module (import \"env\" \"unused\" (func))");
+    for _ in 0..6 { wat.push_str(&body); }
+    wat.push(')');
+    wat::parse_str(&wat).unwrap()
+}
+
+fn group_shape(bytes: &[u8], jobs: usize, body_bytes: usize) {
+    let (_, bodies) = parse(bytes).unwrap();
+    assert_eq!(bodies.iter().map(|(f, _)| f.index).collect::<Vec<_>>(), [1,2,3,4,5,6]);
+    let sizes: Vec<_> = bodies.iter().map(|(_, b)| b.as_bytes().len()).collect();
+    assert_eq!(sizes, [body_bytes; 6]);
+    let total: usize = sizes.iter().sum();
+    assert_eq!(total, 6 * body_bytes);
+    assert!(total <= jobs.min(8) * 256 * 1024 && sizes.len() <= jobs * 32);
+    assert_eq!(jobs.min(total.div_ceil(4096)).min(sizes.len()), jobs);
+    if jobs == 2 {
+        assert_eq!(balance_groups(&sizes, 2, (0..6).collect()), vec![vec![0,2,4], vec![1,3,5]]);
+    }
+}
+
+fn check_attempts(mut ids: Vec<u32>, jobs: usize) {
+    if jobs==1 { assert_eq!(ids,[1,2,3]); }
+    else {
+        assert_eq!(ids.iter().copied().filter(|i| i%2==1).collect::<Vec<_>>(),[1,3,5]);
+        assert_eq!(ids.iter().copied().filter(|i| i%2==0).collect::<Vec<_>>(),[2,4,6]);
+        ids.sort_unstable();
+        assert_eq!(ids,[1,2,3,4,5,6]);
+    }
+}
+
+#[test]
+fn scratch_scheduler_preserves_attempts_and_error_order() {
+    let bytes = padded_module();
+    for jobs in [1usize, 2] {
+        group_shape(&bytes,jobs,4098);
+        let (_, bodies) = parse(&bytes).unwrap();
+        let mut it = bodies.into_iter();
+        let rows = lower_batch(&mut it,jobs,|(f,_),_| Ok(Lowered {
+            slots:f.index as usize, function:f.index.to_string(), ..Default::default()
+        })).unwrap();
+        assert_eq!(rows.iter().map(|r|r.slots).collect::<Vec<_>>(),[1,2,3,4,5,6]);
+        assert!(rows.iter().all(|r|r.function==r.slots.to_string()));
+        assert_eq!(it.len(),0);
+        let (_, bodies)=parse(&bytes).unwrap();
+        let mut it=bodies.into_iter();
+        let attempts=Mutex::new(Vec::new());
+        let ready=Mutex::new(Vec::new());
+        let (tx,rx)=mpsc::channel::<()>();
+        let tx=Mutex::new(tx);
+        let rx=Mutex::new(rx);
+        let result=lower_batch(&mut it,jobs,|(f,_),_| {
+            let id=f.index;
+            attempts.lock().unwrap().push(id);
+            match id {
+                3=>{
+                    if jobs==2 { rx.lock().unwrap().recv_timeout(Duration::from_secs(5))
+                        .map_err(|_|"fixture rendezvous timed out")?; }
+                    ready.lock().unwrap().push(3);
+                    Err("fixture error 3".into())
+                }
+                4=>{
+                    ready.lock().unwrap().push(4);
+                    if jobs==2 { tx.lock().unwrap().send(()).map_err(|_|"fixture rendezvous send failed")?; }
+                    Err("fixture error 4".into())
+                }
+                _=>Ok(Lowered::default()),
+            }
+        });
+        assert_eq!(result.err().expect("fixture error").to_string(),"fixture error 3");
+        check_attempts(attempts.into_inner().unwrap(),jobs);
+        let ready=ready.into_inner().unwrap();
+        if jobs==1 { assert_eq!(ready,[3]);assert_eq!(it.len(),3); }
+        else { assert_eq!(ready,[4,3]);assert_eq!(it.len(),0); }
+    }
+}
+
+#[derive(Debug,PartialEq)]
+struct State { index:u32, locals:Vec<Option<ValType>>, operands:Vec<Option<Option<ValType>>>, frames:Vec<Option<Frame>> }
+fn state(v:&FuncValidator<ValidatorResources>)->State {
+    State {
+        index:v.index(),
+        locals:(0..=v.len_locals()).map(|i|v.get_local_type(i)).collect(),
+        operands:(0..=v.operand_stack_height()).map(|i|v.get_operand_type(i as usize)).collect(),
+        frames:(0..=v.control_stack_height()).map(|i|v.get_control_frame(i as usize).copied()).collect(),
+    }
+}
+#[derive(Debug,PartialEq)]
+struct Failure { stage:&'static str, offset:u64, text:String }
+fn failure(stage:&'static str,e:BinaryReaderError)->Failure {
+    Failure{stage,offset:e.offset(),text:e.to_string()}
+}
+fn mirror(f:&FuncToValidate<ValidatorResources>)->FuncToValidate<ValidatorResources> {
+    FuncToValidate{resources:f.resources.clone(),index:f.index,ty:f.ty,features:f.features}
+}
+fn trace(f:FuncToValidate<ValidatorResources>,b:&FunctionBody<'_>,scratch:&mut FuncValidatorAllocations)->(Vec<State>,Result<(),Failure>) {
+    let mut v=f.into_validator(std::mem::take(scratch));
+    let mut states=vec![state(&v)];
+    let result=(||->Result<(),Failure>{
+        let mut r=b.get_binary_reader();
+        v.read_locals(&mut r).map_err(|e|failure("locals",e))?;
+        states.push(state(&v));
+        let mut ops=b.get_operators_reader().map_err(|e|failure("reader",e))?;
+        while !ops.eof() {
+            let (op,pos)=ops.read_with_offset().map_err(|e|failure("read",e))?;
+            v.op(pos,&op).map_err(|e|failure("op",e))?;
+            states.push(state(&v));
+        }
+        ops.finish().map_err(|e|failure("finish",e))?;
+        states.push(state(&v));
+        Ok(())
+    })();
+    if result.is_ok(){*scratch=v.into_allocations();}
+    (states,result)
+}
+fn strict(f:FuncToValidate<ValidatorResources>,b:&FunctionBody<'_>,scratch:&mut FuncValidatorAllocations)->Result<State,Failure> {
+    let mut v=f.into_validator(std::mem::take(scratch));
+    v.validate(b).map_err(|e|failure("validate",e))?;
+    let snapshot=state(&v);
+    *scratch=v.into_allocations();
+    Ok(snapshot)
+}
+fn uleb(out:&mut Vec<u8>,mut n:usize) {
+    loop { let low=(n&127) as u8;n>>=7;out.push(low|if n!=0{128}else{0});if n==0{break;} }
+}
+fn section(out:&mut Vec<u8>,id:u8,payload:&[u8]) {
+    out.push(id);uleb(out,payload.len());out.extend_from_slice(payload);
+}
+fn scalar_module()->Vec<u8> {
+    let big:&[u8]=&[2,60,0x7f,4,0x7e,0x41,7,0x21,50,0x20,50,0x1a,0x20,64,0x1a,
+        0x02,0x7f,0x20,0,0x45,0x04,0x7f,0x41,11,0x05,0x20,0,0x0b,0x0b,0x0b];
+    let bad_local=&[0,0x20,50,0x0b];let small=&[0,0x41,7,0x0b];let bad_type=&[0,0x42,1,0x0b];
+    let bodies:[&[u8];7]=[big,bad_local,small,big,small,bad_type,small];
+    let mut out=b"\0asm\x01\0\0\0".to_vec();
+    section(&mut out,1,&[2,0x60,1,0x7f,1,0x7f,0x60,0,1,0x7f]);
+    section(&mut out,3,&[7,0,1,1,0,1,1,1]);
+    let mut code=vec![7];for body in bodies{uleb(&mut code,body.len());code.extend_from_slice(body);}
+    section(&mut out,10,&code);out
+}
+#[test]
+fn fresh_and_reused_validator_scalar_state_and_errors() {
+    let bytes=scalar_module();
+    let (_,bodies)=parse(&bytes).expect("section parsing must defer body validation");
+    assert_eq!(bodies.len(),7);
+    let mut trace_reuse=FuncValidatorAllocations::default();
+    let mut strict_reuse=FuncValidatorAllocations::default();
+    for (i,(f,b)) in bodies.into_iter().enumerate() {
+        assert_eq!(f.index as usize,i);
+        let a=trace(mirror(&f),&b,&mut FuncValidatorAllocations::default());
+        let z=trace(mirror(&f),&b,&mut trace_reuse);
+        let c=strict(mirror(&f),&b,&mut FuncValidatorAllocations::default());
+        let q=strict(f,&b,&mut strict_reuse);
+        assert_eq!(a,z,"interleaved body {i}");assert_eq!(c,q,"strict body {i}");
+        assert!(a.0.len()>=2,"locals before intended failure");
+        let locals=&a.0[1].locals;
+        if i==0||i==3 {
+            assert_eq!(locals.len(),66);assert_eq!(locals[0],Some(ValType::I32));
+            assert_eq!(locals[50],Some(ValType::I32));assert_eq!(locals[61],Some(ValType::I64));
+            assert_eq!(locals[64],Some(ValType::I64));assert_eq!(locals[65],None);
+        } else {assert_eq!(locals.as_slice(),&[None]);}
+        let expected=if i==1 {
+            let mut r=b.get_operators_reader().unwrap();let (op,pos)=r.read_with_offset().unwrap();
+            assert!(matches!(op,Operator::LocalGet{local_index:50}));Some((pos,"unknown local 50"))
+        } else if i==5 {
+            let mut r=b.get_operators_reader().unwrap();assert!(matches!(r.read().unwrap(),Operator::I64Const{value:1}));
+            let (op,pos)=r.read_with_offset().unwrap();assert!(matches!(op,Operator::End));Some((pos,"type mismatch"))
+        } else {None};
+        if let Some((pos,kind))=expected {
+            let aerr=a.1.as_ref().err().expect("intended invalid op");let cerr=c.as_ref().err().expect("intended invalid strict body");
+            assert_eq!((aerr.stage,aerr.offset),("op",pos));assert_eq!((cerr.stage,cerr.offset),("validate",pos));
+            assert!(aerr.text.contains(kind)&&cerr.text.contains(kind));
+        } else {assert!(a.1.is_ok()&&c.is_ok());}
+    }
+}
+
+fn gc_module()->Vec<u8> {
+    let mut wat=String::from("(module (type $s (struct (field i32))) (import \"env\" \"unused\" (func))");
+    for id in 1..=6 {
+        wat.push_str(" (func (local (ref $s)) ");wat.push_str(&"nop ".repeat(4096));
+        if matches!(id,3|4) {wat.push_str("local.get 0 drop ");wat.push_str(&"nop ".repeat(7));}
+        else {wat.push_str("i32.const 7 struct.new $s local.set 0 local.get 0 drop");}
+        wat.push(')');
+    }
+    wat.push(')');wat::parse_str(&wat).unwrap()
+}
+#[test]
+fn grouped_nondefault_locals_reuse_and_reset_on_error() {
+    let bytes=gc_module();
+    for jobs in [1usize,2] {
+        group_shape(&bytes,jobs,4111);
+        let (_,bodies)=parse(&bytes).unwrap();let mut it=bodies.into_iter();
+        let attempts=Mutex::new(Vec::new());let errors=Mutex::new(Vec::new());
+        let result=lower_batch(&mut it,jobs,|(f,b),scratch| {
+            let id=f.index;attempts.lock().unwrap().push(id);
+            let fresh=strict(mirror(&f),&b,&mut FuncValidatorAllocations::default());
+            let reused=strict(f,&b,scratch);
+            assert_eq!(fresh,reused,"nondefault body {id}");
+            if matches!(id,3|4) {
+                let mut r=b.get_operators_reader().unwrap();
+                for _ in 0..4096 {assert!(matches!(r.read().unwrap(),Operator::Nop));}
+                let (op,pos)=r.read_with_offset().unwrap();assert!(matches!(op,Operator::LocalGet{local_index:0}));
+                let e=reused.unwrap_err();assert_eq!((e.stage,e.offset),("validate",pos));
+                assert!(e.text.contains("uninitialized local: 0"));
+                let msg=format!("gc body {id}: {}",e.text);
+                errors.lock().unwrap().push((id,msg.clone()));Err(msg.into())
+            } else {
+                let s=reused.unwrap();assert_eq!(s.locals.len(),2);
+                assert!(matches!(s.locals[0],Some(ValType::Ref(_))));assert_eq!(s.locals[1],None);
+                Ok(Lowered::default())
+            }
+        });
+        check_attempts(attempts.into_inner().unwrap(),jobs);
+        let mut errors=errors.into_inner().unwrap();errors.sort_by_key(|(i,_)|*i);
+        let expected=if jobs==1{vec![3]}else{vec![3,4]};
+        assert_eq!(errors.iter().map(|(i,_)|*i).collect::<Vec<_>>(),expected);
+        assert_eq!(result.err().expect("actual invalid body").to_string(),errors[0].1);
+        assert_eq!(it.len(),if jobs==1{3}else{0});
+    }
+}
+
+#[test]
+fn fresh_and_reused_shared_flag() {
+    let bytes=wat::parse_str(r#"(module
+        (type $s (shared (func (result i32))))
+        (type $p (func (result i32)))
+        (global i32 (i32.const 9))
+        (func (type $s) i32.const 7)
+        (func (type $p) global.get 0)
+        (func (type $s) global.get 0)
+        (func (type $p) global.get 0))"#).unwrap();
+    let (_,bodies)=parse(&bytes).expect("shared body validation deferred");assert_eq!(bodies.len(),4);
+    let mut trace_reuse=FuncValidatorAllocations::default();let mut strict_reuse=FuncValidatorAllocations::default();
+    for (i,(f,b)) in bodies.into_iter().enumerate() {
+        assert_eq!(f.index as usize,i);
+        let a=trace(mirror(&f),&b,&mut FuncValidatorAllocations::default());let z=trace(mirror(&f),&b,&mut trace_reuse);
+        let c=strict(mirror(&f),&b,&mut FuncValidatorAllocations::default());let q=strict(f,&b,&mut strict_reuse);
+        assert_eq!(a,z);assert_eq!(c,q);
+        if i==2 {
+            let (op,pos)=b.get_operators_reader().unwrap().read_with_offset().unwrap();
+            assert!(matches!(op,Operator::GlobalGet{global_index:0}));
+            let aerr=a.1.as_ref().err().expect("shared invalid global");let cerr=c.as_ref().err().expect("shared invalid strict global");
+            assert_eq!((aerr.stage,aerr.offset),("op",pos));assert_eq!((cerr.stage,cerr.offset),("validate",pos));
+            assert!(aerr.text.contains("shared functions cannot access unshared globals")&&cerr.text.contains("shared functions cannot access unshared globals"));
+        } else {assert!(a.1.is_ok()&&c.is_ok());}
+    }
+}

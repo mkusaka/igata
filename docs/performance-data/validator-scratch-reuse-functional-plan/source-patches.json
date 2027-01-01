@@ -1,0 +1,71 @@
+{
+  "patches": [
+    {
+      "path": "src/partition.rs",
+      "old": "248bf16577c04311c8fd2a95036f8132f37a2cae16757da281dc4627ad29fa7e",
+      "post": "dfd0bf3b31929dba39c9c0c2f85ba5ef88d4fc0444bae667bf64869c946252c2",
+      "sha": "51c50c930d2fb526ec2768a077f29b575238eab94cdddd9202be935b70dae27f",
+      "bytes": 5282,
+      "changes": [
+        [
+          81,
+          81,
+          "    lower: impl Fn(crate::Body<'a>, &mut wasmparser::FuncValidatorAllocations)\n            -> crate::Res<crate::lower::Lowered>\n        + Sync,"
+        ],
+        [
+          95,
+          97,
+          "    if workers < 2 {\n        let mut allocs = wasmparser::FuncValidatorAllocations::default();\n        return iter\n            .by_ref()\n            .take(sizes.len())\n            .map(|b| lower(b, &mut allocs))\n            .collect();\n    }"
+        ],
+        [
+          114,
+          118,
+          "            tasks.push(scope.spawn(move || {\n                let mut allocs = wasmparser::FuncValidatorAllocations::default();\n                work.into_iter()\n                    .map(|(i, b)| (i, emit(b, &mut allocs)))\n                    .collect::<Vec<_>>()\n            }));"
+        ]
+      ]
+    },
+    {
+      "path": "src/lib.rs",
+      "old": "660f0601bb496cd420da17d7c637d5e4a6e9d30b7bbcc07b25e2f5d8ce6d7f62",
+      "post": "8a399e7d251c6b8e8532ac8f124b72d9cdac705e888b2cd828e4ee380dc5d744",
+      "sha": "95dd65e2ad2fd381751b7dea5897e684c92237a7773de7e01868a6a05d4f101b",
+      "bytes": 71424,
+      "changes": [
+        [
+          1369,
+          1380,
+          "        let outputs = partition::lower_batch(&mut iter, jobs, |(f, b), allocs| {\n            let operator_capacity = operator_counts[f.index as usize];\n            if plan[f.index as usize] != Some(f.index as usize) {\n                if m.relaxed_dead_code {\n                    lower::lower(&m, f, b, &bytes, false, operator_capacity, allocs)?;\n                } else {\n                    let mut validator = f.into_validator(std::mem::take(allocs));\n                    validator.validate(&b)?;\n                    *allocs = validator.into_allocations();\n                }\n                return Ok(lower::Lowered::default());\n            }\n            lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity, allocs)\n        })?;"
+        ]
+      ]
+    },
+    {
+      "path": "src/lower.rs",
+      "old": "b2ae6ba0b27846d5413e00540374622b89219103e3f9d356da50fffe461466ef",
+      "post": "d39880bdfe04ff1de62f94b6c5fe0b618cfb41900fed0d93429e15b92ed7cb4f",
+      "sha": "162ae6b29957b339f920543bb3ff68a73bbb2b351595f38d2cd8af563b42502c",
+      "bytes": 62979,
+      "changes": [
+        [
+          270,
+          279,
+          "pub(super) fn lower(\n    m: &Module,\n    f: FuncToValidate<ValidatorResources>,\n    body: FunctionBody,\n    raw: &[u8],\n    sharded: bool,\n    operator_capacity: usize,\n    allocs: &mut FuncValidatorAllocations,\n) -> Res<Lowered> {\n    let id = f.index;\n    let mut v = f.into_validator(std::mem::take(allocs));"
+        ],
+        [
+          831,
+          832,
+          "                destination.push_str(\"}\\n\");\n                *allocs = v.into_allocations();\n                return Ok(Lowered {"
+        ],
+        [
+          1360,
+          1365,
+          "    *allocs = v.into_allocations();\n    Ok(Lowered {\n        slots,\n        function: s,\n        shared_leaf: None,\n        groups,\n    })"
+        ]
+      ]
+    }
+  ],
+  "test": {
+    "bytes": 12812,
+    "sha256": "ee575d15a018d62fb89cd62693a7b5c40d55ada2e0089c8d77521d19c3a8a640",
+    "blob": "0215f1e0832b4b2599db0193bd224a50f7132f12cdbab8e39f6215a4dd4fe109"
+  }
+}

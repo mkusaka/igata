@@ -1,0 +1,29 @@
+{
+  "status": "actual_memory_only_source_mock",
+  "actual_compiler_or_tests": false,
+  "mock_cli": 104,
+  "mock_rejected_controls": 19,
+  "mock_selected_tests": 13,
+  "resource_accepts": 1,
+  "resource_refusals": 6,
+  "fixtures_exact": 5,
+  "job_matrix_exact": 104,
+  "unit_source_sha256": "ee575d15a018d62fb89cd62693a7b5c40d55ada2e0089c8d77521d19c3a8a640",
+  "source_tree_replay": {
+    "production_root": "0ce90a708e66102c549e0c21c52574678ee5b8526dc0967f30985818fd80be45",
+    "production_src": "621f62cfd8fd3fffcb042263cf4a20f0fb1a271a53363334837fe89d6940669b",
+    "test_root": "4516af107469248c6783b0a35fb137711d0ea959396129367e935b7c9ac99f27",
+    "test_src": "91e719956ad513fa847de501cfaefaa540e069589bb9bd96567381cf395d5143",
+    "test_blob": "0215f1e0832b4b2599db0193bd224a50f7132f12cdbab8e39f6215a4dd4fe109",
+    "test_partition_blob": "a19107457170b7cfe0389ea2baf68c7eead07212b0aa0004be4834bd085b094e"
+  },
+  "mock_scope": "real tests(), generations(), candidate_prepare() with virtual child and output/filesystem boundaries; independently reconstructed immutable source tree; guarded inventory race and own process group lifecycle entirely simulated; no actual compiler, fixture assembly, process signaling, source mutation, native or CI execution",
+  "actual_process_signaled": false,
+  "inventory_race_mock_accepts": 1,
+  "inventory_race_mock_refusals": 2,
+  "quiescence_mock_accepts": 3,
+  "quiescence_mock_refusals": 1,
+  "source_patch_actual_write": false,
+  "source_patch_mock_accepts": 1,
+  "source_patch_mock_refusals": 6
+}
