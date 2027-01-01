@@ -11,7 +11,39 @@ impl Host for Double {
         Err(Trap::UnknownImport)
     }
 }
+fn preview2_wall_clock_contract() {
+    use std::cell::Cell;
+
+    const WALL: &str = "wasi:clocks/wall-clock@0.2.3";
+    thread_local! { static SAMPLE: Cell<u64> = const { Cell::new(0) }; }
+    let datetime = |seconds, nanos| V::Product(vec![V::Unsigned(seconds), V::Unsigned(nanos)]);
+    let mut host = Preview2::default();
+    for name in ["now", "resolution"] {
+        assert_eq!(host.canonical(WALL, name, &[]), Err(Trap::UnknownImport));
+    }
+
+    // This built-in host reports 1 ns resolution without sampling the hook.
+    host.clock = Some(|_| panic!("wall-clock resolution sampled the clock"));
+    assert_eq!(host.canonical(WALL, "resolution", &[]), Ok(Some(datetime(0, 1))));
+    host.clock = Some(|wall| {
+        assert!(wall, "wall-clock.now requested the monotonic clock");
+        SAMPLE.get()
+    });
+    // Last sample goes backwards, which is valid for a WASI wall clock.
+    for (sample, seconds, nanos) in [
+        (0, 0, 0),
+        (999_999_999, 0, 999_999_999),
+        (1_000_000_000, 1, 0),
+        (u64::MAX, 18_446_744_073, 709_551_615),
+        (1, 0, 1),
+    ] {
+        SAMPLE.set(sample);
+        assert_eq!(host.canonical(WALL, "now", &[]), Ok(Some(datetime(seconds, nanos))));
+    }
+}
+
 fn main() {
+    preview2_wall_clock_contract();
     let mut vm = Instance::new(Double, Limits::default()).unwrap();
     // Inspect cleanup and retry after intentional traps.
     vm.set_legacy_trap_recovery(true).unwrap();
