@@ -1,5 +1,5 @@
 {
-  "status": "source-only_v3_unverified_actual_admission_false",
+  "status": "exact_v3_manual_admission_candidate_unverified",
   "base": {
     "head": "6dabd763c7ebce097fd9352755ac446e83395db66108cd0e4fc6b6014a99197a",
     "tree": "570ba29410d3ef981d63758ff5016fa9cb42f274e8d2f1c664ca466696af0e06",
@@ -32,6 +32,8 @@
     "quantified_assertions": 2,
     "spec_recommends": 2,
     "empty_main": true,
+    "positive_empty_main_retained": true,
+    "negative_has_own_empty_main": false,
     "negative_import": "exact positive",
     "negative_false_spans": [
       {
@@ -146,7 +148,7 @@
     "raw_logs": "not emitted or retained as artifacts",
     "strict_parser_diagnostics": "exact approved public gate; zero unknown; no warning/recommendation/rlimit waiver",
     "terminal_acceptance": "External exact core pin, exact source and full extracted tool inventory readbacks, both strict complete guarded cases, bounded receipt full readback/marker, separately approved continuous outer monitor final and provider terminal success. Runner marker alone is not acceptance.",
-    "actual_admission": false,
+    "actual_admission": true,
     "failure": "prefix bytes/hash/EOF/observed exit/cleanup_failed only, never complete capture or proof success",
     "marker_file": "out/marker.json, exclusive no-follow write, fsync, full readback, <=4096 bytes; exact same canonical structured object as final stdout marker; outer verifies receipt digest and monitor final and provider success.",
     "tool_identity": "Exact observed standard path and executable digest/size, Rust probe output digest/size and allowed rustc/cargo version fields only, selected canonical path hashes and full bounded sysroot inventory digest/count/bytes. No raw host paths/version logs."

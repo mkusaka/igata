@@ -1,18 +1,16 @@
 {
-  "status": "inert_design_unverified_actual_admission_false",
+  "status": "exact_manual_activation_candidate_unverified",
   "scope": "New pure source-derived I64Add128/I64Sub128 mathematical projection and admitted four-slot suffix only; no actual emitted Rust, native runtime, complete compiler, optimizer, validation/layout/fuel claim",
   "future_workflow_path": ".github/workflows/verification-wide-integer-addsub.yml",
   "inert_path": "docs/verification-evidence/pure-math-wide-integer-outer-plan/activation-workflow.yml.in",
   "activation": {
     "current_admission": false,
-    "trigger": "none (inert .yml.in)",
+    "trigger": "The inert template remains inactive. Prospective separately approved active workflow is manual workflow_dispatch only; actual boolean is required and defaults to false; no push trigger.",
     "future_trigger": "workflow_dispatch explicit boolean default false; shell admission flag and runner ACTUAL_ADMISSION must separately be enabled in exact reviewed activation, no push trigger",
     "blockers": [
-      "Final C2 v3 source-only policy must keep exact pinned archive SHA and URL, null exact-size metadata (unobserved), hard 512 MiB compressed ceiling, bounded capture watch + HTTPS-only redirects; measured nonzero observed size <= cap and exact SHA before extraction. Root approved this proposal for source planning, not actual activation of unreviewed bytes.",
-      "Final C2 v3 material-core and enabled runner bytes need independent source review/external exact pin; ACTUAL_ADMISSION remains false.",
-      "Independent outer-report source now exists disabled; review against exact final activated C2 v3 receipt/marker schema, exact runtime output and tool metadata, then separately approve/pin enabled REPORT_ACTUAL_ADMISSION hash in the dedicated activation.",
-      "Review full cap sum including checkout, all v2 setup/check/material stages and final reporting. No cap reductions or substitute old proof/workflow/registry.",
-      "Explicit authorization to activate exact dedicated candidate; inert publication is not activation."
+      "Independent review of this exact candidate and explicit approval before publication or actual dispatch.",
+      "No workflow_dispatch connector tool available at the review: confirm an approved manual dispatch route before publication/dispatch. No rerun, new trigger or alternate route is authorized by this candidate.",
+      "Provider checkout/setup/resource/tool availability, exact actual P/N solver outcomes, strict marker/receipt/monitor and terminal success remain unobserved; no proof credit."
     ],
     "approved_source_plan_size_policy": {
       "status": "Root approved source-only v3 prereg direction; not actual admission or permission to run",
@@ -21,6 +19,14 @@
       "compressed_cap_bytes": 536870912,
       "evidence": "Accepted public generic comparison-bounds-plan/run.py at 6dabd… uses exact URL/SHA and bounded guarded acquisition, no exact byte-size metadata; official asset metadata unavailable",
       "proposal": "HTTPS-only redirects and curl max-filesize 536870912 + capture watch/full EOF/exit0. Actual measured size >0<=cap and exact archive SHA before extraction, no guessed size. No expanded/member/entry/manifest/growth/child cap reduced; new exact prereg/runner/core and activation review mandatory."
+    },
+    "candidate_source_flags": {
+      "runner_actual_admission": true,
+      "core_prereg_actual_admission": true,
+      "report_actual_admission": true,
+      "active_workflow_admission": true,
+      "inert_template_admission": false,
+      "current_actual_approval": false
     }
   },
   "inputs": {
@@ -38,8 +44,8 @@
     },
     "N": {
       "path": "wide_integer_addsub_projection_negative.rs.in",
-      "bytes": 1757,
-      "sha256": "896af2ff70c0c1d9c66a8a184185086415353c393b5d1580c96efb39a79ae478"
+      "bytes": 1744,
+      "sha256": "e9c9d2632abdaf79f36704d79682c321f57d80f58a57174c767557b58ffd4097"
     },
     "accepted_public_references": {
       "formal_docs": "docs/formal-verification.md @6dabd763… L64-66 and L1140-1142",
@@ -73,9 +79,9 @@
         "maximum_compressed_bytes": 536870912
       }
     },
-    "final_activated_material_core_sha256": null,
-    "final_activated_runner_sha256": null,
-    "final_outer_report_sha256": null,
+    "final_activated_material_core_sha256": "7af54cc3e21a83a9604d831d7102da2dc678278eb2a8ed9830eeef7ef4d92684",
+    "final_activated_runner_sha256": "20a420230f6b097eb77e355af7f9d0f1fa495bea206f27a91ca88f2ef8f8cfbb",
+    "final_outer_report_sha256": "4c77b37f608dd5093f44624ece05a8723814241be3519725fb06682dc12bbcd4",
     "outer_monitor": {
       "path": "outer-monitor.py",
       "bytes": 12511,
@@ -91,6 +97,22 @@
       "bytes": 29069,
       "sha256": "a01623e0e472c1e2f5171cd88c24ee1fd99d1db02a3e4d7d1ebc98291510b238",
       "report_actual_admission": false
+    },
+    "prospective_manual_activation_workflow": {
+      "path": ".github/workflows/verification-wide-integer-addsub.yml",
+      "sha256": "cb8052aec2cc1d12699f5611304a7564e4bf505bd84027e74745119b7d252b0b",
+      "bytes": 24514,
+      "from_inert_template_sha256": "57481daf8b62d189504117802df7d23381bf11c2df8e8dbeb60910c82b084f89",
+      "provider_dispatch": "manual-only input actual=true; default false; no dispatch performed"
+    },
+    "prospective_negative_entrypoint_delta": {
+      "old_bytes": 1757,
+      "old_sha256": "896af2ff70c0c1d9c66a8a184185086415353c393b5d1580c96efb39a79ae478",
+      "candidate_bytes": 1744,
+      "candidate_sha256": "e9c9d2632abdaf79f36704d79682c321f57d80f58a57174c767557b58ffd4097",
+      "only_source_change": "delete unique final fn main() {} line in negative library; positive imported main retained; four intended ensures exact unchanged",
+      "count_rule": "positive minimum 11, negative verified count equals actual accepted positive; four intended errors, no normalization, no actual count observed",
+      "actual_admission": "not approved by this source candidate"
     }
   },
   "physical": {

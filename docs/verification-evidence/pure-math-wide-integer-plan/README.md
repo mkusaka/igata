@@ -1,8 +1,9 @@
-# Independent wide integer add/sub projection (source-only runner v3)
+# Independent wide integer add/sub projection (manual qualification candidate v3)
 
-This is an inactive draft capsule. No compilation, verifier execution,
-workflow activation, or proof result is included. Actual admission is
-false. These files are not ordinary Cargo dependencies or verified proof
+This is the exact manual qualification candidate, requiring separate review
+and actual approval before publication or execution. The candidate admission
+flag is true; no compilation, verifier run or accepted proof result is
+attached. These files are not ordinary Cargo dependencies or verified proof
 registry entries.
 
 The source-derived projection is tied to the
@@ -19,7 +20,11 @@ functions; exact verified count is unobserved. Four bit-vector assertions
 and two quantified assertions are inventoried separately, not assumed to
 be counted one-for-one. Four deliberate false postconditions test omitted
 carry, omitted borrow, reversed subtraction operands and reversed result
-limbs. Their exact pinned spans, actual nonzero exit and observed count
+limbs. The negative library imports the exact positive source (including
+its empty main), but defines no separate empty main of its own. This removes
+only an unnecessary executable entrypoint, not an obligation or count
+requirement; actual verifier accounting is unobserved. The exact pinned
+spans, actual nonzero exit and observed count
 equal to the strict positive are mandatory. No timeout, unsupported syntax,
 warning, recommendation, unknown diagnostic, partial capture, or count
 mismatch is success.

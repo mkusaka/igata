@@ -23,7 +23,7 @@ P = "wide_integer_addsub_projection.rs"
 N = "wide_integer_addsub_projection_negative.rs"
 MATERIALS = {
     P + ".in": (9734, "b4e1c10606ebcb21710d83af70a9c85439340a5b8b38618e4aafd54bd11768a8"),
-    N + ".in": (1757, "896af2ff70c0c1d9c66a8a184185086415353c393b5d1580c96efb39a79ae478"),
+    N + ".in": (1744, "e9c9d2632abdaf79f36704d79682c321f57d80f58a57174c767557b58ffd4097"),
     "gate.py": (6488, "d0e8e38265d71f61abc0380afffc73d35349c636c937f1b499feaaac3c39d3d5"),
     "guard.py": (6543, "bb3d7437464fdd3e7128904c3590c5b89e56c509ff27acdca65f031460ef7698"),
     "extract.py": (7616, "6f83476f624c9e36ba1bb7be2ffa95b35c6895611453008e7f31aaa5752b72c2"),
@@ -80,7 +80,7 @@ CLEANUP_SECONDS = 2  # included in every hard child cap, never added to it
 RESERVE = 60
 MAX_LOG = 256 * 1024
 MAX_RECEIPT = 16 * 1024  # bounded compact receipt; stricter than old 8 MiB evidence cap
-ACTUAL_ADMISSION = False
+ACTUAL_ADMISSION = True
 FIXED_REASONS = frozenset({
     "resource_or_deadline","live_time_reservation","child_timeout","capture_limit","group_cleanup",
     "group_identity","child_hard_deadline","capture_unclassified",
@@ -204,7 +204,9 @@ def pinned_core(external,hook=None):
               and fixed_file(ROOT/name,2*1024**2,hook)==digest,"core_identity")
         if name in MATERIALS:
             check(digest==MATERIALS[name][1],"core_identity")
-    pr=unique_json(read_small(ROOT/"prereg.json",2*1024**2,hook))
+    prereg_raw=read_small(ROOT/"prereg.json",2*1024**2,hook)
+    check(sha(prereg_raw)==data["prereg.json"],"core_identity")
+    pr=unique_json(prereg_raw)
     proof=pr["proof"]
     check(pr["base"]["head"]==BASE and pr["base"]["tree"]==TREE
           and pr["base"]["source_sha256"]==LOWER[1]

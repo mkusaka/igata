@@ -15,7 +15,7 @@ import re
 import stat
 import time
 
-REPORT_ACTUAL_ADMISSION = False
+REPORT_ACTUAL_ADMISSION = True
 LIVE_NS = 1020 * 1_000_000_000
 MAX_GAP_NS = 3_000_000_000
 MAX_HEARTBEAT_AGE_NS = 5_000_000_000
@@ -40,7 +40,7 @@ P = "wide_integer_addsub_projection.rs"
 N = "wide_integer_addsub_projection_negative.rs"
 CORE_FIXED = {
     P + ".in": "b4e1c10606ebcb21710d83af70a9c85439340a5b8b38618e4aafd54bd11768a8",
-    N + ".in": "896af2ff70c0c1d9c66a8a184185086415353c393b5d1580c96efb39a79ae478",
+    N + ".in": "e9c9d2632abdaf79f36704d79682c321f57d80f58a57174c767557b58ffd4097",
     "gate.py": "d0e8e38265d71f61abc0380afffc73d35349c636c937f1b499feaaac3c39d3d5",
     "guard.py": "bb3d7437464fdd3e7128904c3590c5b89e56c509ff27acdca65f031460ef7698",
     "extract.py": "6f83476f624c9e36ba1bb7be2ffa95b35c6895611453008e7f31aaa5752b72c2",

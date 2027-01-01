@@ -48,5 +48,4 @@ proof fn wrong_result_order()
     assert(add_reverses_results(7,1,0,0).0 == 1);
     assert(add_reference(7,1,0,0).0 == 7);
 }
-fn main() {}
 }
