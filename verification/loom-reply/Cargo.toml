@@ -1,0 +1,20 @@
+[package]
+name = "igata-loom-reply-models"
+version = "0.0.0"
+edition = "2024"
+publish = false
+build = "build.rs"
+autotests = false
+
+[workspace]
+
+[[test]]
+name = "reply"
+path = "tests/reply.rs"
+
+[dev-dependencies]
+loom = "=0.7.3"
+
+[profile.dev]
+debug = 0
+incremental = false

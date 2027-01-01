@@ -1286,3 +1286,11 @@ Proof separation is not a performance benchmark. The checked historical ordinary
 - On `bc8b9db3`, [ordinary push CI](https://github.com/mkusaka/igata/actions/runs/53124683629) finished with all 11 jobs successful, including the [aggregate identity gate](https://github.com/mkusaka/igata/actions/runs/53124683629/job/164518150346). This was **before** the CI pin; it does not establish the exact rolling compiler version or prove the pin passes. The seven ordinary CI setups formerly selecting `stable` now request Rust `1.101.0`. The binding-ABI job already selected this version. No local toolchain setting or gate has been changed.
 - The [standalone resolved-loop Mix proof job](https://github.com/mkusaka/igata/actions/runs/53112316738/job/164468784073) failed: the positive invocation exited 1 before its output qualified for the strict proof-result parser; the negative run did not execute. No proof credit or specific solver-failure cause is established.
 - The [finite-product Kani acquisition job](https://github.com/mkusaka/igata/actions/runs/53124683617/job/164507572466) stopped in Python identity preflight (`python_identity_attribute_absent`, `zlib`, `attribute`). The asset was not fetched, installed, or verified by Kani. This is a tooling blocker, not a counterexample or a proof.
+
+## Worker reply: isolated Loom model source
+
+The [worker reply model](../verification/loom-reply/) adds source for four positive
+cases and three intentional negative controls around completion and polling.
+This is **unverified**: no build, schedule exploration, or intended negative
+rejection is recorded here. It does not change ordinary runtime code, prove a
+whole compiler pass, or establish equivalence of any generated Rust artifact.
