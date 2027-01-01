@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "status": "ordinary_exact_mock_composition_pass",
+  "scope": "Selected benign well-formed clock and random callback composition only; one genuine generated artifact; three fresh independent hosts; six successful ordinary calls. Full-page and fuel/errno checks are the exact consumer assertions. Not a general sandbox, compiler or native proof; no real clock, entropy, network or filesystem capabilities enabled. No production change or adoption.",
+  "run_id": 53073291054,
+  "job_id": 164345568847,
+  "revision": "06b1164938a014353f004714d4a894c5b648e2f82eb07c58b0e6b0ed8687db2b",
+  "terminal": "success",
+  "provider": {
+    "run_id": 53073291054,
+    "job_id": 164345568847,
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+      {
+        "number": 1,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 2,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 3,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 4,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 5,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 6,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 11,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 12,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 13,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "decoded_public_job_log": {
+    "bytes": 38969,
+    "sha256": "f22bf5d05217ef5269bae0a5d9d5236d47755be3fb8047a028e15f879db95ce9"
+  },
+  "source_pins": [
+    {
+      "path": "mock-host.wat",
+      "bytes": 421,
+      "sha256": "df7b668475476171bff957191c8e4e0c0d834f2d21727715a3f2817ed4e41fa8"
+    },
+    {
+      "path": "src/main.rs",
+      "bytes": 2477,
+      "sha256": "adb22eac4a7278baa7493ce4c548a2a180eb407b37550296a6d36e102e43355f"
+    }
+  ],
+  "expected_stdout_sha256": "7845ab8f1fb815ecd406ede195b36f7486659001c6ccd7d74f39d90240a48928",
+  "expected_stdout_bytes": 65,
+  "local_synthetic_executed": false,
+  "hosted_preflight_before_compiler": true,
+  "compact_rows": [
+    {
+      "tag": "IGATA_WASI_MOCK_PREFLIGHT",
+      "object": {
+        "base": "af688a86bf068228ca3f8f67964dd4960b46beb182f14a1a9104a70a493ab04d",
+        "manifest_sha256": "037906bb18ee27888648757289064ab9af0ce707c1a7c552556610d316ec16a5",
+        "synthetic": {
+          "actual_calls": 0,
+          "compiler_invocations": 0,
+          "driver_accepts": 1,
+          "driver_refusals": 6,
+          "guard_accepts": 1,
+          "guard_refusals": 14,
+          "synthetic_accepts": 4,
+          "synthetic_refusals": 26
+        },
+        "tree": "d5463ef4caab5bd38347c22689986a6545e3515436105549ca8eaffc3c632f18"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "install-rust",
+        "stderr_bytes": 239,
+        "stderr_sha256": "e6803a3bdbe192544d7a82207a4c3b1fe05f28d3ffc5eb3c6650ebb84d4908a1",
+        "stdout_bytes": 86,
+        "stdout_sha256": "2b9a642c0840915667d6fbbb2b4aa56839215fac2d16f72e729d19fde0c85246"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "rust-version",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 37,
+        "stdout_sha256": "7893324e54cb308d1ae294433c23fa24fa6b63a2411a1423caca73693783249a"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "cargo-version",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 37,
+        "stdout_sha256": "bd2b130b42ec14ace9f1fc99d33bd1602a77d7148d1929a519959bc702b42aa3"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "rust-verbose",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 198,
+        "stdout_sha256": "e582bc0c85af96820a08c387aa34d86f27326eb54e3679012f364798ec954770"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "fetch-mold",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "extract-mold",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "mold-version",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 78,
+        "stdout_sha256": "3b24deddb4718cc50530c17a5361f5bba1209b8145dac87675aa98798a74368b"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "cargo-fetch",
+        "stderr_bytes": 1181,
+        "stderr_sha256": "1da23a53145b003c75d4d7de619605d6b54d6a869aea454f72096d9883b4b86e",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "build-compiler",
+        "stderr_bytes": 1073,
+        "stderr_sha256": "7d83332ead684733e49ce17e887225a8cf8b21d2a093e16960c55f976119bf9d",
+        "stdout_bytes": 40182,
+        "stdout_sha256": "734784cbff909334b4f97908fb699873fe3da3c133bb2d3f76ffe7bba8365c7c"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "generate",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "guest-lock",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "guest-metadata",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 1663,
+        "stdout_sha256": "04a951523bf1c605f8d39c368cab6be528fe36a49d29ddfa64e66500ac9874f6"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "guest-build",
+        "stderr_bytes": 147,
+        "stderr_sha256": "9c08142357e14c0f917d624429c35d2d958e52746aa38211ad864fb2d6d832e9",
+        "stdout_bytes": 1629,
+        "stdout_sha256": "31861fac7b07df30aebd89e49ed78deb02e692eba4a9b1c6507c969b4ccbd5ee"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "guest-execute",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 65,
+        "stdout_sha256": "7845ab8f1fb815ecd406ede195b36f7486659001c6ccd7d74f39d90240a48928"
+      }
+    },
+    {
+      "tag": "IGATA_WASI_MOCK_COMPLETE",
+      "object": {
+        "actual_calls": 6,
+        "candidate_adopted": false,
+        "compiler_sha256": "95be6c64cf6b974035c10211274b02c4c403ff3ab1787b865d4a928ea7ca2d09",
+        "consumer_binary_sha256": "1069f35fe1ef4a59686745d782bae598cd2bb3230068bc496014ea9ec04a6dec",
+        "errno": [
+          [
+            76,
+            76
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            76,
+            76
+          ]
+        ],
+        "generated_tree_sha256": "3a3392e9e8f1159ca26068cabd18ce66aa54700b69cd203a70567668db16b7cb",
+        "guard": {
+          "minimum_free": 93624291328,
+          "minimum_ram": 14699175936,
+          "oom_final": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 32,
+            "oom_cgroup_inode": 6661,
+            "system_oom_kill": 0
+          },
+          "oom_initial": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 32,
+            "oom_cgroup_inode": 6661,
+            "system_oom_kill": 0
+          },
+          "peak_growth": 844566528,
+          "peak_owned": 844636196,
+          "target_peaks": {
+            "compiler": 163201024,
+            "guest": 3895296
+          }
+        },
+        "guest_lock_sha256": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+        "instances": 3,
+        "observed_fuel": [
+          [
+            14,
+            9
+          ],
+          [
+            14,
+            9
+          ],
+          [
+            14,
+            9
+          ]
+        ],
+        "receipt_sha256": "982ef33f54814d0d604505c5c8f210acafa4862db27d249faf3e1c23ebf4928e",
+        "status": "ordinary_exact_mock_composition_pass"
+      }
+    }
+  ]
+}

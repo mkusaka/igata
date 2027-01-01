@@ -651,6 +651,24 @@ def write_json(path: Path, obj: object) -> None:
     path.write_text(json.dumps(obj, indent=2) + '\n')
 
 
+def emit_aggregate_summary(receipt: dict, suite: str, receipt_file: Path,
+                           source_cuts=()) -> None:
+    # Diagnostic projection of final on-disk receipt only. It cannot change
+    # the original acceptance boolean, solver results, receipt or exit code.
+    try:
+        from suite_summary import emit_file
+        source_ids = tuple((path.parent.name+'-'+path.name if path.parent != VERIFICATION else path.name, is_negative)
+                           for path, is_negative, _ in source_cuts)
+        emit_file(receipt, suite, receipt_file, source_ids)
+    except Exception:
+        try:
+            print('IGATA_VERUS_AGGREGATE_SUMMARY '+json.dumps(
+                {'summary_status':'unavailable','suite':suite if suite in ('proof','ordinary') else 'unknown'}),
+                flush=True)
+        except Exception:
+            pass
+
+
 def source_functions(source: str) -> list[tuple[int, str]]:
     return [(source.count('\n', 0, m.start()) + 1, m.group(1)) for m in PROOF_FN.finditer(source)]
 
@@ -2433,6 +2451,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         success=False
     receipt['registered_suite_passed'] = success
     write_json(out / 'proof-suite.json', receipt)
+    emit_aggregate_summary(receipt, 'proof', out / 'proof-suite.json', source_cuts)
     for scope in ('source', 'artifacts'):
         for name, result in receipt[scope].items():
             if result.get('status') == 'fail':
@@ -2716,6 +2735,7 @@ def ordinary_suite(args: argparse.Namespace) -> int:
     success &= ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)
+    emit_aggregate_summary(receipt, 'ordinary', out / 'ordinary-suite.json')
     return 0 if success else 1
 
 
