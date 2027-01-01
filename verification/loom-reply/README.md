@@ -23,3 +23,19 @@ The model does not cover real `Waker` callbacks, the native executor,
 synchronous waits, cancellation, dropping the future, or Wasm-to-generated-Rust
 equivalence. It does not replace either the existing [registered atomic waiter
 Loom tests](../loom/) or the [worker-state projection](../tla/worker_reply.md).
+
+## What qualifies a run
+
+The dedicated workflow runs two independent jobs. Both use the pinned Rust
+1.101.0 toolchain, mold 3.1.0, and the same checked lockfile. After fetching
+the 26 locked dependencies, Cargo runs offline in a fresh target directory.
+The positive job runs two pairs of tests. The negative job runs each ignored
+control individually and requires Cargo exit 101 with the exact intended
+assertion, location, and operands. A compile failure is not an expected
+negative result.
+
+The aggregate requires both jobs to finish, their input and tool identities
+to match, four genuine passes, and three intended rejections. Cancellation,
+a stale resource monitor, an incomplete child process, or a deadline cannot
+produce a pass. The workflow exports structured summaries rather than raw
+test logs. Publishing the workflow is not evidence that any test has run.

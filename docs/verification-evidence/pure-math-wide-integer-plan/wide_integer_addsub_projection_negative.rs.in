@@ -1,0 +1,52 @@
+//! Deliberately invalid lowering variants. Each theorem has a concrete,
+//! well-typed input and an intended false postcondition; run separately
+//! from the positive source and require the exact intended diagnostics.
+#[path = "wide_integer_addsub_projection.rs"]
+mod positive;
+use positive::*;
+use vstd::prelude::*;
+
+verus! {
+
+pub open spec fn add_loses_carry(a0: u64, a1: u64, b0: u64, b1: u64) -> (u64,u64) {
+    ((a0 + b0) as u64, (a1 + b1) as u64)
+}
+pub open spec fn sub_loses_borrow(a0: u64, a1: u64, b0: u64, b1: u64) -> (u64,u64) {
+    ((a0 - b0) as u64, (a1 - b1) as u64)
+}
+pub open spec fn sub_reverses_operands(a0: u64, a1: u64, b0: u64, b1: u64) -> (u64,u64) {
+    lowered_sub(b0,b1,a0,a1)
+}
+pub open spec fn add_reverses_results(a0: u64, a1: u64, b0: u64, b1: u64) -> (u64,u64) {
+    let p = lowered_add(a0,a1,b0,b1);
+    (p.1,p.0)
+}
+
+proof fn wrong_add_carry()
+    ensures add_loses_carry(u64::MAX,0,1,0).1 as int == add_reference(u64::MAX,0,1,0).1,
+{
+    assert(add_loses_carry(u64::MAX,0,1,0).1 == 0);
+    assert(add_reference(u64::MAX,0,1,0).1 == 1);
+}
+proof fn wrong_sub_borrow()
+    ensures sub_loses_borrow(0,1,1,0).1 as int == sub_reference(0,1,1,0).1,
+{
+    assert(sub_loses_borrow(0,1,1,0).1 == 1);
+    assert(sub_reference(0,1,1,0).1 == 0);
+}
+proof fn wrong_sub_order()
+    ensures sub_reverses_operands(2,0,1,0).0 as int == sub_reference(2,0,1,0).0,
+{
+    lowering_sub(1,0,2,0);
+    assert(sub_reverses_operands(2,0,1,0).0 == u64::MAX);
+    assert(sub_reference(2,0,1,0).0 == 1);
+}
+proof fn wrong_result_order()
+    ensures add_reverses_results(7,1,0,0).0 as int == add_reference(7,1,0,0).0,
+{
+    lowering_add(7,1,0,0);
+    assert(add_reverses_results(7,1,0,0).0 == 1);
+    assert(add_reference(7,1,0,0).0 == 7);
+}
+fn main() {}
+}

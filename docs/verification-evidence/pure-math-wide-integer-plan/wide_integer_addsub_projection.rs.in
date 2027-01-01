@@ -1,0 +1,244 @@
+//! Pure source-derived projection of lower.rs I64Add128/I64Sub128.
+//! Wasm wide arithmetic: two low/high i64 pairs -> one low/high pair.
+//! The independent reference uses mathematical limb carry/borrow.
+//! The projection spells finite-width pack/wrap/split from the emit arm.
+//! No generated artifact, actual dispatch, runtime frame or fuel proof.
+use vstd::prelude::*;
+
+verus! {
+
+pub open spec fn base() -> int { 18446744073709551616 }
+pub open spec fn modulus() -> int { base() * base() }
+pub open spec fn magnitude(lo: int, hi: int) -> int { lo + base() * hi }
+
+pub open spec fn add_reference(a0: u64, a1: u64, b0: u64, b1: u64) -> (int, int) {
+    let low = a0 as int + b0 as int;
+    let carry = if low >= base() { 1 as int } else { 0 as int };
+    let high = a1 as int + b1 as int + carry;
+    (low - carry * base(), if high >= base() { high - base() } else { high })
+}
+pub open spec fn sub_reference(a0: u64, a1: u64, b0: u64, b1: u64) -> (int, int) {
+    let low = a0 as int - b0 as int;
+    let borrow = if low < 0 { 1 as int } else { 0 as int };
+    let high = a1 as int - b1 as int - borrow;
+    (low + borrow * base(), if high < 0 { high + base() } else { high })
+}
+
+pub open spec fn pack(lo: u64, hi: u64) -> u128 {
+    lo as u128 | ((hi as u128) << 64u32)
+}
+pub open spec fn split(z: u128) -> (u64, u64) {
+    (z as u64, (z >> 64u32) as u64)
+}
+// Truncating casts express the two Rust wrapping operations in spec code.
+pub open spec fn wrap_add(x: u128, y: u128) -> u128 { (x + y) as u128 }
+pub open spec fn wrap_sub(x: u128, y: u128) -> u128 { (x - y) as u128 }
+pub open spec fn lowered_add(a0: u64, a1: u64, b0: u64, b1: u64) -> (u64, u64) {
+    split(wrap_add(pack(a0, a1), pack(b0, b1)))
+}
+pub open spec fn lowered_sub(a0: u64, a1: u64, b0: u64, b1: u64) -> (u64, u64) {
+    split(wrap_sub(pack(a0, a1), pack(b0, b1)))
+}
+
+pub proof fn pack_exact(lo: u64, hi: u64)
+    ensures pack(lo, hi) as int == magnitude(lo as int, hi as int),
+{
+    assert(((lo as u128) | ((hi as u128) << 64u32)) as int
+        == lo as int + (hi as int) * 18446744073709551616) by (bit_vector);
+}
+pub proof fn split_exact(z: u128)
+    ensures magnitude(split(z).0 as int, split(z).1 as int) == z as int,
+{
+    assert((z as u64) as int + (((z >> 64u32) as u64) as int) * 18446744073709551616
+        == z as int) by (bit_vector);
+}
+
+pub open spec fn norm_add(l: int, r: int) -> int {
+    if l + r >= modulus() { l + r - modulus() } else { l + r }
+}
+pub open spec fn norm_sub(l: int, r: int) -> int {
+    if l < r { l - r + modulus() } else { l - r }
+}
+pub proof fn wrap_add_exact(x: u128, y: u128)
+    ensures wrap_add(x, y) as int == norm_add(x as int, y as int),
+{
+    assert(((x + y) as u128) as int
+        == (if x + y > 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 {
+            x + y - (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int) - 1
+        } else { x + y })) by (bit_vector);
+    assert(modulus() == (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int) + 1);
+}
+pub proof fn wrap_sub_exact(x: u128, y: u128)
+    ensures wrap_sub(x, y) as int == norm_sub(x as int, y as int),
+{
+    assert(((x - y) as u128) as int
+        == (if x < y {
+            x - y + (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int) + 1
+        } else { x - y })) by (bit_vector);
+    assert(modulus() == (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int) + 1);
+}
+
+pub proof fn add_reference_exact(a0: u64, a1: u64, b0: u64, b1: u64)
+    ensures
+        0 <= add_reference(a0,a1,b0,b1).0 < base(),
+        0 <= add_reference(a0,a1,b0,b1).1 < base(),
+        magnitude(add_reference(a0,a1,b0,b1).0, add_reference(a0,a1,b0,b1).1)
+            == norm_add(magnitude(a0 as int, a1 as int), magnitude(b0 as int, b1 as int)),
+{
+    let p = add_reference(a0,a1,b0,b1);
+    let low = a0 as int + b0 as int;
+    let carry = if low >= base() { 1 as int } else { 0 as int };
+    let high = a1 as int + b1 as int + carry;
+    assert(0 <= low < 2 * base());
+    assert(0 <= high < 2 * base());
+    assert(0 <= p.0 < base());
+    assert(0 <= p.1 < base());
+    assert(0 <= magnitude(p.0,p.1) < modulus());
+    let sum = magnitude(a0 as int, a1 as int) + magnitude(b0 as int, b1 as int);
+    if high >= base() {
+        assert(sum == magnitude(p.0,p.1) + modulus());
+        assert(sum >= modulus());
+    } else {
+        assert(sum == magnitude(p.0,p.1));
+        assert(sum < modulus());
+    }
+}
+pub proof fn sub_reference_exact(a0: u64, a1: u64, b0: u64, b1: u64)
+    ensures
+        0 <= sub_reference(a0,a1,b0,b1).0 < base(),
+        0 <= sub_reference(a0,a1,b0,b1).1 < base(),
+        magnitude(sub_reference(a0,a1,b0,b1).0, sub_reference(a0,a1,b0,b1).1)
+            == norm_sub(magnitude(a0 as int, a1 as int), magnitude(b0 as int, b1 as int)),
+{
+    let p = sub_reference(a0,a1,b0,b1);
+    let low = a0 as int - b0 as int;
+    let borrow = if low < 0 { 1 as int } else { 0 as int };
+    let high = a1 as int - b1 as int - borrow;
+    assert(-base() < low < base());
+    assert(-base() <= high < base());
+    assert(0 <= p.0 < base());
+    assert(0 <= p.1 < base());
+    assert(0 <= magnitude(p.0,p.1) < modulus());
+    let diff = magnitude(a0 as int, a1 as int) - magnitude(b0 as int, b1 as int);
+    if high < 0 {
+        assert(diff == magnitude(p.0,p.1) - modulus());
+        assert(diff < 0);
+    } else {
+        assert(diff == magnitude(p.0,p.1));
+        assert(diff >= 0);
+    }
+}
+
+pub proof fn magnitude_unique(a0: int, a1: int, b0: int, b1: int)
+    requires
+        0 <= a0 < base(), 0 <= a1 < base(),
+        0 <= b0 < base(), 0 <= b1 < base(),
+        magnitude(a0,a1) == magnitude(b0,b1),
+    ensures a0 == b0, a1 == b1,
+{
+    if a1 < b1 {
+        assert(a1 + 1 <= b1);
+        assert(magnitude(a0,a1) < magnitude(b0,b1));
+    } else if b1 < a1 {
+        assert(b1 + 1 <= a1);
+        assert(magnitude(b0,b1) < magnitude(a0,a1));
+    }
+}
+
+pub proof fn lowering_add(a0: u64, a1: u64, b0: u64, b1: u64)
+    ensures
+        lowered_add(a0,a1,b0,b1).0 as int == add_reference(a0,a1,b0,b1).0,
+        lowered_add(a0,a1,b0,b1).1 as int == add_reference(a0,a1,b0,b1).1,
+{
+    pack_exact(a0,a1);
+    pack_exact(b0,b1);
+    let l = pack(a0,a1);
+    let r = pack(b0,b1);
+    wrap_add_exact(l,r);
+    split_exact(wrap_add(l,r));
+    add_reference_exact(a0,a1,b0,b1);
+    let p = lowered_add(a0,a1,b0,b1);
+    let q = add_reference(a0,a1,b0,b1);
+    magnitude_unique(p.0 as int,p.1 as int,q.0,q.1);
+}
+pub proof fn lowering_sub(a0: u64, a1: u64, b0: u64, b1: u64)
+    ensures
+        lowered_sub(a0,a1,b0,b1).0 as int == sub_reference(a0,a1,b0,b1).0,
+        lowered_sub(a0,a1,b0,b1).1 as int == sub_reference(a0,a1,b0,b1).1,
+{
+    pack_exact(a0,a1);
+    pack_exact(b0,b1);
+    let l = pack(a0,a1);
+    let r = pack(b0,b1);
+    wrap_sub_exact(l,r);
+    split_exact(wrap_sub(l,r));
+    sub_reference_exact(a0,a1,b0,b1);
+    let p = lowered_sub(a0,a1,b0,b1);
+    let q = sub_reference(a0,a1,b0,b1);
+    magnitude_unique(p.0 as int,p.1 as int,q.0,q.1);
+}
+
+// The validated live suffix occupies four distinct slots. Only the
+// bottom two slots are updated by the emit arm; the old upper two become
+// logically dead. This does not prove the compiler's validation/slot layout.
+pub open spec fn projected_slots(slots: Seq<u64>, h: int, add: bool) -> Seq<u64>
+    recommends 4 <= h <= slots.len(),
+{
+    let p = if add { lowered_add(slots[h-4],slots[h-3],slots[h-2],slots[h-1]) }
+        else { lowered_sub(slots[h-4],slots[h-3],slots[h-2],slots[h-1]) };
+    slots.update(h-4,p.0).update(h-3,p.1)
+}
+pub open spec fn reference_slots(slots: Seq<u64>, h: int, add: bool) -> (int,int)
+    recommends 4 <= h <= slots.len(),
+{
+    if add { add_reference(slots[h-4],slots[h-3],slots[h-2],slots[h-1]) }
+    else { sub_reference(slots[h-4],slots[h-3],slots[h-2],slots[h-1]) }
+}
+pub proof fn lowering_slots(slots: Seq<u64>, h: int, add: bool)
+    requires 4 <= h <= slots.len(),
+    ensures
+        projected_slots(slots,h,add).len() == slots.len(),
+        projected_slots(slots,h,add)[h-4] as int == reference_slots(slots,h,add).0,
+        projected_slots(slots,h,add)[h-3] as int == reference_slots(slots,h,add).1,
+        forall |i: int| 0 <= i < slots.len() && i != h-4 && i != h-3
+            ==> #[trigger] projected_slots(slots,h,add)[i] == slots[i],
+        projected_slots(slots,h,add).subrange(0,h-2).len() == h-2,
+        projected_slots(slots,h,add).subrange(0,h-4) =~= slots.subrange(0,h-4),
+{
+    let p = if add { lowered_add(slots[h-4],slots[h-3],slots[h-2],slots[h-1]) }
+        else { lowered_sub(slots[h-4],slots[h-3],slots[h-2],slots[h-1]) };
+    if add { lowering_add(slots[h-4],slots[h-3],slots[h-2],slots[h-1]); }
+    else { lowering_sub(slots[h-4],slots[h-3],slots[h-2],slots[h-1]); }
+    let first = slots.update(h-4,p.0);
+    let next = first.update(h-3,p.1);
+    assert(next[h-4] == p.0);
+    assert(next[h-3] == p.1);
+    assert forall |i: int| 0 <= i < slots.len() && i != h-4 && i != h-3
+        implies #[trigger] next[i] == slots[i] by {
+        assert(first[i] == slots[i]);
+        assert(next[i] == first[i]);
+    }
+    let prefix = next.subrange(0,h-4);
+    let before = slots.subrange(0,h-4);
+    assert(prefix.len() == before.len());
+    assert forall |i: int| 0 <= i < prefix.len() implies #[trigger] prefix[i] == before[i] by {
+        assert(next[i] == slots[i]);
+    }
+    assert(prefix =~= before);
+}
+
+pub proof fn carry_borrow_witnesses()
+    ensures
+        lowered_add(u64::MAX,0,1,0) == (0u64,1u64),
+        lowered_add(u64::MAX,u64::MAX,1,0) == (0u64,0u64),
+        lowered_sub(0,0,1,0) == (u64::MAX,u64::MAX),
+        lowered_sub(0,1,1,0) == (u64::MAX,0u64),
+{
+    lowering_add(u64::MAX,0,1,0);
+    lowering_add(u64::MAX,u64::MAX,1,0);
+    lowering_sub(0,0,1,0);
+    lowering_sub(0,1,1,0);
+}
+
+fn main() {}
+}
