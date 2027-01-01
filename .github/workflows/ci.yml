@@ -31,6 +31,16 @@ jobs:
       root_lock: ${{ steps.identity.outputs.root_lock }}
       root_manifest: ${{ steps.identity.outputs.root_manifest }}
       toolchain: ${{ steps.identity.outputs.toolchain }}
+      tool_cat_rust_versions: ${{ steps.identity.outputs.tool_cat_rust_versions }}
+      tool_cat_rust_setup: ${{ steps.identity.outputs.tool_cat_rust_setup }}
+      tool_cat_rust_binaries: ${{ steps.identity.outputs.tool_cat_rust_binaries }}
+      tool_cat_git_tool: ${{ steps.identity.outputs.tool_cat_git_tool }}
+      tool_cat_clang_tool: ${{ steps.identity.outputs.tool_cat_clang_tool }}
+      tool_cat_lld_tool: ${{ steps.identity.outputs.tool_cat_lld_tool }}
+      tool_cat_mold_tool: ${{ steps.identity.outputs.tool_cat_mold_tool }}
+      tool_cat_node_tool: ${{ steps.identity.outputs.tool_cat_node_tool }}
+      tool_cat_profdata_tool: ${{ steps.identity.outputs.tool_cat_profdata_tool }}
+      tool_cat_runner_image: ${{ steps.identity.outputs.tool_cat_runner_image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,14 +109,45 @@ jobs:
           tools=${tools%% *}
           [[ "$lock" =~ ^[0-9a-f]{64}$ && "$manifest" =~ ^[0-9a-f]{64}$ && "$tools" =~ ^[0-9a-f]{64}$ ]]
           printf '%s %s %s %s %s\n' "$head" "$tree" "$lock" "$manifest" "$tools"
+          [[ "${#hashes[@]}" == 18 ]]
+          category_digest() {
+            local value
+            value=$(printf '%s\0' "$@" | sha256sum) || return 1
+            value=${value%% *}
+            [[ "$value" =~ ^[0-9a-f]{64}$ ]] || return 1
+            printf '%s' "$value"
+          }
+          cat_rust_versions=$(category_digest 'igata-ordinary-tool-category-v1:rust_versions' "$rustc_version" "$cargo_version")
+          cat_rust_setup=$(category_digest 'igata-ordinary-tool-category-v1:rust_setup' "$active" "$targets" "$components" "$sysroot")
+          cat_rust_binaries=$(category_digest 'igata-ordinary-tool-category-v1:rust_binaries' "${hashes[0]}" "${hashes[1]}" "${hashes[2]}" "${hashes[3]}" "${hashes[14]}" "${hashes[15]}")
+          cat_git_tool=$(category_digest 'igata-ordinary-tool-category-v1:git_tool' "$git_version" "${hashes[4]}" "${hashes[5]}")
+          cat_clang_tool=$(category_digest 'igata-ordinary-tool-category-v1:clang_tool' "$clang_version" "${hashes[6]}" "${hashes[7]}")
+          cat_lld_tool=$(category_digest 'igata-ordinary-tool-category-v1:lld_tool' "$lld_version" "${hashes[8]}" "${hashes[9]}")
+          cat_mold_tool=$(category_digest 'igata-ordinary-tool-category-v1:mold_tool' "$mold_version" "${hashes[10]}" "${hashes[11]}")
+          cat_node_tool=$(category_digest 'igata-ordinary-tool-category-v1:node_tool' "$node_version" "${hashes[12]}" "${hashes[13]}")
+          cat_profdata_tool=$(category_digest 'igata-ordinary-tool-category-v1:profdata_tool' "$profdata_version" "${hashes[16]}" "${hashes[17]}")
+          cat_runner_image=$(category_digest 'igata-ordinary-tool-category-v1:runner_image' "$platform" "$os_release" "${ImageOS:-unreported}" "${ImageVersion:-unreported}")
+          printf '%s %s %s %s %s %s %s %s %s %s\n' "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"
           IGATA_IDENTITY
           script=$(sha256sum -- "$state/measure.sh"); script=${script%% *}
           [[ "$script" =~ ^[0-9a-f]{64}$ ]]
-          measured=$(bash "$state/measure.sh")
+          measured_with_categories=$(bash "$state/measure.sh")
+          mapfile -t measurement_lines <<< "$measured_with_categories"
+          [[ "${#measurement_lines[@]}" == 2 ]]
+          [[ "$measured_with_categories" == "${measurement_lines[0]}"$'\n'"${measurement_lines[1]}" ]]
+          measured=${measurement_lines[0]}
+          category_line=${measurement_lines[1]}
           read -r head tree lock manifest tools extra <<< "$measured"
           [[ -z "${extra:-}" && "$measured" == "$head $tree $lock $manifest $tools" ]]
+          read -r cat_rust_versions cat_rust_setup cat_rust_binaries cat_git_tool cat_clang_tool cat_lld_tool cat_mold_tool cat_node_tool cat_profdata_tool cat_runner_image category_extra <<< "$category_line"
+          [[ -z "${category_extra:-}" && "$category_line" == "$cat_rust_versions $cat_rust_setup $cat_rust_binaries $cat_git_tool $cat_clang_tool $cat_lld_tool $cat_mold_tool $cat_node_tool $cat_profdata_tool $cat_runner_image" ]]
+          for category_value in "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"; do
+            [[ "$category_value" =~ ^[0-9a-f]{64}$ ]]
+          done
           printf 'source_head=%s\nsource_tree=%s\nroot_lock=%s\nroot_manifest=%s\ntoolchain=%s\nmeasure_script=%s\n' \
             "$head" "$tree" "$lock" "$manifest" "$tools" "$script" >> "$GITHUB_OUTPUT"
+          printf 'tool_cat_rust_versions=%s\ntool_cat_rust_setup=%s\ntool_cat_rust_binaries=%s\ntool_cat_git_tool=%s\ntool_cat_clang_tool=%s\ntool_cat_lld_tool=%s\ntool_cat_mold_tool=%s\ntool_cat_node_tool=%s\ntool_cat_profdata_tool=%s\ntool_cat_runner_image=%s\n' \
+            "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image" >> "$GITHUB_OUTPUT"
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --all-targets
@@ -118,6 +159,7 @@ jobs:
       - run: cargo run --locked -- test recipes/handles/igata.toml
       - run: cargo run --locked -- test recipes/wat/igata.toml --locked
       - name: Recheck ordinary source and toolchain identity
+        id: identity_recheck
         shell: bash
         env:
           EXPECTED_HEAD: ${{ steps.identity.outputs.source_head }}
@@ -132,8 +174,57 @@ jobs:
           [[ -f "$script" && ! -L "$script" ]]
           digest=$(sha256sum -- "$script"); digest=${digest%% *}
           [[ "$digest" == "$EXPECTED_SCRIPT" ]]
-          measured=$(bash "$script")
+          measured_with_categories=$(bash "$script")
+          mapfile -t measurement_lines <<< "$measured_with_categories"
+          [[ "${#measurement_lines[@]}" == 2 ]]
+          [[ "$measured_with_categories" == "${measurement_lines[0]}"$'\n'"${measurement_lines[1]}" ]]
+          measured=${measurement_lines[0]}
+          category_line=${measurement_lines[1]}
           [[ "$measured" == "$EXPECTED_HEAD $EXPECTED_TREE $EXPECTED_LOCK $EXPECTED_MANIFEST $EXPECTED_TOOLS" ]]
+          read -r cat_rust_versions cat_rust_setup cat_rust_binaries cat_git_tool cat_clang_tool cat_lld_tool cat_mold_tool cat_node_tool cat_profdata_tool cat_runner_image category_extra <<< "$category_line"
+          [[ -z "${category_extra:-}" && "$category_line" == "$cat_rust_versions $cat_rust_setup $cat_rust_binaries $cat_git_tool $cat_clang_tool $cat_lld_tool $cat_mold_tool $cat_node_tool $cat_profdata_tool $cat_runner_image" ]]
+          for category_value in "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"; do
+            [[ "$category_value" =~ ^[0-9a-f]{64}$ ]]
+          done
+          printf 'tool_cat_rust_versions=%s\ntool_cat_rust_setup=%s\ntool_cat_rust_binaries=%s\ntool_cat_git_tool=%s\ntool_cat_clang_tool=%s\ntool_cat_lld_tool=%s\ntool_cat_mold_tool=%s\ntool_cat_node_tool=%s\ntool_cat_profdata_tool=%s\ntool_cat_runner_image=%s\n' \
+            "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image" >> "$GITHUB_OUTPUT"
+      - name: Recheck supplemental ordinary category identity without token values
+        shell: bash
+        env:
+          CATEGORY_FRAME_MATCH: >-
+            ${{ steps.identity.outputs.tool_cat_rust_versions != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_versions != '' &&
+                steps.identity.outputs.tool_cat_rust_versions == steps.identity_recheck.outputs.tool_cat_rust_versions &&
+                steps.identity.outputs.tool_cat_rust_setup != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_setup != '' &&
+                steps.identity.outputs.tool_cat_rust_setup == steps.identity_recheck.outputs.tool_cat_rust_setup &&
+                steps.identity.outputs.tool_cat_rust_binaries != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_binaries != '' &&
+                steps.identity.outputs.tool_cat_rust_binaries == steps.identity_recheck.outputs.tool_cat_rust_binaries &&
+                steps.identity.outputs.tool_cat_git_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_git_tool != '' &&
+                steps.identity.outputs.tool_cat_git_tool == steps.identity_recheck.outputs.tool_cat_git_tool &&
+                steps.identity.outputs.tool_cat_clang_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_clang_tool != '' &&
+                steps.identity.outputs.tool_cat_clang_tool == steps.identity_recheck.outputs.tool_cat_clang_tool &&
+                steps.identity.outputs.tool_cat_lld_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_lld_tool != '' &&
+                steps.identity.outputs.tool_cat_lld_tool == steps.identity_recheck.outputs.tool_cat_lld_tool &&
+                steps.identity.outputs.tool_cat_mold_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_mold_tool != '' &&
+                steps.identity.outputs.tool_cat_mold_tool == steps.identity_recheck.outputs.tool_cat_mold_tool &&
+                steps.identity.outputs.tool_cat_node_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_node_tool != '' &&
+                steps.identity.outputs.tool_cat_node_tool == steps.identity_recheck.outputs.tool_cat_node_tool &&
+                steps.identity.outputs.tool_cat_profdata_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_profdata_tool != '' &&
+                steps.identity.outputs.tool_cat_profdata_tool == steps.identity_recheck.outputs.tool_cat_profdata_tool &&
+                steps.identity.outputs.tool_cat_runner_image != '' &&
+                steps.identity_recheck.outputs.tool_cat_runner_image != '' &&
+                steps.identity.outputs.tool_cat_runner_image == steps.identity_recheck.outputs.tool_cat_runner_image }}
+        run: |
+          set -euo pipefail
+          [[ "$CATEGORY_FRAME_MATCH" == true ]]
   verify-spec:
     permissions:
       contents: read
@@ -145,6 +236,16 @@ jobs:
       root_lock: ${{ steps.identity.outputs.root_lock }}
       root_manifest: ${{ steps.identity.outputs.root_manifest }}
       toolchain: ${{ steps.identity.outputs.toolchain }}
+      tool_cat_rust_versions: ${{ steps.identity.outputs.tool_cat_rust_versions }}
+      tool_cat_rust_setup: ${{ steps.identity.outputs.tool_cat_rust_setup }}
+      tool_cat_rust_binaries: ${{ steps.identity.outputs.tool_cat_rust_binaries }}
+      tool_cat_git_tool: ${{ steps.identity.outputs.tool_cat_git_tool }}
+      tool_cat_clang_tool: ${{ steps.identity.outputs.tool_cat_clang_tool }}
+      tool_cat_lld_tool: ${{ steps.identity.outputs.tool_cat_lld_tool }}
+      tool_cat_mold_tool: ${{ steps.identity.outputs.tool_cat_mold_tool }}
+      tool_cat_node_tool: ${{ steps.identity.outputs.tool_cat_node_tool }}
+      tool_cat_profdata_tool: ${{ steps.identity.outputs.tool_cat_profdata_tool }}
+      tool_cat_runner_image: ${{ steps.identity.outputs.tool_cat_runner_image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -213,14 +314,45 @@ jobs:
           tools=${tools%% *}
           [[ "$lock" =~ ^[0-9a-f]{64}$ && "$manifest" =~ ^[0-9a-f]{64}$ && "$tools" =~ ^[0-9a-f]{64}$ ]]
           printf '%s %s %s %s %s\n' "$head" "$tree" "$lock" "$manifest" "$tools"
+          [[ "${#hashes[@]}" == 18 ]]
+          category_digest() {
+            local value
+            value=$(printf '%s\0' "$@" | sha256sum) || return 1
+            value=${value%% *}
+            [[ "$value" =~ ^[0-9a-f]{64}$ ]] || return 1
+            printf '%s' "$value"
+          }
+          cat_rust_versions=$(category_digest 'igata-ordinary-tool-category-v1:rust_versions' "$rustc_version" "$cargo_version")
+          cat_rust_setup=$(category_digest 'igata-ordinary-tool-category-v1:rust_setup' "$active" "$targets" "$components" "$sysroot")
+          cat_rust_binaries=$(category_digest 'igata-ordinary-tool-category-v1:rust_binaries' "${hashes[0]}" "${hashes[1]}" "${hashes[2]}" "${hashes[3]}" "${hashes[14]}" "${hashes[15]}")
+          cat_git_tool=$(category_digest 'igata-ordinary-tool-category-v1:git_tool' "$git_version" "${hashes[4]}" "${hashes[5]}")
+          cat_clang_tool=$(category_digest 'igata-ordinary-tool-category-v1:clang_tool' "$clang_version" "${hashes[6]}" "${hashes[7]}")
+          cat_lld_tool=$(category_digest 'igata-ordinary-tool-category-v1:lld_tool' "$lld_version" "${hashes[8]}" "${hashes[9]}")
+          cat_mold_tool=$(category_digest 'igata-ordinary-tool-category-v1:mold_tool' "$mold_version" "${hashes[10]}" "${hashes[11]}")
+          cat_node_tool=$(category_digest 'igata-ordinary-tool-category-v1:node_tool' "$node_version" "${hashes[12]}" "${hashes[13]}")
+          cat_profdata_tool=$(category_digest 'igata-ordinary-tool-category-v1:profdata_tool' "$profdata_version" "${hashes[16]}" "${hashes[17]}")
+          cat_runner_image=$(category_digest 'igata-ordinary-tool-category-v1:runner_image' "$platform" "$os_release" "${ImageOS:-unreported}" "${ImageVersion:-unreported}")
+          printf '%s %s %s %s %s %s %s %s %s %s\n' "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"
           IGATA_IDENTITY
           script=$(sha256sum -- "$state/measure.sh"); script=${script%% *}
           [[ "$script" =~ ^[0-9a-f]{64}$ ]]
-          measured=$(bash "$state/measure.sh")
+          measured_with_categories=$(bash "$state/measure.sh")
+          mapfile -t measurement_lines <<< "$measured_with_categories"
+          [[ "${#measurement_lines[@]}" == 2 ]]
+          [[ "$measured_with_categories" == "${measurement_lines[0]}"$'\n'"${measurement_lines[1]}" ]]
+          measured=${measurement_lines[0]}
+          category_line=${measurement_lines[1]}
           read -r head tree lock manifest tools extra <<< "$measured"
           [[ -z "${extra:-}" && "$measured" == "$head $tree $lock $manifest $tools" ]]
+          read -r cat_rust_versions cat_rust_setup cat_rust_binaries cat_git_tool cat_clang_tool cat_lld_tool cat_mold_tool cat_node_tool cat_profdata_tool cat_runner_image category_extra <<< "$category_line"
+          [[ -z "${category_extra:-}" && "$category_line" == "$cat_rust_versions $cat_rust_setup $cat_rust_binaries $cat_git_tool $cat_clang_tool $cat_lld_tool $cat_mold_tool $cat_node_tool $cat_profdata_tool $cat_runner_image" ]]
+          for category_value in "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"; do
+            [[ "$category_value" =~ ^[0-9a-f]{64}$ ]]
+          done
           printf 'source_head=%s\nsource_tree=%s\nroot_lock=%s\nroot_manifest=%s\ntoolchain=%s\nmeasure_script=%s\n' \
             "$head" "$tree" "$lock" "$manifest" "$tools" "$script" >> "$GITHUB_OUTPUT"
+          printf 'tool_cat_rust_versions=%s\ntool_cat_rust_setup=%s\ntool_cat_rust_binaries=%s\ntool_cat_git_tool=%s\ntool_cat_clang_tool=%s\ntool_cat_lld_tool=%s\ntool_cat_mold_tool=%s\ntool_cat_node_tool=%s\ntool_cat_profdata_tool=%s\ntool_cat_runner_image=%s\n' \
+            "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image" >> "$GITHUB_OUTPUT"
       - name: Require the full ordinary spec input scope
         shell: bash
         run: |
@@ -228,6 +360,7 @@ jobs:
           [[ -z "${IGATA_SPEC_DIR+x}" && -z "${IGATA_SPEC_PREFIX+x}" ]]
       - run: bash scripts/spec.sh
       - name: Recheck ordinary source and toolchain identity
+        id: identity_recheck
         shell: bash
         env:
           EXPECTED_HEAD: ${{ steps.identity.outputs.source_head }}
@@ -242,8 +375,57 @@ jobs:
           [[ -f "$script" && ! -L "$script" ]]
           digest=$(sha256sum -- "$script"); digest=${digest%% *}
           [[ "$digest" == "$EXPECTED_SCRIPT" ]]
-          measured=$(bash "$script")
+          measured_with_categories=$(bash "$script")
+          mapfile -t measurement_lines <<< "$measured_with_categories"
+          [[ "${#measurement_lines[@]}" == 2 ]]
+          [[ "$measured_with_categories" == "${measurement_lines[0]}"$'\n'"${measurement_lines[1]}" ]]
+          measured=${measurement_lines[0]}
+          category_line=${measurement_lines[1]}
           [[ "$measured" == "$EXPECTED_HEAD $EXPECTED_TREE $EXPECTED_LOCK $EXPECTED_MANIFEST $EXPECTED_TOOLS" ]]
+          read -r cat_rust_versions cat_rust_setup cat_rust_binaries cat_git_tool cat_clang_tool cat_lld_tool cat_mold_tool cat_node_tool cat_profdata_tool cat_runner_image category_extra <<< "$category_line"
+          [[ -z "${category_extra:-}" && "$category_line" == "$cat_rust_versions $cat_rust_setup $cat_rust_binaries $cat_git_tool $cat_clang_tool $cat_lld_tool $cat_mold_tool $cat_node_tool $cat_profdata_tool $cat_runner_image" ]]
+          for category_value in "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"; do
+            [[ "$category_value" =~ ^[0-9a-f]{64}$ ]]
+          done
+          printf 'tool_cat_rust_versions=%s\ntool_cat_rust_setup=%s\ntool_cat_rust_binaries=%s\ntool_cat_git_tool=%s\ntool_cat_clang_tool=%s\ntool_cat_lld_tool=%s\ntool_cat_mold_tool=%s\ntool_cat_node_tool=%s\ntool_cat_profdata_tool=%s\ntool_cat_runner_image=%s\n' \
+            "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image" >> "$GITHUB_OUTPUT"
+      - name: Recheck supplemental ordinary category identity without token values
+        shell: bash
+        env:
+          CATEGORY_FRAME_MATCH: >-
+            ${{ steps.identity.outputs.tool_cat_rust_versions != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_versions != '' &&
+                steps.identity.outputs.tool_cat_rust_versions == steps.identity_recheck.outputs.tool_cat_rust_versions &&
+                steps.identity.outputs.tool_cat_rust_setup != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_setup != '' &&
+                steps.identity.outputs.tool_cat_rust_setup == steps.identity_recheck.outputs.tool_cat_rust_setup &&
+                steps.identity.outputs.tool_cat_rust_binaries != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_binaries != '' &&
+                steps.identity.outputs.tool_cat_rust_binaries == steps.identity_recheck.outputs.tool_cat_rust_binaries &&
+                steps.identity.outputs.tool_cat_git_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_git_tool != '' &&
+                steps.identity.outputs.tool_cat_git_tool == steps.identity_recheck.outputs.tool_cat_git_tool &&
+                steps.identity.outputs.tool_cat_clang_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_clang_tool != '' &&
+                steps.identity.outputs.tool_cat_clang_tool == steps.identity_recheck.outputs.tool_cat_clang_tool &&
+                steps.identity.outputs.tool_cat_lld_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_lld_tool != '' &&
+                steps.identity.outputs.tool_cat_lld_tool == steps.identity_recheck.outputs.tool_cat_lld_tool &&
+                steps.identity.outputs.tool_cat_mold_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_mold_tool != '' &&
+                steps.identity.outputs.tool_cat_mold_tool == steps.identity_recheck.outputs.tool_cat_mold_tool &&
+                steps.identity.outputs.tool_cat_node_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_node_tool != '' &&
+                steps.identity.outputs.tool_cat_node_tool == steps.identity_recheck.outputs.tool_cat_node_tool &&
+                steps.identity.outputs.tool_cat_profdata_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_profdata_tool != '' &&
+                steps.identity.outputs.tool_cat_profdata_tool == steps.identity_recheck.outputs.tool_cat_profdata_tool &&
+                steps.identity.outputs.tool_cat_runner_image != '' &&
+                steps.identity_recheck.outputs.tool_cat_runner_image != '' &&
+                steps.identity.outputs.tool_cat_runner_image == steps.identity_recheck.outputs.tool_cat_runner_image }}
+        run: |
+          set -euo pipefail
+          [[ "$CATEGORY_FRAME_MATCH" == true ]]
   verify-post:
     permissions:
       contents: read
@@ -255,6 +437,16 @@ jobs:
       root_lock: ${{ steps.identity.outputs.root_lock }}
       root_manifest: ${{ steps.identity.outputs.root_manifest }}
       toolchain: ${{ steps.identity.outputs.toolchain }}
+      tool_cat_rust_versions: ${{ steps.identity.outputs.tool_cat_rust_versions }}
+      tool_cat_rust_setup: ${{ steps.identity.outputs.tool_cat_rust_setup }}
+      tool_cat_rust_binaries: ${{ steps.identity.outputs.tool_cat_rust_binaries }}
+      tool_cat_git_tool: ${{ steps.identity.outputs.tool_cat_git_tool }}
+      tool_cat_clang_tool: ${{ steps.identity.outputs.tool_cat_clang_tool }}
+      tool_cat_lld_tool: ${{ steps.identity.outputs.tool_cat_lld_tool }}
+      tool_cat_mold_tool: ${{ steps.identity.outputs.tool_cat_mold_tool }}
+      tool_cat_node_tool: ${{ steps.identity.outputs.tool_cat_node_tool }}
+      tool_cat_profdata_tool: ${{ steps.identity.outputs.tool_cat_profdata_tool }}
+      tool_cat_runner_image: ${{ steps.identity.outputs.tool_cat_runner_image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -323,14 +515,45 @@ jobs:
           tools=${tools%% *}
           [[ "$lock" =~ ^[0-9a-f]{64}$ && "$manifest" =~ ^[0-9a-f]{64}$ && "$tools" =~ ^[0-9a-f]{64}$ ]]
           printf '%s %s %s %s %s\n' "$head" "$tree" "$lock" "$manifest" "$tools"
+          [[ "${#hashes[@]}" == 18 ]]
+          category_digest() {
+            local value
+            value=$(printf '%s\0' "$@" | sha256sum) || return 1
+            value=${value%% *}
+            [[ "$value" =~ ^[0-9a-f]{64}$ ]] || return 1
+            printf '%s' "$value"
+          }
+          cat_rust_versions=$(category_digest 'igata-ordinary-tool-category-v1:rust_versions' "$rustc_version" "$cargo_version")
+          cat_rust_setup=$(category_digest 'igata-ordinary-tool-category-v1:rust_setup' "$active" "$targets" "$components" "$sysroot")
+          cat_rust_binaries=$(category_digest 'igata-ordinary-tool-category-v1:rust_binaries' "${hashes[0]}" "${hashes[1]}" "${hashes[2]}" "${hashes[3]}" "${hashes[14]}" "${hashes[15]}")
+          cat_git_tool=$(category_digest 'igata-ordinary-tool-category-v1:git_tool' "$git_version" "${hashes[4]}" "${hashes[5]}")
+          cat_clang_tool=$(category_digest 'igata-ordinary-tool-category-v1:clang_tool' "$clang_version" "${hashes[6]}" "${hashes[7]}")
+          cat_lld_tool=$(category_digest 'igata-ordinary-tool-category-v1:lld_tool' "$lld_version" "${hashes[8]}" "${hashes[9]}")
+          cat_mold_tool=$(category_digest 'igata-ordinary-tool-category-v1:mold_tool' "$mold_version" "${hashes[10]}" "${hashes[11]}")
+          cat_node_tool=$(category_digest 'igata-ordinary-tool-category-v1:node_tool' "$node_version" "${hashes[12]}" "${hashes[13]}")
+          cat_profdata_tool=$(category_digest 'igata-ordinary-tool-category-v1:profdata_tool' "$profdata_version" "${hashes[16]}" "${hashes[17]}")
+          cat_runner_image=$(category_digest 'igata-ordinary-tool-category-v1:runner_image' "$platform" "$os_release" "${ImageOS:-unreported}" "${ImageVersion:-unreported}")
+          printf '%s %s %s %s %s %s %s %s %s %s\n' "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"
           IGATA_IDENTITY
           script=$(sha256sum -- "$state/measure.sh"); script=${script%% *}
           [[ "$script" =~ ^[0-9a-f]{64}$ ]]
-          measured=$(bash "$state/measure.sh")
+          measured_with_categories=$(bash "$state/measure.sh")
+          mapfile -t measurement_lines <<< "$measured_with_categories"
+          [[ "${#measurement_lines[@]}" == 2 ]]
+          [[ "$measured_with_categories" == "${measurement_lines[0]}"$'\n'"${measurement_lines[1]}" ]]
+          measured=${measurement_lines[0]}
+          category_line=${measurement_lines[1]}
           read -r head tree lock manifest tools extra <<< "$measured"
           [[ -z "${extra:-}" && "$measured" == "$head $tree $lock $manifest $tools" ]]
+          read -r cat_rust_versions cat_rust_setup cat_rust_binaries cat_git_tool cat_clang_tool cat_lld_tool cat_mold_tool cat_node_tool cat_profdata_tool cat_runner_image category_extra <<< "$category_line"
+          [[ -z "${category_extra:-}" && "$category_line" == "$cat_rust_versions $cat_rust_setup $cat_rust_binaries $cat_git_tool $cat_clang_tool $cat_lld_tool $cat_mold_tool $cat_node_tool $cat_profdata_tool $cat_runner_image" ]]
+          for category_value in "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"; do
+            [[ "$category_value" =~ ^[0-9a-f]{64}$ ]]
+          done
           printf 'source_head=%s\nsource_tree=%s\nroot_lock=%s\nroot_manifest=%s\ntoolchain=%s\nmeasure_script=%s\n' \
             "$head" "$tree" "$lock" "$manifest" "$tools" "$script" >> "$GITHUB_OUTPUT"
+          printf 'tool_cat_rust_versions=%s\ntool_cat_rust_setup=%s\ntool_cat_rust_binaries=%s\ntool_cat_git_tool=%s\ntool_cat_clang_tool=%s\ntool_cat_lld_tool=%s\ntool_cat_mold_tool=%s\ntool_cat_node_tool=%s\ntool_cat_profdata_tool=%s\ntool_cat_runner_image=%s\n' \
+            "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image" >> "$GITHUB_OUTPUT"
       - run: cargo build --locked --bin igata
       - run: cargo test --locked --test native_simd -- --ignored --nocapture
       - run: cargo test --locked --test throughput -- --ignored --nocapture
@@ -338,6 +561,7 @@ jobs:
       - run: IGATA_BIN=target/debug/igata IGATA_PGO=1 IGATA_SAMPLES=5 IGATA_ITERATIONS=10000 bash scripts/perf.sh balanced
       - run: cargo test --locked --test run -- --ignored
       - name: Recheck ordinary source and toolchain identity
+        id: identity_recheck
         shell: bash
         env:
           EXPECTED_HEAD: ${{ steps.identity.outputs.source_head }}
@@ -352,8 +576,57 @@ jobs:
           [[ -f "$script" && ! -L "$script" ]]
           digest=$(sha256sum -- "$script"); digest=${digest%% *}
           [[ "$digest" == "$EXPECTED_SCRIPT" ]]
-          measured=$(bash "$script")
+          measured_with_categories=$(bash "$script")
+          mapfile -t measurement_lines <<< "$measured_with_categories"
+          [[ "${#measurement_lines[@]}" == 2 ]]
+          [[ "$measured_with_categories" == "${measurement_lines[0]}"$'\n'"${measurement_lines[1]}" ]]
+          measured=${measurement_lines[0]}
+          category_line=${measurement_lines[1]}
           [[ "$measured" == "$EXPECTED_HEAD $EXPECTED_TREE $EXPECTED_LOCK $EXPECTED_MANIFEST $EXPECTED_TOOLS" ]]
+          read -r cat_rust_versions cat_rust_setup cat_rust_binaries cat_git_tool cat_clang_tool cat_lld_tool cat_mold_tool cat_node_tool cat_profdata_tool cat_runner_image category_extra <<< "$category_line"
+          [[ -z "${category_extra:-}" && "$category_line" == "$cat_rust_versions $cat_rust_setup $cat_rust_binaries $cat_git_tool $cat_clang_tool $cat_lld_tool $cat_mold_tool $cat_node_tool $cat_profdata_tool $cat_runner_image" ]]
+          for category_value in "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image"; do
+            [[ "$category_value" =~ ^[0-9a-f]{64}$ ]]
+          done
+          printf 'tool_cat_rust_versions=%s\ntool_cat_rust_setup=%s\ntool_cat_rust_binaries=%s\ntool_cat_git_tool=%s\ntool_cat_clang_tool=%s\ntool_cat_lld_tool=%s\ntool_cat_mold_tool=%s\ntool_cat_node_tool=%s\ntool_cat_profdata_tool=%s\ntool_cat_runner_image=%s\n' \
+            "$cat_rust_versions" "$cat_rust_setup" "$cat_rust_binaries" "$cat_git_tool" "$cat_clang_tool" "$cat_lld_tool" "$cat_mold_tool" "$cat_node_tool" "$cat_profdata_tool" "$cat_runner_image" >> "$GITHUB_OUTPUT"
+      - name: Recheck supplemental ordinary category identity without token values
+        shell: bash
+        env:
+          CATEGORY_FRAME_MATCH: >-
+            ${{ steps.identity.outputs.tool_cat_rust_versions != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_versions != '' &&
+                steps.identity.outputs.tool_cat_rust_versions == steps.identity_recheck.outputs.tool_cat_rust_versions &&
+                steps.identity.outputs.tool_cat_rust_setup != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_setup != '' &&
+                steps.identity.outputs.tool_cat_rust_setup == steps.identity_recheck.outputs.tool_cat_rust_setup &&
+                steps.identity.outputs.tool_cat_rust_binaries != '' &&
+                steps.identity_recheck.outputs.tool_cat_rust_binaries != '' &&
+                steps.identity.outputs.tool_cat_rust_binaries == steps.identity_recheck.outputs.tool_cat_rust_binaries &&
+                steps.identity.outputs.tool_cat_git_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_git_tool != '' &&
+                steps.identity.outputs.tool_cat_git_tool == steps.identity_recheck.outputs.tool_cat_git_tool &&
+                steps.identity.outputs.tool_cat_clang_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_clang_tool != '' &&
+                steps.identity.outputs.tool_cat_clang_tool == steps.identity_recheck.outputs.tool_cat_clang_tool &&
+                steps.identity.outputs.tool_cat_lld_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_lld_tool != '' &&
+                steps.identity.outputs.tool_cat_lld_tool == steps.identity_recheck.outputs.tool_cat_lld_tool &&
+                steps.identity.outputs.tool_cat_mold_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_mold_tool != '' &&
+                steps.identity.outputs.tool_cat_mold_tool == steps.identity_recheck.outputs.tool_cat_mold_tool &&
+                steps.identity.outputs.tool_cat_node_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_node_tool != '' &&
+                steps.identity.outputs.tool_cat_node_tool == steps.identity_recheck.outputs.tool_cat_node_tool &&
+                steps.identity.outputs.tool_cat_profdata_tool != '' &&
+                steps.identity_recheck.outputs.tool_cat_profdata_tool != '' &&
+                steps.identity.outputs.tool_cat_profdata_tool == steps.identity_recheck.outputs.tool_cat_profdata_tool &&
+                steps.identity.outputs.tool_cat_runner_image != '' &&
+                steps.identity_recheck.outputs.tool_cat_runner_image != '' &&
+                steps.identity.outputs.tool_cat_runner_image == steps.identity_recheck.outputs.tool_cat_runner_image }}
+        run: |
+          set -euo pipefail
+          [[ "$CATEGORY_FRAME_MATCH" == true ]]
   verify:
     # Keep the original aggregate check name; never treat a skipped child as a pass.
     needs: [verify-core, verify-spec, verify-post]
@@ -389,6 +662,47 @@ jobs:
           CORE_TOOLS: ${{ needs['verify-core'].outputs.toolchain }}
           SPEC_TOOLS: ${{ needs['verify-spec'].outputs.toolchain }}
           POST_TOOLS: ${{ needs['verify-post'].outputs.toolchain }}
+          CATEGORY_OUTPUTS_PRESENT: >-
+            ${{ needs['verify-core'].outputs.tool_cat_rust_versions != '' &&
+                needs['verify-spec'].outputs.tool_cat_rust_versions != '' &&
+                needs['verify-post'].outputs.tool_cat_rust_versions != '' &&
+                needs['verify-core'].outputs.tool_cat_rust_setup != '' &&
+                needs['verify-spec'].outputs.tool_cat_rust_setup != '' &&
+                needs['verify-post'].outputs.tool_cat_rust_setup != '' &&
+                needs['verify-core'].outputs.tool_cat_rust_binaries != '' &&
+                needs['verify-spec'].outputs.tool_cat_rust_binaries != '' &&
+                needs['verify-post'].outputs.tool_cat_rust_binaries != '' &&
+                needs['verify-core'].outputs.tool_cat_git_tool != '' &&
+                needs['verify-spec'].outputs.tool_cat_git_tool != '' &&
+                needs['verify-post'].outputs.tool_cat_git_tool != '' &&
+                needs['verify-core'].outputs.tool_cat_clang_tool != '' &&
+                needs['verify-spec'].outputs.tool_cat_clang_tool != '' &&
+                needs['verify-post'].outputs.tool_cat_clang_tool != '' &&
+                needs['verify-core'].outputs.tool_cat_lld_tool != '' &&
+                needs['verify-spec'].outputs.tool_cat_lld_tool != '' &&
+                needs['verify-post'].outputs.tool_cat_lld_tool != '' &&
+                needs['verify-core'].outputs.tool_cat_mold_tool != '' &&
+                needs['verify-spec'].outputs.tool_cat_mold_tool != '' &&
+                needs['verify-post'].outputs.tool_cat_mold_tool != '' &&
+                needs['verify-core'].outputs.tool_cat_node_tool != '' &&
+                needs['verify-spec'].outputs.tool_cat_node_tool != '' &&
+                needs['verify-post'].outputs.tool_cat_node_tool != '' &&
+                needs['verify-core'].outputs.tool_cat_profdata_tool != '' &&
+                needs['verify-spec'].outputs.tool_cat_profdata_tool != '' &&
+                needs['verify-post'].outputs.tool_cat_profdata_tool != '' &&
+                needs['verify-core'].outputs.tool_cat_runner_image != '' &&
+                needs['verify-spec'].outputs.tool_cat_runner_image != '' &&
+                needs['verify-post'].outputs.tool_cat_runner_image != '' }}
+          CATEGORY_RUST_VERSIONS_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_rust_versions == needs['verify-spec'].outputs.tool_cat_rust_versions && needs['verify-core'].outputs.tool_cat_rust_versions == needs['verify-post'].outputs.tool_cat_rust_versions }}
+          CATEGORY_RUST_SETUP_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_rust_setup == needs['verify-spec'].outputs.tool_cat_rust_setup && needs['verify-core'].outputs.tool_cat_rust_setup == needs['verify-post'].outputs.tool_cat_rust_setup }}
+          CATEGORY_RUST_BINARIES_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_rust_binaries == needs['verify-spec'].outputs.tool_cat_rust_binaries && needs['verify-core'].outputs.tool_cat_rust_binaries == needs['verify-post'].outputs.tool_cat_rust_binaries }}
+          CATEGORY_GIT_TOOL_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_git_tool == needs['verify-spec'].outputs.tool_cat_git_tool && needs['verify-core'].outputs.tool_cat_git_tool == needs['verify-post'].outputs.tool_cat_git_tool }}
+          CATEGORY_CLANG_TOOL_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_clang_tool == needs['verify-spec'].outputs.tool_cat_clang_tool && needs['verify-core'].outputs.tool_cat_clang_tool == needs['verify-post'].outputs.tool_cat_clang_tool }}
+          CATEGORY_LLD_TOOL_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_lld_tool == needs['verify-spec'].outputs.tool_cat_lld_tool && needs['verify-core'].outputs.tool_cat_lld_tool == needs['verify-post'].outputs.tool_cat_lld_tool }}
+          CATEGORY_MOLD_TOOL_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_mold_tool == needs['verify-spec'].outputs.tool_cat_mold_tool && needs['verify-core'].outputs.tool_cat_mold_tool == needs['verify-post'].outputs.tool_cat_mold_tool }}
+          CATEGORY_NODE_TOOL_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_node_tool == needs['verify-spec'].outputs.tool_cat_node_tool && needs['verify-core'].outputs.tool_cat_node_tool == needs['verify-post'].outputs.tool_cat_node_tool }}
+          CATEGORY_PROFDATA_TOOL_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_profdata_tool == needs['verify-spec'].outputs.tool_cat_profdata_tool && needs['verify-core'].outputs.tool_cat_profdata_tool == needs['verify-post'].outputs.tool_cat_profdata_tool }}
+          CATEGORY_RUNNER_IMAGE_EQUAL: ${{ needs['verify-core'].outputs.tool_cat_runner_image == needs['verify-spec'].outputs.tool_cat_runner_image && needs['verify-core'].outputs.tool_cat_runner_image == needs['verify-post'].outputs.tool_cat_runner_image }}
         run: |
           set -euo pipefail
           [[ "$CORE_RESULT" == success && "$SPEC_RESULT" == success && "$POST_RESULT" == success ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=child_results'; exit 1; }
@@ -403,7 +717,25 @@ jobs:
           done
           [[ "$CORE_LOCK" == "$SPEC_LOCK" && "$CORE_LOCK" == "$POST_LOCK" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=root_lock_equality'; exit 1; }
           [[ "$CORE_MANIFEST" == "$SPEC_MANIFEST" && "$CORE_MANIFEST" == "$POST_MANIFEST" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=root_manifest_equality'; exit 1; }
-          [[ "$CORE_TOOLS" == "$SPEC_TOOLS" && "$CORE_TOOLS" == "$POST_TOOLS" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=toolchain_equality'; exit 1; }
+          [[ "$CORE_TOOLS" == "$SPEC_TOOLS" && "$CORE_TOOLS" == "$POST_TOOLS" ]] || {
+            printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=toolchain_equality'
+            [[ "${CATEGORY_OUTPUTS_PRESENT:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=category_unavailable'; exit 1; }
+            for category_equal in "${CATEGORY_RUST_VERSIONS_EQUAL:-}" "${CATEGORY_RUST_SETUP_EQUAL:-}" "${CATEGORY_RUST_BINARIES_EQUAL:-}" "${CATEGORY_GIT_TOOL_EQUAL:-}" "${CATEGORY_CLANG_TOOL_EQUAL:-}" "${CATEGORY_LLD_TOOL_EQUAL:-}" "${CATEGORY_MOLD_TOOL_EQUAL:-}" "${CATEGORY_NODE_TOOL_EQUAL:-}" "${CATEGORY_PROFDATA_TOOL_EQUAL:-}" "${CATEGORY_RUNNER_IMAGE_EQUAL:-}"; do
+              [[ "$category_equal" == true || "$category_equal" == false ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=category_unavailable'; exit 1; }
+            done
+            [[ "${CATEGORY_RUST_VERSIONS_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=rust_versions'; exit 1; }
+            [[ "${CATEGORY_RUST_SETUP_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=rust_setup'; exit 1; }
+            [[ "${CATEGORY_RUST_BINARIES_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=rust_binaries'; exit 1; }
+            [[ "${CATEGORY_GIT_TOOL_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=git_tool'; exit 1; }
+            [[ "${CATEGORY_CLANG_TOOL_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=clang_tool'; exit 1; }
+            [[ "${CATEGORY_LLD_TOOL_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=lld_tool'; exit 1; }
+            [[ "${CATEGORY_MOLD_TOOL_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=mold_tool'; exit 1; }
+            [[ "${CATEGORY_NODE_TOOL_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=node_tool'; exit 1; }
+            [[ "${CATEGORY_PROFDATA_TOOL_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=profdata_tool'; exit 1; }
+            [[ "${CATEGORY_RUNNER_IMAGE_EQUAL:-}" == true ]] || { printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=runner_image'; exit 1; }
+            printf '%s\n' 'IGATA_ORDINARY_TOOLCHAIN_CATEGORY=unresolved'
+            exit 1
+          }
       - name: Reject workflow cancellation after aggregate gate
         if: ${{ cancelled() }}
         shell: bash

@@ -263,6 +263,8 @@ def write_receipt(path,data):
 
 def main():
     stage="initial"
+    substage=None
+    guard=None
     result=None
     try:
         if len(sys.argv)!=3:
@@ -277,18 +279,27 @@ def main():
         g.deadline=min(g.deadline,deadline)
         g.check()
         stage="synthetic_preflight"
+        substage="controls_run"
         synthetic=controls.run()
+        substage="controls_inventory"
         if synthetic!={"synthetic_shape_controls":17,"synthetic_refusals":57,"acquisition_invocations":0,"proof_credit":0}:
             fail("synthetic_inventory")
+        substage="material_before_tool"
         material(core)
+        substage="guard_before_tool"
         g.check()
+        substage="selected_python_observation"
         tools=actual_tool_observation(g.check)
+        substage="material_after_tool"
         material(core)
+        substage="guard_after_tool"
         g.check()
+        substage="preflight_marker"
         print("IGATA_FINITE_ACQ_PREFLIGHT "+compact({"synthetic":synthetic,"local_executed":False,"proof_credit":0}).decode().rstrip("\n"),flush=True)
         # Ordinary checkout preceded guard baseline; first workflow step's
         # absolute clock still covers checkout/preflight and all below.
         stage="asset_fetch"
+        substage=None
         archive=scratch/"archive.bin"
         with Phase(g,inv,300,420) as check:
             downloaded=trans.fetch_archive(archive,check)
@@ -342,10 +353,12 @@ def main():
         # Only fixed stage labels and fixed internal class/code allowlist;
         # never any arbitrary remote/OS/library exception text or paths.
         reason="operation_unqualified"
-        if (type(exc) is Stop or type(exc).__name__=="Refuse" and type(exc).__module__=="inventory") and len(exc.args)==1 and type(exc.args[0]) is str and re.fullmatch(r"[a-z0-9_]{1,80}",exc.args[0]):
+        if guard is not None and type(exc) is guard.Stop and exc.args==("resource_or_deadline",):
+            reason="resource_or_deadline"
+        elif (type(exc) is Stop or type(exc).__name__=="Refuse" and type(exc).__module__=="inventory") and len(exc.args)==1 and type(exc.args[0]) is str and re.fullmatch(r"[a-z0-9_]{1,80}",exc.args[0]):
             reason=exc.args[0]
         print("IGATA_FINITE_ACQ_INCOMPLETE "+compact({
-            "status":"acquisition_metadata_incomplete","stage":stage,"reason":reason,
+            "status":"acquisition_metadata_incomplete","stage":stage,"substage":substage,"reason":reason,
             "partial_qualified_fields":result,"proof_credit":0,
             "archive_extracted":False,"kani_executed":False,"toolchain_installed":False,
             "negative_eligible":False,
