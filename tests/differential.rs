@@ -94,7 +94,10 @@ fn generated_crate_matches_v8() {
     )
     .unwrap();
     fs::write(dir.join("spec.json"), serde_json::to_vec(&specs).unwrap()).unwrap();
-    fs::write(dir.join("oracle.cjs"), include_str!("fixtures/oracle.cjs")).unwrap();
+    // The appended script reuses the same V8 instance and adds a separate,
+    // exhaustive count-residue check to the trace consumed by the native guest.
+    let oracle = [include_str!("fixtures/oracle.cjs"), ROTATION_RESIDUES].join("\n");
+    fs::write(dir.join("oracle.cjs"), oracle).unwrap();
     assert!(
         Command::new("node")
             .arg("oracle.cjs")
@@ -117,6 +120,39 @@ fn generated_crate_matches_v8() {
     assert!(cargo.status().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
 }
+
+// The generic V8 oracle has already written its 96 cases per function. Use
+// disjoint count encodings at each residue; changing rotation must not depend
+// on the bits above log2(width). These exports cannot change the host trace.
+const ROTATION_RESIDUES: &str = r#"
+{
+  const extra = [];
+  for (const width of [32, 64]) {
+    const w = BigInt(width);
+    const mask = (1n << w) - 1n;
+    const x = 0x8230851381410205n & mask;
+    const asArg = v => width === 32 ? Number(v) : v;
+    for (const left of [true, false]) {
+      const name = 'i' + width + (left ? '.rotl' : '.rotr');
+      for (let r = 0n; r < w; ++r) {
+        // Map each input bit to its destination, independent of the V8 op.
+        let expected = 0n;
+        for (let src = 0n; src < w; ++src) {
+          const dst = (src + (left ? r : w - r)) % w;
+          expected |= ((x >> src) & 1n) << dst;
+        }
+        for (const k of [r, r + w, (mask ^ (w - 1n)) | r]) {
+          const actual = BigInt.asUintN(width, BigInt(guest[name](asArg(x), asArg(k))));
+          if (actual !== expected) throw Error(name + ': bit placement differs at count ' + k);
+          extra.push([name, x, k, expected].join(' '));
+        }
+      }
+    }
+  }
+  if (extra.length !== 576) throw Error('rotation case inventory');
+  fs.appendFileSync('cases.txt', '\n' + extra.join('\n'));
+}
+"#;
 
 // Each constant expression is embedded in dynamic arithmetic so a changed
 // stack height or an overwritten neighboring register affects the result.
