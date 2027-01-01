@@ -1,0 +1,39 @@
+//! Four concrete deliberately incorrect widening transformations.
+//! Separate negative compilation; these postconditions must be rejected
+//! individually by their exact names/spans, not a general verifier error.
+#[path = "wide_integer_mul_projection.rs"]
+mod positive;
+use positive::*;
+use vstd::prelude::*;
+
+verus! {
+
+proof fn wrong_signed_zero_extension()
+    ensures lowered_unsigned(u64::MAX,2).1 as int == source_signed(u64::MAX,2).1,
+{
+    lowering_unsigned(u64::MAX,2);
+    assert(lowered_unsigned(u64::MAX,2).1==1);
+    assert(source_signed(u64::MAX,2).1==u64::MAX as int);
+}
+proof fn wrong_unsigned_sign_extension()
+    ensures lowered_signed(u64::MAX,u64::MAX).1 as int == source_unsigned(u64::MAX,u64::MAX).1,
+{
+    lowering_signed(u64::MAX,u64::MAX);
+    assert(lowered_signed(u64::MAX,u64::MAX).1==0);
+    assert(source_unsigned(u64::MAX,u64::MAX).1==0xffff_ffff_ffff_fffeu64 as int);
+}
+proof fn wrong_narrow_product()
+    ensures split_unsigned(((u64::MAX*2u64) as u64) as u128).1 as int == source_unsigned(u64::MAX,2).1,
+{
+    assert(split_unsigned(((u64::MAX*2u64) as u64) as u128).1==0);
+    assert(source_unsigned(u64::MAX,2).1==1);
+}
+proof fn wrong_result_limb_order()
+    ensures lowered_unsigned(3,5).1 as int == source_unsigned(3,5).0,
+{
+    lowering_unsigned(3,5);
+    assert(lowered_unsigned(3,5).1==0);
+    assert(source_unsigned(3,5).0==15);
+}
+
+}

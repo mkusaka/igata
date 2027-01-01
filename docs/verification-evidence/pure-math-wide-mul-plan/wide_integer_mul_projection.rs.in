@@ -1,0 +1,296 @@
+//! Pure source-derived projection of lower.rs I64MulWideS/I64MulWideU.
+//! Independent Wasm source relation: signed/unsigned mathematical 64x64
+//! product, normalized to the 128-bit word and split by radix 2^64.
+//! The projection models the exact widening casts, multiply, and low/high
+//! extraction in the emit arm. No generated artifact, native, fuel,
+//! validation or whole-compiler proof.
+use vstd::prelude::*;
+
+verus! {
+
+pub open spec fn base() -> int { 18446744073709551616 }
+pub open spec fn sign_base() -> int { 9223372036854775808 }
+pub open spec fn modulus() -> int { base()*base() }
+pub open spec fn signed_limit() -> int { sign_base()*base() }
+pub open spec fn magnitude(lo: int, hi: int) -> int { lo + base()*hi }
+
+pub open spec fn signed_value(raw: u64) -> int {
+    if (raw as int) < sign_base() { raw as int } else { (raw as int)-base() }
+}
+pub open spec fn source_unsigned_product(a: u64,b: u64) -> int { (a as int)*(b as int) }
+pub open spec fn source_signed_product(a: u64,b: u64) -> int { signed_value(a)*signed_value(b) }
+pub open spec fn normalize_signed_product(p: int) -> int {
+    if p < 0 { p+modulus() } else { p }
+}
+pub open spec fn source_digits(n: int) -> (int,int) { (n%base(),n/base()) }
+pub open spec fn source_unsigned(a: u64,b: u64) -> (int,int) {
+    source_digits(source_unsigned_product(a,b))
+}
+pub open spec fn source_signed(a: u64,b: u64) -> (int,int) {
+    source_digits(normalize_signed_product(source_signed_product(a,b)))
+}
+
+// Source-derived projection of the single arithmetic arm. The fit lemmas
+// establish that the two native-width multiplies don't need wrapping.
+pub open spec fn unsigned_widened_product(a: u64,b: u64) -> u128 {
+    ((a as u128)*(b as u128)) as u128
+}
+pub open spec fn signed_widened_product(a: u64,b: u64) -> i128 {
+    ((a as i64 as i128)*(b as i64 as i128)) as i128
+}
+pub open spec fn split_unsigned(z: u128) -> (u64,u64) {
+    (z as u64,(z >> 64u32) as u64)
+}
+pub open spec fn split_signed(z: i128) -> (u64,u64) {
+    (z as u64,(z >> 64u32) as u64)
+}
+pub open spec fn lowered_unsigned(a: u64,b: u64) -> (u64,u64) {
+    split_unsigned(unsigned_widened_product(a,b))
+}
+pub open spec fn lowered_signed(a: u64,b: u64) -> (u64,u64) {
+    split_signed(signed_widened_product(a,b))
+}
+
+pub proof fn signed_decode(raw: u64)
+    ensures
+        -sign_base() <= signed_value(raw) < sign_base(),
+        (raw as i64) as int == signed_value(raw),
+        (raw as i64 as i128) as int == signed_value(raw),
+{
+    assert((raw as i64) as int ==
+        (if raw < 0x8000_0000_0000_0000u64 {
+            raw as int
+        } else {
+            raw as int - 18446744073709551616
+        })) by (bit_vector);
+    assert((raw as i64 as i128) as int == (raw as i64) as int) by (bit_vector);
+}
+pub proof fn unsigned_decode(raw: u64)
+    ensures (raw as u128) as int == raw as int,
+{
+    assert((raw as u128) as int == raw as int) by (bit_vector);
+}
+
+// Pure integer bounds used to justify representability, independently
+// of the emitted cast and shift expressions.
+pub proof fn nonnegative_product_bound(a: int,b: int,limit: int)
+    requires 0 <= a <= limit, 0 <= b <= limit,
+    ensures 0 <= a*b <= limit*limit,
+{
+    assert(0 <= a*b) by (nonlinear_arith) requires 0 <= a, 0 <= b;
+    assert(a*b <= limit*limit) by (nonlinear_arith)
+        requires 0 <= a <= limit, 0 <= b <= limit;
+}
+pub proof fn signed_product_bound(a: int,b: int,limit: int)
+    requires 0 <= limit, -limit <= a <= limit, -limit <= b <= limit,
+    ensures -(limit*limit) <= a*b <= limit*limit,
+{
+    if a >= 0 {
+        if b >= 0 {
+            nonnegative_product_bound(a,b,limit);
+        } else {
+            nonnegative_product_bound(a,-b,limit);
+            assert(a*b == -(a*(-b))) by (nonlinear_arith);
+        }
+    } else {
+        if b >= 0 {
+            nonnegative_product_bound(-a,b,limit);
+            assert(a*b == -((-a)*b)) by (nonlinear_arith);
+        } else {
+            nonnegative_product_bound(-a,-b,limit);
+            assert(a*b == (-a)*(-b)) by (nonlinear_arith);
+        }
+    }
+}
+pub proof fn unsigned_product_fits(a: u64,b: u64)
+    ensures 0 <= source_unsigned_product(a,b) < modulus(),
+{
+    let x=a as int;
+    let y=b as int;
+    assert(0 <= x <= base()-1);
+    assert(0 <= y <= base()-1);
+    nonnegative_product_bound(x,y,base()-1);
+    assert((base()-1)*(base()-1) < modulus());
+}
+pub proof fn signed_product_fits(a: u64,b: u64)
+    ensures
+        -(sign_base()*sign_base()) <= source_signed_product(a,b) <= sign_base()*sign_base(),
+        -signed_limit() <= source_signed_product(a,b) < signed_limit(),
+        0 <= normalize_signed_product(source_signed_product(a,b)) < modulus(),
+{
+    signed_decode(a);
+    signed_decode(b);
+    signed_product_bound(signed_value(a),signed_value(b),sign_base());
+    assert(0 < sign_base()*sign_base() < signed_limit());
+    assert(signed_limit() < modulus());
+}
+pub proof fn u128_cast_exact(v: int)
+    requires 0 <= v < modulus(),
+    ensures (v as u128) as int == v,
+{
+    assert(modulus() == (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int)+1);
+}
+pub proof fn i128_cast_exact(v: int)
+    requires -signed_limit() <= v < signed_limit(),
+    ensures (v as i128) as int == v,
+{
+    assert(signed_limit() == (0x7fff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int)+1);
+}
+
+pub proof fn widened_unsigned_exact(a: u64,b: u64)
+    ensures unsigned_widened_product(a,b) as int == source_unsigned_product(a,b),
+{
+    unsigned_decode(a);
+    unsigned_decode(b);
+    unsigned_product_fits(a,b);
+    u128_cast_exact(source_unsigned_product(a,b));
+}
+pub proof fn widened_signed_exact(a: u64,b: u64)
+    ensures signed_widened_product(a,b) as int == source_signed_product(a,b),
+{
+    signed_decode(a);
+    signed_decode(b);
+    signed_product_fits(a,b);
+    i128_cast_exact(source_signed_product(a,b));
+}
+
+// Arithmetic right shift of a signed word and logical right shift of the
+// identical unsigned bits agree after truncation to the low 64 bits.
+pub proof fn split_signed_bits(z: i128)
+    ensures split_signed(z)==split_unsigned(z as u128),
+{
+    assert(z as u64 == (z as u128) as u64) by (bit_vector);
+    assert((z >> 64u32) as u64 == ((z as u128) >> 64u32) as u64) by (bit_vector);
+}
+pub proof fn signed_bitpattern_value(z: i128)
+    ensures (z as u128) as int == normalize_signed_product(z as int),
+{
+    assert((z as u128) as int ==
+        (if z < 0 {
+            z as int + (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int)+1
+        } else { z as int })) by (bit_vector);
+    assert(modulus() == (0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffffu128 as int)+1);
+}
+pub proof fn split_unsigned_exact(z: u128)
+    ensures magnitude(split_unsigned(z).0 as int,split_unsigned(z).1 as int)==z as int,
+{
+    assert((z as u64) as int + (((z >> 64u32) as u64) as int)*18446744073709551616
+        == z as int) by (bit_vector);
+}
+
+// Unique Euclidean low/high digits for a nonnegative 128-bit magnitude.
+pub proof fn digits_unique(n: int,lo: int,hi: int)
+    requires
+        0 <= n < modulus(), 0 <= lo < base(), 0 <= hi < base(),
+        n == magnitude(lo,hi),
+    ensures source_digits(n).0==lo, source_digits(n).1==hi,
+{
+    let r=n%base();
+    let q=n/base();
+    assert(0 <= r < base());
+    assert(n == magnitude(r,q));
+    assert(0 <= q < base());
+    if q < hi {
+        assert(q+1 <= hi);
+        assert(magnitude(r,q) < magnitude(lo,hi));
+    } else if hi < q {
+        assert(hi+1 <= q);
+        assert(magnitude(lo,hi) < magnitude(r,q));
+    }
+}
+
+pub proof fn lowering_unsigned(a: u64,b: u64)
+    ensures
+        lowered_unsigned(a,b).0 as int == source_unsigned(a,b).0,
+        lowered_unsigned(a,b).1 as int == source_unsigned(a,b).1,
+{
+    unsigned_product_fits(a,b);
+    widened_unsigned_exact(a,b);
+    let z=unsigned_widened_product(a,b);
+    split_unsigned_exact(z);
+    let p=lowered_unsigned(a,b);
+    digits_unique(source_unsigned_product(a,b),p.0 as int,p.1 as int);
+}
+pub proof fn lowering_signed(a: u64,b: u64)
+    ensures
+        lowered_signed(a,b).0 as int == source_signed(a,b).0,
+        lowered_signed(a,b).1 as int == source_signed(a,b).1,
+{
+    signed_product_fits(a,b);
+    widened_signed_exact(a,b);
+    let z=signed_widened_product(a,b);
+    split_signed_bits(z);
+    signed_bitpattern_value(z);
+    split_unsigned_exact(z as u128);
+    let p=lowered_signed(a,b);
+    digits_unique(normalize_signed_product(source_signed_product(a,b)),p.0 as int,p.1 as int);
+}
+
+// Admitted two-slot operand window; b=h-2, a=h-1. Its two result words
+// replace those exact slots; no change to the logical live depth.
+pub open spec fn projected_slots(slots: Seq<u64>,h: int,signed: bool) -> Seq<u64>
+    recommends 2 <= h <= slots.len(),
+{
+    let p=if signed { lowered_signed(slots[h-2],slots[h-1]) }
+        else { lowered_unsigned(slots[h-2],slots[h-1]) };
+    slots.update(h-2,p.0).update(h-1,p.1)
+}
+pub open spec fn reference_slots(slots: Seq<u64>,h: int,signed: bool) -> (int,int)
+    recommends 2 <= h <= slots.len(),
+{
+    if signed { source_signed(slots[h-2],slots[h-1]) }
+    else { source_unsigned(slots[h-2],slots[h-1]) }
+}
+pub proof fn lowering_slots(slots: Seq<u64>,h: int,signed: bool)
+    requires 2 <= h <= slots.len(),
+    ensures
+        projected_slots(slots,h,signed).len()==slots.len(),
+        projected_slots(slots,h,signed)[h-2] as int == reference_slots(slots,h,signed).0,
+        projected_slots(slots,h,signed)[h-1] as int == reference_slots(slots,h,signed).1,
+        forall |i: int| 0 <= i < slots.len() && i!=h-2 && i!=h-1
+            ==> #[trigger] projected_slots(slots,h,signed)[i]==slots[i],
+        projected_slots(slots,h,signed).subrange(0,h).len()==h,
+        projected_slots(slots,h,signed).subrange(0,h-2)=~=slots.subrange(0,h-2),
+{
+    let p=if signed { lowered_signed(slots[h-2],slots[h-1]) }
+        else { lowered_unsigned(slots[h-2],slots[h-1]) };
+    if signed { lowering_signed(slots[h-2],slots[h-1]); }
+    else { lowering_unsigned(slots[h-2],slots[h-1]); }
+    let first=slots.update(h-2,p.0);
+    let next=first.update(h-1,p.1);
+    assert(next[h-2]==p.0);
+    assert(next[h-1]==p.1);
+    assert forall |i: int| 0 <= i < slots.len() && i!=h-2 && i!=h-1
+        implies #[trigger] next[i]==slots[i] by {
+        assert(first[i]==slots[i]);
+        assert(next[i]==first[i]);
+    }
+    let prefix=next.subrange(0,h-2);
+    let before=slots.subrange(0,h-2);
+    assert(prefix.len()==before.len());
+    assert forall |i: int| 0 <= i < prefix.len() implies #[trigger] prefix[i]==before[i] by {
+        assert(next[i]==slots[i]);
+    }
+    assert(prefix =~= before);
+}
+
+pub proof fn extrema_witnesses()
+    ensures
+        lowered_unsigned(u64::MAX,u64::MAX)==(1u64,0xffff_ffff_ffff_fffeu64),
+        lowered_unsigned(u64::MAX,0)==(0u64,0u64),
+        lowered_signed(0x8000_0000_0000_0000u64,0x8000_0000_0000_0000u64)
+            ==(0u64,0x4000_0000_0000_0000u64),
+        lowered_signed(0x8000_0000_0000_0000u64,u64::MAX)==(0x8000_0000_0000_0000u64,0u64),
+        lowered_signed(0x8000_0000_0000_0000u64,2)==(0u64,u64::MAX),
+        lowered_signed(0x8000_0000_0000_0000u64,0x7fff_ffff_ffff_ffffu64)
+            ==(0x8000_0000_0000_0000u64,0xc000_0000_0000_0000u64),
+{
+    lowering_unsigned(u64::MAX,u64::MAX);
+    lowering_unsigned(u64::MAX,0);
+    lowering_signed(0x8000_0000_0000_0000u64,0x8000_0000_0000_0000u64);
+    lowering_signed(0x8000_0000_0000_0000u64,u64::MAX);
+    lowering_signed(0x8000_0000_0000_0000u64,2);
+    lowering_signed(0x8000_0000_0000_0000u64,0x7fff_ffff_ffff_ffffu64);
+}
+
+}
