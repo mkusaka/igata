@@ -155,6 +155,16 @@ fn main() {
             "{getter} should return the absent option"
         );
     }
+    // The default Preview2 host must not supply a network resource.
+    let mut no_network = Preview2::default();
+    assert_eq!(
+        no_network.canonical(
+            "wasi:sockets/instance-network@0.2.3",
+            "instance-network",
+            &[],
+        ),
+        Err(Trap::UnknownImport)
+    );
     assert_eq!(
         wasi.canonical("wasi:random/random@0.2.1", "get-random-u64", &[]),
         Err(Trap::UnknownImport)
