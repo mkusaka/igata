@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "status": "prospective_source_only",
+  "kind": "rustc_diagnostic_shape_qualification_only",
+  "proof_credit": 0,
+  "negative_eligible": false,
+  "positive_invocation_cap": 1,
+  "single_negative_invocation_cap": 1,
+  "negative_condition": "separate actual schema_observation_ready only; no proof acceptance/negative eligibility",
+  "original_full_negative_invocations": 0,
+  "prior_actual_qualification": {
+    "run_id": 53088888224,
+    "job_id": 164395568816,
+    "path": "docs/verification-evidence/s-json-two-stage-format-qualification-actual-unaccepted.json",
+    "sha256": "de7f237b1fbed2834f0e68fdb567755eaeee89ab15fd78652163b821881e81f3",
+    "proof_credit": 0,
+    "positive": [
+      7,
+      0
+    ],
+    "negative_single": [
+      7,
+      1
+    ],
+    "negative_stop": "unknown_diagnostic_field",
+    "unknown_actual_field_name": null
+  },
+  "preflight": {
+    "reject_only_groups": 14,
+    "refusals": 86,
+    "synthetic_structural_accepts": 1,
+    "structural_refusals": 33,
+    "actual_schema_observation_ready": false,
+    "local_executed": false,
+    "synthetic_budget_accepts": 2,
+    "synthetic_budget_refusals": 6
+  },
+  "limits": {
+    "outer_minutes": 20,
+    "guard_minutes": 17,
+    "child_seconds": 90,
+    "combined_raw_bytes_per_child": 262144,
+    "format_meta_bytes": 4096,
+    "function_records": 256,
+    "total_notes": 512,
+    "free_bytes_min": 10737418240,
+    "ram_bytes_min": 4294967296,
+    "growth_bytes_max": 3221225472,
+    "oom_unchanged": true,
+    "verifier_launch_remaining_seconds_min": 120,
+    "finalization_reserve_seconds": 30
+  },
+  "format_flags": [
+    "--crate-type",
+    "lib",
+    "--num-threads",
+    "1",
+    "--no-cheating",
+    "--multiple-errors",
+    "10",
+    "--output-json",
+    "--error-format=json"
+  ],
+  "toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "verus_release": "0.2026.12.27.fb52791",
+  "positive_source": {
+    "id": 1,
+    "name": "wasm_six_call_fixture_math.rs",
+    "sha256": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a",
+    "expected": [
+      7,
+      0
+    ],
+    "actual": null
+  },
+  "single_negative_source": {
+    "id": 3,
+    "name": "wasm_six_call_fixture_math_single_negative.rs",
+    "sha256": "e57f2a7147ddc23b3b85e5b4a69dc72bf8346f30acea5426c3a551bf890dfd7f",
+    "bytes": 352,
+    "expected": [
+      7,
+      1
+    ],
+    "actual": null,
+    "primary_line": 8,
+    "primary_column": 13
+  },
+  "original_full_negative": {
+    "id": 2,
+    "sha256": "f532d1ddfc39dc7c0dcd497e3deffc35d1a20eaeb9d46ed1daf6355248d0a50a",
+    "inert": true
+  },
+  "positive_expected_known_function_shape": {
+    "entries": 52,
+    "note_counts": [
+      0,
+      0
+    ],
+    "actual_prior_observation": true
+  },
+  "negative_previous_structural_comparison": {
+    "entries": 53,
+    "note_counts": [
+      0,
+      0
+    ],
+    "summary": [
+      7,
+      1,
+      true,
+      false,
+      true,
+      false
+    ],
+    "acceptance": false
+  },
+  "official_rustc_shape_source": {
+    "ref": "1.100.1",
+    "blob": "59d79754314c13fc964bf9b7d01a69d1b7703325",
+    "actual_unknown_field_inferred": false
+  }
+}

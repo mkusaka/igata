@@ -1,0 +1,10 @@
+//! Diagnostic-only false mathematical fixture observation; no proof acceptance.
+#[path="wasm_six_call_fixture_math.rs"]
+mod wasm_six_call_fixture_math;
+use wasm_six_call_fixture_math::*;
+use vstd::prelude::*;
+verus! {
+proof fn incorrect_fixture_single_clock_fuel()
+    ensures fixture_witness().mock.clock.frame.fuel==15,
+{lemma_fixture_witness();}
+}

@@ -1,0 +1,465 @@
+{
+  "schema": 1,
+  "status": "two_stage_format_qualification_observed_unaccepted",
+  "scope": "bounded structural observations of a new positive abstract S model and one separately scoped single false-witness source; no proof acceptance, source-to-native mapping or general negative eligibility",
+  "provider": {
+    "id": 164395568816,
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [
+      {
+        "number": 1,
+        "name": "Set up job",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 2,
+        "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 3,
+        "name": "Check exact reviewed materials before any qualification code",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 4,
+        "name": "Hard preflight and bounded new schema observations",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "number": 8,
+        "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 9,
+        "name": "Complete job",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "run_id": 53088888224,
+    "job_id": 164395568816,
+    "head": "04c991f0d43a7f547148314b0e27226915387f29a65c868ca2ae4dc98e51bb7f"
+  },
+  "material_manifest_sha256": "ecb0769c81b97e769343b269816e81d381ed464131bb9e86a25ea9070a85a9ca",
+  "prior_positive_qualification_receipt": {
+    "path": "docs/verification-evidence/s-json-format-qualification-actual-unaccepted.json",
+    "sha256": "6f9d789f76acdcbd20bd5ea80f1f8055573a5a5bec45173cdc63a327414cbaf9"
+  },
+  "positive": {
+    "actual_launches": 1,
+    "reported_summary": [
+      7,
+      0
+    ],
+    "schema_observation_ready": true,
+    "func_details": {
+      "entries": 52,
+      "exact_value_shapes": 52,
+      "note_counts": [
+        0,
+        0
+      ]
+    },
+    "proof_credit": 0
+  },
+  "single_negative": {
+    "actual_launches": 1,
+    "reported_summary": [
+      7,
+      1
+    ],
+    "stop": "unknown_diagnostic_field",
+    "unknown_fields_observed": 1,
+    "unknown_field_identity": null,
+    "primary_span_observed": false,
+    "intended_postcondition_accepted": false,
+    "func_details": {
+      "entries": 53,
+      "exact_value_shapes": 53,
+      "note_counts": [
+        0,
+        0
+      ]
+    },
+    "proof_credit": 0
+  },
+  "original_full_negative_invocations": 0,
+  "negative_eligible": false,
+  "proof_credit": 0,
+  "workflow_exit_interpretation": "intentionally nonzero qualification scope; no accepted proof",
+  "decoded_public_job_log": {
+    "bytes": 21996,
+    "sha256": "a998c8d3cfeccbb71d8c0ee925e982e607eedd296d74cd28d0b13c0d3bd4adc5",
+    "compact_rows": 7,
+    "malformed": 0
+  },
+  "compact_rows": [
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_PREFLIGHT",
+      "object": {
+        "actual_verifier_invocations": 0,
+        "groups": 12,
+        "local_synthetic_executed": false,
+        "manifest_sha256": "ecb0769c81b97e769343b269816e81d381ed464131bb9e86a25ea9070a85a9ca",
+        "negative_eligible": false,
+        "proof_credit": 0,
+        "readiness": {
+          "actual_schema_observation_ready": false,
+          "negative_eligible": false,
+          "proof_credit": 0,
+          "synthetic_budget_accepts": 2,
+          "synthetic_budget_refusals": 6,
+          "synthetic_structural_accepts": 1,
+          "synthetic_structural_refusals": 31
+        },
+        "refusals": 67,
+        "status": "synthetic_reject_and_readiness_controls_pass"
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "rustup",
+        "stderr": [
+          239,
+          "7246bddb1f971b9a36b507cbe439082e4042edf1a40855d00c30631b11d363d4",
+          true
+        ],
+        "stdout": [
+          86,
+          "d13894ba5ea0cdb338a43295a77b1a193f106c71e77c041894de20c0ef848a94",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "download",
+        "stderr": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ],
+        "stdout": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "extract",
+        "stderr": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ],
+        "stdout": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_SETUP",
+      "object": {
+        "exit": 0,
+        "launched": true,
+        "limit": "none",
+        "signal": null,
+        "stage": "version",
+        "stderr": [
+          0,
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          true
+        ],
+        "stdout": [
+          183,
+          "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+          true
+        ]
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_POSITIVE",
+      "object": {
+        "capture": {
+          "exit": 0,
+          "launched": true,
+          "limit": "none",
+          "signal": null,
+          "stderr": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            true
+          ],
+          "stdout": [
+            6755,
+            "dd7ad7f58dd6d514e452df6bf6f04a1872cd0b6a8e4a5e2e3c08d75e0c3ffabd",
+            true
+          ]
+        },
+        "exact_actual_binding": true,
+        "manifest_sha256": "ecb0769c81b97e769343b269816e81d381ed464131bb9e86a25ea9070a85a9ca",
+        "negative_eligible": false,
+        "negative_invocations": 0,
+        "positive_invocations": 1,
+        "proof_credit": 0,
+        "qualification": {
+          "diag_counts": {
+            "child_records": 0,
+            "geometry_mismatch": 0,
+            "records": 0,
+            "scan_complete": true,
+            "spans": 0,
+            "top_errors": 0,
+            "top_records": 0,
+            "unknown_fields": 0
+          },
+          "diags": [],
+          "err": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            true
+          ],
+          "func_details_shape": {
+            "entries": 52,
+            "exact_value_shapes": 52,
+            "note_counts": [
+              0,
+              0
+            ],
+            "observed_entries": 52,
+            "scan_complete": true,
+            "unknown_fields": 0
+          },
+          "kind": "format_qualification_only",
+          "mode": "positive",
+          "negative_eligible": false,
+          "out": [
+            6755,
+            "dd7ad7f58dd6d514e452df6bf6f04a1872cd0b6a8e4a5e2e3c08d75e0c3ffabd",
+            true
+          ],
+          "platform_shape": [
+            [
+              4,
+              4
+            ],
+            0
+          ],
+          "process": [
+            0,
+            null,
+            "none"
+          ],
+          "proof_credit": 0,
+          "reason": "func_details_shape_observed_unqualified",
+          "root_shape": [
+            [
+              6,
+              6,
+              0,
+              6
+            ],
+            0
+          ],
+          "status": "stopped",
+          "summary": [
+            7,
+            0,
+            true,
+            true,
+            false,
+            false
+          ],
+          "summary_shape": [
+            [
+              3,
+              3,
+              2,
+              2,
+              2,
+              2
+            ],
+            0
+          ],
+          "verus_shape": [
+            [
+              4,
+              4,
+              4,
+              4,
+              6
+            ],
+            0
+          ]
+        },
+        "resource_snapshot": {
+          "minimum_free": 93681844224,
+          "minimum_ram": 14754152448,
+          "oom_counters_unchanged": true,
+          "peak_growth": 826843136
+        },
+        "schema_observation_ready": true,
+        "source_sha256_by_id": {
+          "1": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a"
+        },
+        "status": "qualification_observed_unaccepted"
+      }
+    },
+    {
+      "tag": "IGATA_S_JSON_TWO_STAGE_NEGATIVE",
+      "object": {
+        "capture": {
+          "exit": 1,
+          "launched": true,
+          "limit": "none",
+          "signal": null,
+          "stderr": [
+            1513,
+            "4bcc8fe25676ab1d3b6179f551bc44491a53483b22c249147cf0893f5c40218d",
+            true
+          ],
+          "stdout": [
+            7710,
+            "8af8ad2c2b277ffa936eb05a742a6a8f3f2632b8cb7e56d93f1fbc635644613f",
+            true
+          ]
+        },
+        "exact_actual_binding": true,
+        "manifest_sha256": "ecb0769c81b97e769343b269816e81d381ed464131bb9e86a25ea9070a85a9ca",
+        "negative_eligible": false,
+        "negative_invocations": 1,
+        "positive_invocations": 1,
+        "proof_credit": 0,
+        "qualification": {
+          "diag_counts": {
+            "child_records": 0,
+            "geometry_mismatch": 0,
+            "records": 1,
+            "scan_complete": false,
+            "spans": 0,
+            "top_errors": 0,
+            "top_records": 1,
+            "unknown_fields": 1
+          },
+          "diags": [],
+          "err": [
+            1513,
+            "4bcc8fe25676ab1d3b6179f551bc44491a53483b22c249147cf0893f5c40218d",
+            true
+          ],
+          "func_details_shape": {
+            "entries": 53,
+            "exact_value_shapes": 53,
+            "note_counts": [
+              0,
+              0
+            ],
+            "observed_entries": 53,
+            "scan_complete": true,
+            "unknown_fields": 0
+          },
+          "kind": "format_qualification_only",
+          "mode": "negative_single",
+          "negative_eligible": false,
+          "out": [
+            7710,
+            "8af8ad2c2b277ffa936eb05a742a6a8f3f2632b8cb7e56d93f1fbc635644613f",
+            true
+          ],
+          "platform_shape": [
+            [
+              4,
+              4
+            ],
+            0
+          ],
+          "process": [
+            1,
+            null,
+            "none"
+          ],
+          "proof_credit": 0,
+          "reason": "unknown_diagnostic_field",
+          "root_shape": [
+            [
+              6,
+              6,
+              0,
+              6
+            ],
+            0
+          ],
+          "status": "stopped",
+          "summary": [
+            7,
+            1,
+            true,
+            false,
+            true,
+            false
+          ],
+          "summary_shape": [
+            [
+              3,
+              3,
+              2,
+              2,
+              2,
+              2
+            ],
+            0
+          ],
+          "verus_shape": [
+            [
+              4,
+              4,
+              4,
+              4,
+              6
+            ],
+            0
+          ]
+        },
+        "resource_snapshot": {
+          "minimum_free": 93681819648,
+          "minimum_ram": 14754152448,
+          "oom_counters_unchanged": true,
+          "peak_growth": 826867712
+        },
+        "schema_observation_ready_from_positive": true,
+        "source_sha256_by_id": {
+          "1": "3249a351fc2f274a591a274207299b26c02f5ead0c36ebfdef8a3ea83099740a",
+          "3": "e57f2a7147ddc23b3b85e5b4a69dc72bf8346f30acea5426c3a551bf890dfd7f"
+        },
+        "status": "qualification_observed_unaccepted"
+      }
+    }
+  ]
+}
