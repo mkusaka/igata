@@ -52,7 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
-      - run: rustup default stable
+      - run: rustup default 1.101.0
       - run: rustup component add rustfmt clippy llvm-tools-preview
       - run: rustup target add wasm32-unknown-unknown wasm32-wasip2
       - name: Record fresh ordinary source and toolchain identity
@@ -291,7 +291,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
-      - run: rustup default stable
+      - run: rustup default 1.101.0
       - run: rustup component add rustfmt clippy llvm-tools-preview
       - run: rustup target add wasm32-unknown-unknown wasm32-wasip2
       - name: Record fresh ordinary source and toolchain identity
@@ -526,7 +526,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
-      - run: rustup default stable
+      - run: rustup default 1.101.0
       - run: rustup component add rustfmt clippy llvm-tools-preview
       - run: rustup target add wasm32-unknown-unknown wasm32-wasip2
       - name: Record fresh ordinary source and toolchain identity
@@ -944,7 +944,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold nodejs
-      - run: rustup default stable
+      - run: rustup default 1.101.0
       - run: node scripts/workloads/test-generation.cjs
       - run: bash scripts/workloads.sh
       - run: bash scripts/workloads.sh large
@@ -987,7 +987,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y mold make tcl clang
-          rustup default stable
+          rustup default 1.101.0
       - name: Verify WASI SDK archive
         run: |
           set -euo pipefail
@@ -1023,7 +1023,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold
-      - run: rustup default stable
+      - run: rustup default 1.101.0
       - name: Cross-check compiler and generated Rust
         run: |
           set -euo pipefail
@@ -1060,7 +1060,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold unzip curl nodejs
-      - run: rustup default stable
+      - run: rustup default 1.101.0
       - run: IGATA_LARGE_JOBS=2 bash scripts/${{ matrix.guest }}.sh
         env:
           IGATA_SQL_TIMINGS: "1"
