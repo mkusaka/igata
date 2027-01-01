@@ -10,7 +10,7 @@
     "blockers": [
       "Final C2 v3 source-only policy must keep exact pinned archive SHA and URL, null exact-size metadata (unobserved), hard 512 MiB compressed ceiling, bounded capture watch + HTTPS-only redirects; measured nonzero observed size <= cap and exact SHA before extraction. Root approved this proposal for source planning, not actual activation of unreviewed bytes.",
       "Final C2 v3 material-core and enabled runner bytes need independent source review/external exact pin; ACTUAL_ADMISSION remains false.",
-      "Implement and independently review exact outer-report.py against final C2 v3 receipt/marker schema and exact tool identity probe metadata; pin exact SHA.",
+      "Independent outer-report source now exists disabled; review against exact final activated C2 v3 receipt/marker schema, exact runtime output and tool metadata, then separately approve/pin enabled REPORT_ACTUAL_ADMISSION hash in the dedicated activation.",
       "Review full cap sum including checkout, all v2 setup/check/material stages and final reporting. No cap reductions or substitute old proof/workflow/registry.",
       "Explicit authorization to activate exact dedicated candidate; inert publication is not activation."
     ],
@@ -80,6 +80,17 @@
       "path": "outer-monitor.py",
       "bytes": 12511,
       "sha256": "398784c14f509ae6e38001d55ecceeec74a53a6aaf48324a182a76e6fedba16a"
+    },
+    "reviewed_inert_v3": {
+      "runner_sha256": "3dfdf6434ab40422a0194915bdcbe6e43ec30d60ad6814d440671a277f45f443",
+      "material_core_sha256": "c3ff674f50986941328543732e212b1e920087f5603036c4136d406ae3a51907",
+      "actual_admission": false
+    },
+    "inert_outer_report_reference": {
+      "path": "outer-report.py",
+      "bytes": 29069,
+      "sha256": "a01623e0e472c1e2f5171cd88c24ee1fd99d1db02a3e4d7d1ebc98291510b238",
+      "report_actual_admission": false
     }
   },
   "physical": {
@@ -129,8 +140,8 @@
     "provider": "exact dedicated activation commit/run/job attempt; completed terminal success only, no cancellation/skips/missing marker",
     "marker": "C2 writes exclusive readback marker.json <=4096 B with status/pair_accepted/receipt_bytes/receipt_sha256/P,N verified/errors/exit/intended and outer_monitor_final_required=true; outer independently matches actual receipt, no proof credit from candidate marker",
     "receipt": "Strict regular mode0600 <=16384 B canonical/duplicate-free JSON readback; exact core/runner/input/guard/tool pins and flags, five complete selected Rust identity probes and exact bounded sysroot inventory (final v3 receipt schema reviewed before activation), observed release bytes nonzero <=512MiB and exact verified archive SHA before extraction, complete bundle inventory, full bounded EOF/reaped/absent group captures, no prefix as complete. Each proof child <=90s incl cleanup; P accepted exit0/errors0/verified>=11; N accepted exit1/errors4/verified==actual accepted P, intended function names and exact spans from pinned generic gate. No assume/compiler/native claims.",
-    "monitor": "outer-anchor SHA exact captured precheckout, guard-final kind v1 + same anchor_sha256/start_ns/device, monitor-exit0/no latch, valid sample count>1,gap<=3s,all thresholds,unchanged OOM, elapsed<1020s; final normalizer additionally checks current monotonic_ns before emitting",
-    "output": "Only fixed compact terminal JSON: actual P/N verified/error/exit/intended fields; exact proof/marker/monitor/anchor/core hashes and IDs; no raw logs or artifacts; compiler/native/global completion credit0"
+    "monitor": "Outer report validates all expensive bounded material/core/prereg/receipt/marker/bundle/Rust evidence while heartbeat and permanent latch still monitored, then requests finish itself, waits <=3s for exact monitor final kind v1 + same anchor SHA/start_ns/device, monitor-exit0/no latch, sample count>1,gap<=3s,floors/growth/unchanged OOM, elapsed<1020s. Final marker current monotonic_ns still <17m, provider terminal success separately required. Failure/cancellation cleanup step requests finish but cannot create accepted proof.",
+    "output": "Fixed compact outer candidate JSON only; actual P and matching N verified counts, exits/errors/intended, exact core/input/run/receipt, marker, monitor, anchor, archive measured size, bundle and sysroot inventory hashes; no raw or artifact. Global/imported/native/compiler proof credit 0; terminal status required; no per-stage measured duration claim because runner enforces caps but doesn't record durations."
   },
   "actual_invocations": 0,
   "proof_credit": 0

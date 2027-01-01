@@ -36,7 +36,7 @@ fn core_proposals() {
     check("proposals", include_str!("fixtures/proposals.in"));
 }
 #[test]
-fn wide_integer_carry_and_borrow_preserve_the_surrounding_stack() {
+fn wide_integer_operations_preserve_the_surrounding_stack() {
     let tmp = Temp::new("wide-limb-oracle");
     let input = tmp.0.join("op.wat");
     let out = tmp.0.join("guest");
@@ -50,7 +50,11 @@ fn wide_integer_carry_and_borrow_preserve_the_surrounding_stack() {
           (func (export "sub") (param i64 i64 i64 i64 i64) (result i64 i64 i64 i64)
             local.get 0
             local.get 1 local.get 2 local.get 3 local.get 4 i64.sub128
-            local.get 2))"#,
+            local.get 2)
+          (func (export "umul") (param i64 i64 i64) (result i64 i64 i64 i64)
+            local.get 0 local.get 1 local.get 2 i64.mul_wide_u local.get 1)
+          (func (export "smul") (param i64 i64 i64) (result i64 i64 i64 i64)
+            local.get 0 local.get 1 local.get 2 i64.mul_wide_s local.get 1))"#,
     )
     .unwrap();
     igata::compile(&input, &out).unwrap();
@@ -58,6 +62,39 @@ fn wide_integer_carry_and_borrow_preserve_the_surrounding_stack() {
         out.join("src/main.rs"),
         r#"
         use igata_guest::{Instance, Limits};
+
+        // Schoolbook base-2^16 multiplication. Even the busiest column fits in u64.
+        fn word_product(a: u64, b: u64) -> (u64, u64) {
+            const MASK: u64 = 0xffff;
+            let mut columns = [0u64; 8];
+            for i in 0..4 {
+                for j in 0..4 {
+                    columns[i + j] += ((a >> (16 * i)) & MASK) * ((b >> (16 * j)) & MASK);
+                }
+            }
+            for i in 0..7 {
+                let carry = columns[i] >> 16;
+                columns[i] &= MASK;
+                columns[i + 1] += carry;
+            }
+            assert!(columns[7] <= MASK);
+            let word = |i: usize| {
+                columns[i] | (columns[i + 1] << 16) | (columns[i + 2] << 32) | (columns[i + 3] << 48)
+            };
+            (word(0), word(4))
+        }
+
+        fn signed_product(a: u64, b: u64) -> (u64, u64) {
+            let magnitude = |x: u64| if x >> 63 == 0 { x } else { x.wrapping_neg() };
+            let (lo, hi) = word_product(magnitude(a), magnitude(b));
+            if (a ^ b) >> 63 == 0 {
+                (lo, hi)
+            } else {
+                let neg_lo = lo.wrapping_neg();
+                (neg_lo, (!hi).wrapping_add(u64::from(neg_lo == 0)))
+            }
+        }
+
         fn main() {
             let mut vm = Instance::new((), Limits::default()).unwrap();
             let limbs = [0u64, 1, 0x8000_0000_0000_002d, u64::MAX];
@@ -75,6 +112,20 @@ fn wide_integer_carry_and_borrow_preserve_the_surrounding_stack() {
                             let hi = ah.wrapping_sub(bh).wrapping_sub(u64::from(borrow));
                             assert_eq!(vm.invoke("sub", &args), Ok(vec![sentinel, lo, hi, ah]));
                         }
+                    }
+                }
+            }
+            let factors = [
+                0u64, 1, u64::MAX, i64::MAX as u64, i64::MIN as u64, 0xffff,
+                0x1_0000, 0xffff_ffff, 0x1_0000_0001, 0xfedc_ba98_7654_3210,
+            ];
+            for a in factors {
+                for b in factors {
+                    let args = [sentinel, a, b];
+                    for (op, (lo, hi)) in [
+                        ("umul", word_product(a, b)), ("smul", signed_product(a, b)),
+                    ] {
+                        assert_eq!(vm.invoke(op, &args), Ok(vec![sentinel, lo, hi, a]), "{op} {a:x} {b:x}");
                     }
                 }
             }

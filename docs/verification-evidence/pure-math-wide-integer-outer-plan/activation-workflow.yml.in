@@ -444,22 +444,6 @@ jobs:
             --monitor-failed "$WIDE_CTL/failed" \
             --monitor-heartbeat "$WIDE_CTL/heartbeat" \
             --actual
-      - name: Finish and require continuous monitor terminal evidence
-        if: ${{ always() }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "${WIDE_CTL:-}"
-          test -d "$WIDE_CTL"
-          touch -- "$WIDE_CTL/finish"
-          for i in {1..30}; do
-            if [[ -s "$WIDE_CTL/guard-final.json" && -s "$WIDE_CTL/monitor-exit" ]]; then break; fi
-            sleep 0.1
-          done
-          test ! -e "$WIDE_CTL/failed"
-          test -s "$WIDE_CTL/guard-final.json"
-          test -s "$WIDE_CTL/monitor-exit"
-          test "$(cat "$WIDE_CTL/monitor-exit")" = 0
       - name: Require the independent compact positive/negative, marker and monitor gate
         if: ${{ success() && !cancelled() }}
         shell: bash
@@ -475,6 +459,25 @@ jobs:
             --monitor "$WIDE_CTL/guard-final.json" --monitor-exit "$WIDE_CTL/monitor-exit" \
             --monitor-failed "$WIDE_CTL/failed" \
             --receipt "$WIDE_CTL/evidence/receipt.json" --marker "$WIDE_CTL/evidence/marker.json"
+      - name: Ensure monitor stops on a failed, refused or completed run
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${WIDE_CTL:-}" || ! -d "$WIDE_CTL" ]]; then
+            exit 0
+          fi
+          if [[ ! -e "$WIDE_CTL/finish" ]]; then
+            touch -- "$WIDE_CTL/finish"
+          fi
+          for i in {1..30}; do
+            if [[ -s "$WIDE_CTL/guard-final.json" && -s "$WIDE_CTL/monitor-exit" ]]; then break; fi
+            sleep 0.1
+          done
+          test -s "$WIDE_CTL/guard-final.json"
+          test -s "$WIDE_CTL/monitor-exit"
+          test "$(cat "$WIDE_CTL/monitor-exit")" = 0
+          test ! -e "$WIDE_CTL/failed"
       - name: Reject terminal cancellation
         if: ${{ cancelled() }}
         run: exit 1
