@@ -61,6 +61,88 @@ fn preview2_explicit_insecure_seed_is_independent_of_random() {
 }
 
 #[test]
+fn preview2_wall_clock_writes_the_guest_datetime_record() {
+    let scratch = Scratch::new("wall-clock-input");
+    let input = scratch.0.join("clock.wat");
+    std::fs::write(
+        &input,
+        r#"(component
+          (type $clock (instance
+            (type (record (field "seconds" u64) (field "nanoseconds" u32)))
+            (export "datetime" (type (eq 0)))
+            (type (func (result 1)))
+            (export "now" (func (type 2)))
+            (export "resolution" (func (type 2)))))
+          (import "wasi:clocks/wall-clock@0.2.3" (instance $clock (type $clock)))
+          (alias export $clock "now" (func $now))
+          (alias export $clock "resolution" (func $resolution))
+          (core module $heap (memory (export "mem") 1))
+          (core instance $heap (instantiate $heap))
+          (alias core export $heap "mem" (core memory $mem))
+          (core func $now (canon lower (func $now) (memory $mem)))
+          (core func $resolution (canon lower (func $resolution) (memory $mem)))
+          (core instance $env (export "mem" (memory $mem))
+            (export "now" (func $now)) (export "resolution" (func $resolution)))
+          (core module $guest
+            (import "env" "mem" (memory 1))
+            (import "env" "now" (func $now (param i32)))
+            (import "env" "resolution" (func $resolution (param i32)))
+            ;; The aligned record occupies [16, 32). Do not assert anything about padding.
+            (data (i32.const 15) "\a1")
+            (data (i32.const 32) "\b2")
+            (func (export "sample") i32.const 16 call $now)
+            (func (export "precision") i32.const 16 call $resolution)
+            (func (export "seconds") (result i64) i32.const 16 i64.load)
+            (func (export "nanos") (result i32) i32.const 24 i32.load)
+            (func (export "guards") (result i32)
+              i32.const 15 i32.load8_u i32.const 161 i32.eq
+              i32.const 32 i32.load8_u i32.const 178 i32.eq i32.and))
+          (core instance $g (instantiate $guest (with "env" (instance $env))))
+          (func (export "sample") (canon lift (core func $g "sample")))
+          (func (export "precision") (canon lift (core func $g "precision")))
+          (func (export "seconds") (result u64) (canon lift (core func $g "seconds")))
+          (func (export "nanos") (result u32) (canon lift (core func $g "nanos")))
+          (func (export "guards") (result bool) (canon lift (core func $g "guards"))))"#,
+    )
+    .unwrap();
+    run_input(
+        "wall-clock-abi",
+        &input,
+        r#"
+        use igata_guest::{component::Preview2, ComponentValue as V, Instance, Limits, Trap};
+        use std::cell::Cell;
+
+        thread_local! { static CALLS: Cell<u32> = const { Cell::new(0) }; }
+
+        fn main() {
+            // Use fresh instances: a failed import may lock a component store.
+            for name in ["sample", "precision"] {
+                let mut vm = Instance::new(Preview2::default(), Limits::default()).unwrap();
+                assert_eq!(vm.invoke_component(name, &[]), Err(Trap::UnknownImport));
+            }
+            let mut host = Preview2::default();
+            host.clock = Some(|wall| {
+                assert!(wall);
+                CALLS.set(CALLS.get() + 1);
+                u64::MAX
+            });
+            let mut vm = Instance::new(host, Limits::default()).unwrap();
+            for (name, seconds, nanos) in [
+                ("sample", 18_446_744_073, 709_551_615),
+                ("precision", 0, 1),
+            ] {
+                assert_eq!(vm.invoke_component(name, &[]), Ok(None));
+                assert_eq!(vm.invoke_component("seconds", &[]), Ok(Some(V::Unsigned(seconds))));
+                assert_eq!(vm.invoke_component("nanos", &[]), Ok(Some(V::Unsigned(nanos))));
+                assert_eq!(vm.invoke_component("guards", &[]), Ok(Some(V::Bool(true))));
+                assert_eq!(CALLS.get(), 1);
+            }
+        }
+        "#,
+    );
+}
+
+#[test]
 fn component_cli_lifts_string() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
         .args(["component", "tests/guests/component.wat", "utf16", "aπ𐐀"])
