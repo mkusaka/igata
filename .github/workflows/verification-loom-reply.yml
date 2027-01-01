@@ -517,12 +517,12 @@ jobs:
       POS_SUMMARY: ${{ needs.positive.outputs.summary }}
       NEG_SUMMARY: ${{ needs.negative.outputs.summary }}
     steps:
-      - name: Reject cancellation, failure, skipped or missing groups
-        env:
-          WAS_CANCELLED: ${{ cancelled() }}
+      - name: Reject cancellation before aggregate verification
+        if: ${{ cancelled() }}
+        run: exit 1
+      - name: Reject failed, skipped or missing groups
         run: |
           set -euo pipefail
-          test "$WAS_CANCELLED" = false
           test "$POS_RESULT" = success
           test "$NEG_RESULT" = success
           test -n "$POS_SUMMARY"
@@ -535,9 +535,13 @@ jobs:
           sparse-checkout: |
             /verification/loom-reply/report.py
       - name: Require matching hardware guard, exact source, tools, four passes and three intended rejections
+        if: ${{ always() && !cancelled() }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           printf '%s  %s\n' '88f28da5278cbacd9968f5b441f59ce488ed07552102e6189d1f51a858f3eff5' verification/loom-reply/report.py | sha256sum --check --status
           /usr/bin/python3 -I -B verification/loom-reply/report.py \
             --group aggregate --head "$GITHUB_SHA" --tree "$(git rev-parse 'HEAD^{tree}')" --runner 'd166ace0c20a0810f5057dd70cd4626bc25cbf1dcd3bd364cd42cd9a2d3d05fe'
+      - name: Reject cancellation after aggregate verification
+        if: ${{ cancelled() }}
+        run: exit 1
