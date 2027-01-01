@@ -1,0 +1,36 @@
+{
+  "status": "actual_source_only_mock_no_child",
+  "first_run": 53057530290,
+  "first_job": 164294297429,
+  "first_rejected_receipt_path": "docs/verification-evidence/mixed-control-sidecar-fresh-actual-rejected.json",
+  "first_rejected_receipt_sha256": "68ad81a6e81fd542982d4bdd6e1523f8ea0a530dda9e58809151b3ff477e91b8",
+  "prior_core_run_sha256": "099476fc0be8ad15cf801a6f59658284076d4a8832c360b3da31108625064b1b",
+  "diagnostic_run_sha256": "398a39a506540d4818aa4b8325b8cfdd619e68d842dc65dbfcd5d0dff65480c3",
+  "observer_sha256": "1dd627bb7dcd85dbfbd414ec86327fa20fe166294d7e6480a96d3e2633d8357b",
+  "prior_strict_orchestration_mock": {
+    "actual_compiler_solver_or_CI": false,
+    "counter_parse_accepts": 1,
+    "counter_parse_refusals": 3,
+    "mock_only": true,
+    "observer_resource_accepts": 1,
+    "observer_resource_refusals": 12,
+    "receipt_refusals": 41,
+    "resource_refusals": 5,
+    "valid_resource_boundary": 1,
+    "whole_valid_cases": 1
+  },
+  "diagnostic_mock": {
+    "actual_child": false,
+    "adverse_raw": 22,
+    "guard_binding_refused": 6,
+    "mock_only": true,
+    "modeled_milestones": 23,
+    "observer_mock_accept": 1,
+    "observer_mock_refuse": 9,
+    "suppressed_wrong_context": 6,
+    "valid_failure_only": 1,
+    "verification_acceptances": 0,
+    "withheld_observer_controls": 3
+  },
+  "scope": "Failure-only observer; unchanged existing strict guard/body, original inner proof source unchanged, no old log/artifact accessed. No compiler/solver/ordinary actual."
+}

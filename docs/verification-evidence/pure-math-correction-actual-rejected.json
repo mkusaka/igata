@@ -1,0 +1,325 @@
+{
+  "status": "hosted_strict_correction_pair_rejected_0_of_2",
+  "run_id": 53058008628,
+  "job_id": 164295844638,
+  "head": "58ce4ece20dc0969bdf0cf16f8b22156275cfecda2d6855d57aa3d90729bad82",
+  "tree": "41999f0644c480d2477366e00f9c1b160cdbf04c286ce9faf7ad5a3fb012dd41",
+  "source_corrections_sha256": "3758112611f784ffaa0e2642a81ff9277d9e11c26557b1ed745c8d3a7f2236be",
+  "material_manifest_sha256": "d7a41c75ccbad7e41d50f7a598076a3088ef58d6b0a852c9dd842e166aee5107",
+  "official_compact_records": [
+    {
+      "tag": "PREFLIGHT",
+      "data": {
+        "baseline": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+        "candidate_ids": [
+          "resolved-i31",
+          "prepaid-fill"
+        ],
+        "material_manifest_sha256": "d7a41c75ccbad7e41d50f7a598076a3088ef58d6b0a852c9dd842e166aee5107",
+        "synthetic": {
+          "accepted_proof_results": 0,
+          "accepted_synthetic_cases": 8,
+          "diagnostic_controls": 14,
+          "guard_accepts": 1,
+          "guard_refusals": 12,
+          "ordinary_invocations": 0,
+          "rejected_adverse_controls": 57,
+          "solver_invocations": 0,
+          "version_exact_accepts": 1,
+          "version_exact_refusals": 8
+        },
+        "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 325,
+        "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+        "stage": "rustup"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "download"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "extract"
+      }
+    },
+    {
+      "tag": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 183,
+        "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+        "stage": "version"
+      }
+    },
+    {
+      "tag": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 0,
+        "id": "resolved-i31",
+        "mode": "positive",
+        "raw_bytes": 3253,
+        "raw_sha256": "d9ee7f1f86e713bf4c7c4b514898215f442b8795d730756ee1ace8e3dd5cf052",
+        "reason": "warning_limit_or_recommendation"
+      }
+    },
+    {
+      "tag": "DIAGNOSTIC",
+      "data": {
+        "bytes": 3253,
+        "category_counts": {
+          "automatic_trigger_note": 2,
+          "other_note": 7
+        },
+        "id": "resolved-i31",
+        "location_rows_omitted": 0,
+        "locations": [
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2688,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 7,
+            "count": 2,
+            "line": 1391,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 1,
+            "count": 2,
+            "line": 2114,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2689,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2779,
+            "source_id": "verification/wasm_semantics.rs"
+          }
+        ],
+        "long_lines_skipped": 0,
+        "mode": "positive",
+        "parse_state": "parsed_diagnostic_only",
+        "reported_summary": [
+          434,
+          0
+        ],
+        "secondary_or_unattributed_locations": 0,
+        "sha256": "d9ee7f1f86e713bf4c7c4b514898215f442b8795d730756ee1ace8e3dd5cf052",
+        "status": "failed_strict_gate_diagnostic_only",
+        "terminal_error_count": null,
+        "unlocated_counts": {}
+      }
+    },
+    {
+      "tag": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 1,
+        "id": "prepaid-fill",
+        "mode": "positive",
+        "raw_bytes": 2277,
+        "raw_sha256": "9bab4465394faae7091da245475ef3821d20d2c27b63b015cefe14e157473066",
+        "reason": "obligation_count"
+      }
+    },
+    {
+      "tag": "DIAGNOSTIC",
+      "data": {
+        "bytes": 2277,
+        "category_counts": {
+          "assertion": 2,
+          "automatic_trigger_note": 2,
+          "other_note": 3
+        },
+        "id": "prepaid-fill",
+        "location_rows_omitted": 0,
+        "locations": [
+          {
+            "category": "assertion",
+            "column": 12,
+            "count": 1,
+            "line": 135,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          },
+          {
+            "category": "assertion",
+            "column": 12,
+            "count": 1,
+            "line": 141,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2688,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2689,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2779,
+            "source_id": "verification/wasm_semantics.rs"
+          }
+        ],
+        "long_lines_skipped": 0,
+        "mode": "positive",
+        "parse_state": "parsed_diagnostic_only",
+        "reported_summary": [
+          197,
+          1
+        ],
+        "secondary_or_unattributed_locations": 0,
+        "sha256": "9bab4465394faae7091da245475ef3821d20d2c27b63b015cefe14e157473066",
+        "status": "failed_strict_gate_diagnostic_only",
+        "terminal_error_count": 2,
+        "unlocated_counts": {}
+      }
+    },
+    {
+      "tag": "COMPLETE",
+      "data": {
+        "accepted_cases": {
+          "prepaid-fill": false,
+          "resolved-i31": false
+        },
+        "baseline": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+        "candidate_adopted": false,
+        "complete": false,
+        "guard": {
+          "minimum_free": 90205675520,
+          "minimum_ram": 15107420160,
+          "oom_final": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6625,
+            "system_oom_kill": 0
+          },
+          "oom_initial": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6625,
+            "system_oom_kill": 0
+          },
+          "peak_growth": 827293696
+        },
+        "setup": [
+          {
+            "exit": 0,
+            "raw_bytes": 325,
+            "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+            "stage": "rustup"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "download"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "extract"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 183,
+            "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+            "stage": "version"
+          }
+        ],
+        "status": "pure_math_batch_incomplete",
+        "tools": {
+          "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+          "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+          "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea",
+          "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+          "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+          "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765"
+        },
+        "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8"
+      }
+    }
+  ],
+  "provider_artifact_metadata": {
+    "id": 18368935325,
+    "name": "pure-math-correction-evidence",
+    "bytes": 3356,
+    "digest": "sha256:970b4682e1f6cd7fcd3c1a20fc752fc9d6ed413e4eee26b4c9c5103a6c3bc6cb"
+  },
+  "raw_logs_independently_retrieved": false,
+  "explicit_interpretation": {
+    "resolved_i31": "Verus process exited 0 and diagnostic summary reports 434/0; strict gate rejected with warning_limit_or_recommendation. No classified warning in the bounded diagnostic does not override rejection; exact raw cause unknown. Negative skipped.",
+    "prepaid_fill": "Verus process exited 1 and reports 197/1. Strict gate obligation-count rejection; two assertion diagnostics at lines 135 and 141 and footer reported two prior errors. Negative skipped.",
+    "adoption": false
+  }
+}

@@ -1,0 +1,22 @@
+//! Source-free client: only the generated proof API and its recorded contracts are imported.
+use vstd::prelude::*;
+extern crate igata_cfg_pick;
+use igata_cfg_pick::{Runtime, Step, Trap, model_store, verify_branch};
+verus! {
+pub open spec fn expected_value(raw:u64)->u64 { if raw as u32 != 0 {0xffff_ffffu64} else {0x8000_0000u64} }
+pub open spec fn expected_charge(raw:u64)->int { if raw as u32 != 0 {5} else {8} }
+pub fn success(r:&mut Runtime,x:&mut[u64],hi:&mut[u64])->(out:Result<Step,Trap>)
+    requires old(x)@.len()==3, old(r).limits.fuel>=8,
+    ensures out==Ok(Step::Return), final(x)@.len()==3,
+        final(x)@[0]==expected_value(old(x)@[0]),
+        final(r).limits.fuel as int==old(r).limits.fuel as int-expected_charge(old(x)@[0]),
+        final(hi)@==old(hi)@, model_store(final(r))==model_store(old(r)),
+{ verify_branch(r,x,hi,0) }
+pub fn partial(r:&mut Runtime,x:&mut[u64],hi:&mut[u64])->(out:Result<Step,Trap>)
+    requires old(x)@.len()==3, old(x)@[0]==0x1_0000_0000u64, old(r).limits.fuel==5,
+    ensures out==Err(Trap::FuelExhausted), final(r).limits.fuel==1, final(x)@.len()==3,
+        final(x)@[0]==old(x)@[0], final(x)@[1]==0xffff_ffffu64,
+        final(x)@[2]==old(x)@[0],
+        final(hi)@==old(hi)@, model_store(final(r))==model_store(old(r)),
+{ verify_branch(r,x,hi,0) }
+}

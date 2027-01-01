@@ -1,0 +1,1 @@
+One explicitly reviewed same-source fresh mixed-control sidecar diagnostic-only attempt. No automatic retry or adoption.

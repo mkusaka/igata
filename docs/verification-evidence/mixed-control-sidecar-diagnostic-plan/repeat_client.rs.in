@@ -1,0 +1,22 @@
+//! Source-free client of the separately exported, exact failure-frame countdown API.
+use vstd::prelude::*;
+extern crate igata_cfg_repeat;
+use igata_cfg_repeat::{Runtime, Step, Trap, model_store, verify_countdown};
+verus! {
+pub open spec fn expected_value(raw:u64)->u64 { raw as u32 as u64 }
+pub open spec fn expected_charge(raw:u64)->int { 9+12*(raw as u32 as int) }
+pub fn success(r:&mut Runtime,x:&mut[u64],hi:&mut[u64])->(out:Result<Step,Trap>)
+    requires old(x)@.len()==4, old(r).limits.fuel as int >= expected_charge(old(x)@[0]),
+    ensures out==Ok(Step::Return), final(x)@.len()==4,
+        final(x)@[0]==expected_value(old(x)@[0]),
+        final(r).limits.fuel as int==old(r).limits.fuel as int-expected_charge(old(x)@[0]),
+        final(hi)@==old(hi)@, model_store(final(r))==model_store(old(r)),
+{ verify_countdown(r,x,hi,0) }
+pub fn partial(r:&mut Runtime,x:&mut[u64],hi:&mut[u64])->(out:Result<Step,Trap>)
+    requires old(x)@.len()==4, old(x)@[0]==0x1_0000_0000u64, old(r).limits.fuel==7,
+    ensures out==Err(Trap::FuelExhausted), final(r).limits.fuel==0, final(x)@.len()==4,
+        final(x)@[0]==old(x)@[0], final(x)@[1]==0, final(x)@[3]==old(x)@[3],
+        final(x)@[2]==1u64,
+        final(hi)@==old(hi)@, model_store(final(r))==model_store(old(r)),
+{ verify_countdown(r,x,hi,0) }
+}
