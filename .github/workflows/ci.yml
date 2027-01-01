@@ -391,19 +391,19 @@ jobs:
           POST_TOOLS: ${{ needs['verify-post'].outputs.toolchain }}
         run: |
           set -euo pipefail
-          [[ "$CORE_RESULT" == success && "$SPEC_RESULT" == success && "$POST_RESULT" == success ]]
-          [[ "$GITHUB_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
-          [[ "$CORE_HEAD" == "$GITHUB_SHA" && "$SPEC_HEAD" == "$GITHUB_SHA" && "$POST_HEAD" == "$GITHUB_SHA" ]]
-          [[ "$CORE_TREE" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
-          [[ "$CORE_TREE" == "$SPEC_TREE" && "$CORE_TREE" == "$POST_TREE" ]]
+          [[ "$CORE_RESULT" == success && "$SPEC_RESULT" == success && "$POST_RESULT" == success ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=child_results'; exit 1; }
+          [[ "$GITHUB_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=workflow_head_format'; exit 1; }
+          [[ "$CORE_HEAD" == "$GITHUB_SHA" && "$SPEC_HEAD" == "$GITHUB_SHA" && "$POST_HEAD" == "$GITHUB_SHA" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=child_head_matches_workflow'; exit 1; }
+          [[ "$CORE_TREE" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=source_tree_format'; exit 1; }
+          [[ "$CORE_TREE" == "$SPEC_TREE" && "$CORE_TREE" == "$POST_TREE" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=source_tree_equality'; exit 1; }
           for digest in "$CORE_LOCK" "$SPEC_LOCK" "$POST_LOCK" \
                         "$CORE_MANIFEST" "$SPEC_MANIFEST" "$POST_MANIFEST" \
                         "$CORE_TOOLS" "$SPEC_TOOLS" "$POST_TOOLS"; do
-            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=digest_format'; exit 1; }
           done
-          [[ "$CORE_LOCK" == "$SPEC_LOCK" && "$CORE_LOCK" == "$POST_LOCK" ]]
-          [[ "$CORE_MANIFEST" == "$SPEC_MANIFEST" && "$CORE_MANIFEST" == "$POST_MANIFEST" ]]
-          [[ "$CORE_TOOLS" == "$SPEC_TOOLS" && "$CORE_TOOLS" == "$POST_TOOLS" ]]
+          [[ "$CORE_LOCK" == "$SPEC_LOCK" && "$CORE_LOCK" == "$POST_LOCK" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=root_lock_equality'; exit 1; }
+          [[ "$CORE_MANIFEST" == "$SPEC_MANIFEST" && "$CORE_MANIFEST" == "$POST_MANIFEST" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=root_manifest_equality'; exit 1; }
+          [[ "$CORE_TOOLS" == "$SPEC_TOOLS" && "$CORE_TOOLS" == "$POST_TOOLS" ]] || { printf '%s\n' 'IGATA_ORDINARY_VERIFY_REASON=toolchain_equality'; exit 1; }
       - name: Reject workflow cancellation after aggregate gate
         if: ${{ cancelled() }}
         shell: bash
