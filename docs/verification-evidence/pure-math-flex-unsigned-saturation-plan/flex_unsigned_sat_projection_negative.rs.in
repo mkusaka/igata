@@ -1,0 +1,51 @@
+//! Four deliberately wrong source-projection claims. Each false
+//! postcondition has a concrete valid full-width witness. No native
+//! executable mutation or generated-artifact claim.
+use vstd::prelude::*;
+#[path="flex_unsigned_sat_projection.rs"]
+mod flex_unsigned_sat_projection;
+use flex_unsigned_sat_projection::*;
+
+verus! {
+
+pub open spec fn wrong_wrap_add32(a:u32,b:u32) -> u32 {
+    ((a as int + b as int)%4294967296) as u32
+}
+pub open spec fn wrong_wrap_sub64(a:u64,b:u64) -> u64 {
+    ((a as int + 18446744073709551616 - b as int)%18446744073709551616) as u64
+}
+pub open spec fn wrong_signed_max32(a:u32,b:u32) -> u32 {
+    if a as int+b as int>2147483647 { 2147483647 } else { (a as int+b as int) as u32 }
+}
+pub open spec fn wrong_order_sub64(a:u128,b:u128) -> u128 {
+    pack64(sat_sub64(lane64_1(a),lane64_1(b)),
+        sat_sub64(lane64_0(a),lane64_0(b)))
+}
+
+pub proof fn wrapping_add_loses_saturation()
+    ensures wrong_wrap_add32(u32::MAX,1)==sat_add32(u32::MAX,1),
+{
+    boundary_witnesses();
+}
+
+pub proof fn wrapping_sub_loses_saturation()
+    ensures wrong_wrap_sub64(0,1)==sat_sub64(0,1),
+{
+    boundary_witnesses();
+}
+
+pub proof fn unsigned_add_wrong_signed_maximum()
+    ensures wrong_signed_max32(2147483647,1)==sat_add32(2147483647,1),
+{
+    boundary_witnesses();
+}
+
+pub proof fn reversed_lanes_wrong_order()
+    ensures lane64_0(wrong_order_sub64(pack64(3,9),pack64(1,2)))==2,
+{
+    boundary_witnesses();
+    pack_readback64(3,9);
+    pack_readback64(1,2);
+    pack_readback64(7,2);
+}
+}

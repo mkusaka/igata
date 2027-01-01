@@ -1,0 +1,49 @@
+//! Five concrete false bit-origin claims; intended independent rejection.
+#[path = "wasm_rotate_origin_projection.rs"]
+mod positive;
+use positive::*;
+use vstd::prelude::*;
+
+verus! {
+
+proof fn wrong_left_uses_right_origin()
+    ensures bit32(projected_rotl32(1,1),1)==bit32(1,right_origin(32,1,1)),
+{
+    per_bit32(1,1,1);
+    assert(bit32(projected_rotl32(1,1),1));
+    assert(!bit32(1,right_origin(32,1,1)));
+}
+proof fn wrong_right_uses_left_origin()
+    ensures bit64(projected_rotr64(1,1),63)==bit64(1,left_origin(64,63,1)),
+{
+    per_bit64(1,1,63);
+    assert(bit64(projected_rotr64(1,1),63));
+    assert(!bit64(1,left_origin(64,63,1)));
+}
+proof fn wrong_composition_omits_second_count()
+    ensures bit32(projected_rotl32(projected_rotl32(1,31),2),1)==bit32(projected_rotl32(1,31),1),
+{
+    compose_bits32(1,31,2,1);
+    left_bit32(1,1,1);
+    per_bit32(1,31,1);
+    assert(bit32(projected_rotl32(projected_rotl32(1,31),2),1));
+    assert(!bit32(projected_rotl32(1,31),1));
+}
+proof fn wrong_inverse_same_direction()
+    ensures bit32(projected_rotl32(projected_rotl32(1,1),1),0)==bit32(1,0),
+{
+    compose_bits32(1,1,1,0);
+    left_bit32(1,2,0);
+    assert(!bit32(projected_rotl32(projected_rotl32(1,1),1),0));
+    assert(bit32(1,0));
+}
+proof fn wrong_64_uses_32_count_mask()
+    ensures bit64(projected_rotl64(1,32),32)==bit64(left64_norm(1,32u64&31u64),32),
+{
+    per_bit64(1,32,32);
+    left_bit64(1,0,32);
+    assert(bit64(projected_rotl64(1,32),32));
+    assert(!bit64(left64_norm(1,32u64&31u64),32));
+}
+
+}

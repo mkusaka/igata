@@ -1,4 +1,19 @@
 use igata_guest::{Instance, Limits, Trap};
+
+// This exact grid is independent of guest half conversion code.
+// 0x7c00 is the hypothetical finite successor used only for the
+// overflow midpoint; returned infinity is checked separately.
+fn half_grid_point(code: u16) -> f32 {
+    assert!(code <= 0x7c00);
+    let exponent = i32::from(code >> 10);
+    let fraction = u32::from(code & 0x03ff);
+    if exponent == 0 {
+        (fraction as f32) * 2f32.powi(-24)
+    } else {
+        ((1024 + fraction) as f32) * 2f32.powi(exponent - 25)
+    }
+}
+
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     let lanes = |v: u128| v * (u128::MAX / 65535);
@@ -74,4 +89,40 @@ fn main() {
             "op {op:x}"
         );
     }
+
+    // Round at every f32-representable binary16 midpoint and both adjacent
+    // f32 encodings. Verify the actual store bytes and the actual load.
+    // A fresh instance isolates this exhaustive finite matrix's fuel.
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    vm.rt.memory[0] = 0xa5;
+    vm.rt.memory[3] = 0x5a;
+    let mut cases = 0;
+    for lo in 0u16..=0x7bff {
+        let hi = lo + 1;
+        let midpoint = (half_grid_point(lo) + half_grid_point(hi)) / 2.0;
+        let bits = midpoint.to_bits();
+        let tie = if lo & 1 == 0 { lo } else { hi };
+        for (candidate, expected) in [(bits - 1, lo), (bits, tie), (bits + 1, hi)] {
+            for sign in [0u16, 0x8000] {
+                let sign_bits = u32::from(sign) << 16;
+                let value = f32::from_bits(candidate | sign_bits);
+                let result = if expected == 0x7c00 {
+                    f32::INFINITY
+                } else {
+                    half_grid_point(expected)
+                };
+                let want_bits = result.to_bits() | sign_bits;
+                let want_bytes = (expected | sign).to_le_bytes();
+                // Both destination bytes differ before every single store.
+                vm.rt.memory[1] = !want_bytes[0];
+                vm.rt.memory[2] = !want_bytes[1];
+                assert_eq!(vm.export_memory(0, value).unwrap().to_bits(), want_bits, "load midpoint {lo:#06x} raw {candidate:#010x} sign {sign:#06x}");
+                assert_eq!(&vm.rt.memory[1..3], &want_bytes, "store midpoint {lo:#06x} raw {candidate:#010x} sign {sign:#06x}");
+                assert_eq!(vm.rt.memory[0], 0xa5, "left guard");
+                assert_eq!(vm.rt.memory[3], 0x5a, "right guard");
+                cases += 1;
+            }
+        }
+    }
+    assert_eq!(cases, 190_464);
 }

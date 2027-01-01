@@ -1,0 +1,333 @@
+//! Pure binary16-to-binary32 bit projection, independent of native f32.
+//! The projection fixes the exact bit output of widening, including special
+//! encodings. An independently decoded exact value in units of 2^-47 is
+//! used to prove the finite-value relation. No runtime or compiler proof.
+use vstd::prelude::*;
+
+verus! {
+
+pub open spec fn half_sign(h: u16) -> bool { h & 0x8000u16 != 0 }
+pub open spec fn half_exp(h: u16) -> u32 { ((h as u32) >> 10u32) & 31u32 }
+pub open spec fn half_frac(h: u16) -> u32 { (h as u32) & 1023u32 }
+
+pub open spec fn single_sign(b: u32) -> bool { b & 0x8000_0000u32 != 0 }
+pub open spec fn single_exp(b: u32) -> u32 { (b >> 23u32) & 255u32 }
+pub open spec fn single_frac(b: u32) -> u32 { b & 0x007f_ffffu32 }
+
+// Independent exact finite magnitudes, in a common fixed dyadic unit.
+// binary16: (2^10+frac)*2^(exp-25), or frac*2^-24 for subnormal.
+// binary32: (2^23+frac)*2^(exp-150). Only the normal exponent
+// interval occupied by widened half encodings and exact zero is modeled.
+pub open spec fn half_scaled(h: u16) -> Option<u64> {
+    let e=half_exp(h);
+    let f=half_frac(h) as u64;
+    if e==31 { None }
+    else if e==0 { Some(f << 23u32) }
+    else { Some(((1024u64+f) as u64) << ((e+22) as u32)) }
+}
+pub open spec fn single_scaled(b: u32) -> Option<u64> {
+    let e=single_exp(b);
+    let f=single_frac(b) as u64;
+    if e==0 && f==0 { Some(0) }
+    else if 103<=e && e<=142 {
+        Some(((0x0080_0000u64+f) as u64) << ((e-103) as u32))
+    } else { None }
+}
+
+pub open spec fn sign_word(h: u16) -> u32 {
+    ((h as u32) & 0x8000u32) << 16u32
+}
+pub open spec fn pack(s: u32,e: u32,f: u32) -> u32 {
+    s | (e << 23u32) | f
+}
+
+// The index of the highest set bit of a nonzero 10-bit fraction.
+pub open spec fn highest(f: u32) -> u32 {
+    if f>=512 {9} else if f>=256 {8} else if f>=128 {7}
+    else if f>=64 {6} else if f>=32 {5} else if f>=16 {4}
+    else if f>=8 {3} else if f>=4 {2} else if f>=2 {1}
+    else {0}
+}
+pub open spec fn sub_exp(f: u32) -> u32 { (highest(f)+103) as u32 }
+pub open spec fn sub_frac(f: u32) -> u32 {
+    (f << ((23-highest(f)) as u32)) & 0x007f_ffffu32
+}
+pub open spec fn widen_bits(h: u16) -> u32 {
+    let s=sign_word(h);
+    let e=half_exp(h);
+    let f=half_frac(h);
+    if e==0 {
+        if f==0 { pack(s,0,0) } else { pack(s,sub_exp(f),sub_frac(f)) }
+    } else if e==31 {
+        pack(s,255,f << 13u32)
+    } else {
+        pack(s,(e+112) as u32,f << 13u32)
+    }
+}
+
+pub proof fn half_fields(h: u16)
+    ensures
+        half_exp(h)<=31,
+        half_frac(h)<1024,
+        sign_word(h)==0 || sign_word(h)==0x8000_0000u32,
+        (sign_word(h)!=0)==half_sign(h),
+{
+    let b=h as u32;
+    let e=half_exp(h);
+    let f=half_frac(h);
+    let s=sign_word(h);
+    let neg=half_sign(h);
+    assert(e<=31 && f<1024 &&
+        (s==0 || s==0x8000_0000u32) && ((s!=0)==neg)) by (bit_vector)
+        requires
+            b==h as u32,
+            e==((b >> 10u32)&31u32),
+            f==(b&1023u32),
+            s==((b&0x8000u32)<<16u32),
+            neg==(h&0x8000u16!=0);
+}
+
+pub proof fn packed_fields(s: u32,e: u32,f: u32)
+    requires
+        s==0 || s==0x8000_0000u32,
+        e<256,
+        f<0x0080_0000u32,
+    ensures
+        single_sign(pack(s,e,f))==(s!=0),
+        single_exp(pack(s,e,f))==e,
+        single_frac(pack(s,e,f))==f,
+{
+    let b=pack(s,e,f);
+    assert((((b&0x8000_0000u32)!=0)==(s!=0)) &&
+        ((b>>23u32)&255u32)==e && (b&0x007f_ffffu32)==f) by (bit_vector)
+        requires
+            b==(s|(e<<23u32)|f),
+            s==0 || s==0x8000_0000u32, e<256, f<0x0080_0000u32;
+}
+
+pub proof fn highest_bounds(f: u32)
+    requires 0<f<1024,
+    ensures
+        highest(f)<=9,
+        (1u32<<highest(f))<=f<(2u32<<highest(f)),
+{
+    let k=highest(f);
+    assert(k<=9 && (1u32<<k)<=f && f<(2u32<<k)) by (bit_vector)
+        requires
+            0<f<1024,
+            k==(if f>=512 {9u32} else if f>=256 {8u32} else if f>=128 {7u32}
+                else if f>=64 {6u32} else if f>=32 {5u32} else if f>=16 {4u32}
+                else if f>=8 {3u32} else if f>=4 {2u32} else if f>=2 {1u32}
+                else {0u32});
+}
+
+pub proof fn subnormal_fields(f: u32)
+    requires 0<f<1024,
+    ensures
+        103<=sub_exp(f)<=112,
+        sub_frac(f)<0x0080_0000u32,
+        (0x0080_0000u32|sub_frac(f))==(f<<((23-highest(f)) as u32)),
+{
+    highest_bounds(f);
+    let k=highest(f);
+    let shift=(23-k) as u32;
+    let n=f<<shift;
+    let g=sub_frac(f);
+    assert(n>=0x0080_0000u32 && n<0x0100_0000u32) by (bit_vector)
+        requires
+            k<=9, (1u32<<k)<=f, f<(2u32<<k),
+            shift==((23-k) as u32), n==(f<<shift);
+    assert(g<0x0080_0000u32 && (0x0080_0000u32|g)==n) by (bit_vector)
+        requires 0x0080_0000u32<=n<0x0100_0000u32, g==(n&0x007f_ffffu32);
+}
+
+pub proof fn shifted_payload(f: u32)
+    requires f<1024,
+    ensures
+        (f<<13u32)<0x0080_0000u32,
+        ((f<<13u32)>>13u32)==f,
+        ((f<<13u32)!=0)==(f!=0),
+        (((f<<13u32)&0x0040_0000u32)!=0)==((f&0x200u32)!=0),
+{
+    assert((f<<13u32)<0x0080_0000u32 && ((f<<13u32)>>13u32)==f &&
+        (((f<<13u32)!=0)==(f!=0)) &&
+        ((((f<<13u32)&0x0040_0000u32)!=0)==((f&0x200u32)!=0))) by (bit_vector)
+        requires f<1024;
+}
+
+// Exact class, sign and payload projection for all raw u16 encodings.
+pub proof fn widen_fields(h: u16)
+    ensures
+        single_sign(widen_bits(h))==half_sign(h),
+        half_exp(h)==0 && half_frac(h)==0 ==>
+            single_exp(widen_bits(h))==0 && single_frac(widen_bits(h))==0,
+        half_exp(h)==0 && half_frac(h)!=0 ==>
+            single_exp(widen_bits(h))==sub_exp(half_frac(h)) &&
+            single_frac(widen_bits(h))==sub_frac(half_frac(h)) &&
+            103<=single_exp(widen_bits(h))<=112,
+        0<half_exp(h)<31 ==>
+            single_exp(widen_bits(h))==(half_exp(h)+112) as u32 &&
+            single_frac(widen_bits(h))==(half_frac(h)<<13u32),
+        half_exp(h)==31 ==>
+            single_exp(widen_bits(h))==255 &&
+            single_frac(widen_bits(h))==(half_frac(h)<<13u32),
+{
+    half_fields(h);
+    let e=half_exp(h);
+    let f=half_frac(h);
+    let s=sign_word(h);
+    if e==0 {
+        if f==0 {
+            packed_fields(s,0,0);
+        } else {
+            subnormal_fields(f);
+            packed_fields(s,sub_exp(f),sub_frac(f));
+        }
+    } else {
+        shifted_payload(f);
+        if e==31 {
+            packed_fields(s,255,f<<13u32);
+        } else {
+            packed_fields(s,(e+112) as u32,f<<13u32);
+        }
+    }
+}
+
+pub proof fn widen_classes(h: u16)
+    ensures
+        single_sign(widen_bits(h))==half_sign(h),
+        (single_exp(widen_bits(h))==0)==(half_exp(h)==0 && half_frac(h)==0),
+        (single_exp(widen_bits(h))==255)==(half_exp(h)==31),
+        (single_exp(widen_bits(h))==255 && single_frac(widen_bits(h))==0)
+            ==(half_exp(h)==31 && half_frac(h)==0),
+        (single_exp(widen_bits(h))==255 && single_frac(widen_bits(h))!=0)
+            ==(half_exp(h)==31 && half_frac(h)!=0),
+        half_exp(h)==31 ==>
+            (single_frac(widen_bits(h))>>13u32)==half_frac(h) &&
+            ((single_frac(widen_bits(h))&0x0040_0000u32)!=0)==
+                ((half_frac(h)&0x200u32)!=0),
+        half_exp(h)<31 && (half_exp(h)!=0 || half_frac(h)!=0) ==>
+            103<=single_exp(widen_bits(h))<=142,
+{
+    half_fields(h);
+    widen_fields(h);
+    shifted_payload(half_frac(h));
+}
+
+// These are finite-width lemmas about the *unbounded mathematical*
+// magnitudes represented in u64. The strict 2^63 upper bound and shift
+// ranges rule out overflow of the scaled significands.
+pub proof fn normal_magnitude(e: u32,f: u32)
+    requires 1<=e<=30, f<1024,
+    ensures
+        ((1024u64+(f as u64)) as u64) << ((e+22) as u32)
+            == ((0x0080_0000u64+((f<<13u32) as u64)) as u64)
+                << ((((e+112) as u32)-103) as u32),
+        0 < (((1024u64+(f as u64)) as u64) << ((e+22) as u32))
+            < 0x8000_0000_0000_0000u64,
+        23<=e+22<=52,
+        10<=e+9<=39,
+{
+    assert((((1024u64+(f as u64)) as u64) << ((e+22) as u32))
+        == (((0x0080_0000u64+((f<<13u32) as u64)) as u64)
+                << ((((e+112) as u32)-103) as u32)) &&
+        0 < (((1024u64+(f as u64)) as u64) << ((e+22) as u32)) &&
+        (((1024u64+(f as u64)) as u64) << ((e+22) as u32)) < 0x8000_0000_0000_0000u64)
+        by (bit_vector) requires 1<=e<=30, f<1024;
+}
+
+pub proof fn subnormal_magnitude(f: u32)
+    requires 0<f<1024,
+    ensures
+        (f as u64)<<23u32 == ((0x0080_0000u64+(sub_frac(f) as u64)) as u64)
+            << ((sub_exp(f)-103) as u32),
+        0 < ((f as u64)<<23u32) < 0x8000_0000_0000_0000u64,
+{
+    highest_bounds(f);
+    subnormal_fields(f);
+    let k=highest(f);
+    let shift=(23-k) as u32;
+    let g=sub_frac(f);
+    assert((f as u64)<<23u32 ==
+        (((0x0080_0000u64+(g as u64)) as u64)<<k) &&
+        0<((f as u64)<<23u32) &&
+        ((f as u64)<<23u32)<0x8000_0000_0000_0000u64) by (bit_vector)
+        requires
+            0<f<1024, k<=9, shift==((23-k) as u32),
+            (1u32<<k)<=f, f<(2u32<<k),
+            g<0x0080_0000u32, (0x0080_0000u32|g)==(f<<shift);
+    assert((sub_exp(f)-103) as u32==k);
+}
+
+// Sign and exact finite dyadic magnitude agree, including signed zero;
+// infinity and NaN are explicitly outside the finite value relation.
+pub proof fn widen_finite_exact(h: u16)
+    ensures
+        single_sign(widen_bits(h))==half_sign(h),
+        half_scaled(h)==single_scaled(widen_bits(h)),
+        half_exp(h)<31 ==> (match half_scaled(h) {
+            Some(v) => v<0x8000_0000_0000_0000u64 && (v==0)==
+                (half_exp(h)==0 && half_frac(h)==0),
+            None => false,
+        }),
+        half_exp(h)==31 ==> half_scaled(h)==None,
+{
+    half_fields(h);
+    widen_fields(h);
+    widen_classes(h);
+    let e=half_exp(h);
+    let f=half_frac(h);
+    if e==0 {
+        if f==0 {
+            assert(half_scaled(h)==Some(0));
+            assert(single_scaled(widen_bits(h))==Some(0));
+        } else {
+            subnormal_magnitude(f);
+            let m=(f as u64)<<23u32;
+            assert(half_scaled(h)==Some(m));
+            assert(single_scaled(widen_bits(h))==Some(m));
+        }
+    } else if e==31 {
+        assert(half_scaled(h)==None);
+        assert(single_scaled(widen_bits(h))==None);
+    } else {
+        normal_magnitude(e,f);
+        let m=((1024u64+(f as u64)) as u64)<<((e+22) as u32);
+        assert(half_scaled(h)==Some(m));
+        assert(single_scaled(widen_bits(h))==Some(m));
+    }
+}
+
+// Fixed witnesses keep the negative fixture independent of proof-search
+// success on a symbolic input. The assertion-by-compute mode is only a
+// proof tactic, not a trusted assumption or a verification bypass.
+pub proof fn edge_witnesses()
+    ensures
+        widen_bits(0x0000u16)==0x0000_0000u32,
+        widen_bits(0x8000u16)==0x8000_0000u32,
+        widen_bits(0x0001u16)==0x3380_0000u32,
+        widen_bits(0x0003u16)==0x3440_0000u32,
+        widen_bits(0x03ffu16)==0x387f_c000u32,
+        widen_bits(0x0400u16)==0x3880_0000u32,
+        widen_bits(0x3c00u16)==0x3f80_0000u32,
+        widen_bits(0x7bffu16)==0x477f_e000u32,
+        widen_bits(0x7c00u16)==0x7f80_0000u32,
+        widen_bits(0xfc00u16)==0xff80_0000u32,
+        widen_bits(0x7d01u16)==0x7fa0_2000u32,
+        widen_bits(0xfe23u16)==0xffc4_6000u32,
+{
+    assert(widen_bits(0x0000u16)==0x0000_0000u32) by (compute);
+    assert(widen_bits(0x8000u16)==0x8000_0000u32) by (compute);
+    assert(widen_bits(0x0001u16)==0x3380_0000u32) by (compute);
+    assert(widen_bits(0x0003u16)==0x3440_0000u32) by (compute);
+    assert(widen_bits(0x03ffu16)==0x387f_c000u32) by (compute);
+    assert(widen_bits(0x0400u16)==0x3880_0000u32) by (compute);
+    assert(widen_bits(0x3c00u16)==0x3f80_0000u32) by (compute);
+    assert(widen_bits(0x7bffu16)==0x477f_e000u32) by (compute);
+    assert(widen_bits(0x7c00u16)==0x7f80_0000u32) by (compute);
+    assert(widen_bits(0xfc00u16)==0xff80_0000u32) by (compute);
+    assert(widen_bits(0x7d01u16)==0x7fa0_2000u32) by (compute);
+    assert(widen_bits(0xfe23u16)==0xffc4_6000u32) by (compute);
+}
+
+}

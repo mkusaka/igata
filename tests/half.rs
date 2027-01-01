@@ -16,6 +16,43 @@ fn exhaustive_half_conversion() {
     assert_eq!(narrow(65520.0), 0x7c00);
     assert_eq!(narrow(-0.0), 0x8000);
 }
+
+// Exact mathematical grid for nonnegative binary16 code points.
+// 0x7c00 stands for the hypothetical next finite value, 65536, solely
+// to locate the overflow midpoint above the largest finite value.
+fn half_grid_point(code: u16) -> f64 {
+    assert!(code <= 0x7c00);
+    let exponent = i32::from(code >> 10);
+    let fraction = u32::from(code & 0x03ff);
+    if exponent == 0 {
+        f64::from(fraction) * 2f64.powi(-24)
+    } else {
+        f64::from(1024 + fraction) * 2f64.powi(exponent - 25)
+    }
+}
+
+#[test]
+fn every_binary16_midpoint_at_f64_precision() {
+    // Every interval between finite code points, including the finite-
+    // infinity overflow threshold. One representable f64 on either side
+    // rules out double-rounding through narrower intermediate precision.
+    for lo in 0u16..=0x7bff {
+        let hi = lo + 1;
+        let midpoint = (half_grid_point(lo) + half_grid_point(hi)) / 2.0;
+        let bits = midpoint.to_bits();
+        let tie = if lo & 1 == 0 { lo } else { hi };
+        for (candidate, expected) in [(bits - 1, lo), (bits, tie), (bits + 1, hi)] {
+            let value = f64::from_bits(candidate);
+            assert_eq!(narrow(value), expected, "positive midpoint {lo:#06x}");
+            assert_eq!(
+                narrow(-value),
+                expected | 0x8000,
+                "negative midpoint {lo:#06x}"
+            );
+        }
+    }
+}
+
 #[test]
 fn half_guest() {
     let dir = std::env::temp_dir().join(format!("igata-fp16-{}", std::process::id()));

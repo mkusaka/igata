@@ -1,0 +1,248 @@
+//! Independent bit-origin algebra for Wasm i32/i64 rotations.
+//! The baseline shift/mask rotation definitions and concrete mask examples
+//! already exist in wasm_semantics.rs. New scope: every destination bit's
+//! provenance, origin bijection, inverse and composition, not new opcode
+//! coverage or a compiler/optimizer/generated-Rust/fuel proof.
+use vstd::prelude::*;
+
+verus! {
+
+// LSB-indexed mathematical positions; k is already a residue modulo w.
+pub open spec fn left_origin(w: int,i: int,k: int) -> int {
+    if i>=k { i-k } else { w+i-k }
+}
+pub open spec fn right_origin(w: int,i: int,k: int) -> int {
+    if i+k>=w { i+k-w } else { i+k }
+}
+pub open spec fn count_sum(w: int,s: int,t: int) -> int {
+    if s+t>=w { s+t-w } else { s+t }
+}
+
+pub proof fn origins_inverse(w: int,i: int,k: int)
+    requires 0<w, 0<=i<w, 0<=k<w,
+    ensures
+        0<=left_origin(w,i,k)<w,
+        0<=right_origin(w,i,k)<w,
+        right_origin(w,left_origin(w,i,k),k)==i,
+        left_origin(w,right_origin(w,i,k),k)==i,
+{
+    let l=left_origin(w,i,k);
+    let r=right_origin(w,i,k);
+    assert(0<=l<w);
+    assert(0<=r<w);
+    if i>=k {
+        assert(l+k==i);
+        assert(l+k<w);
+    } else {
+        assert(l+k==w+i);
+        assert(l+k>=w);
+    }
+    if i+k>=w {
+        assert(r<k);
+        assert(w+r-k==i);
+    } else {
+        assert(r>=k);
+        assert(r-k==i);
+    }
+}
+pub proof fn origins_compose(w: int,i: int,s: int,t: int)
+    requires 0<w, 0<=i<w, 0<=s<w, 0<=t<w,
+    ensures
+        0<=count_sum(w,s,t)<w,
+        left_origin(w,left_origin(w,i,t),s)==left_origin(w,i,count_sum(w,s,t)),
+        right_origin(w,right_origin(w,i,t),s)==right_origin(w,i,count_sum(w,s,t)),
+{
+    origins_inverse(w,i,t);
+    origins_inverse(w,left_origin(w,i,t),s);
+    origins_inverse(w,right_origin(w,i,t),s);
+    let k=count_sum(w,s,t);
+    assert(0<=k<w);
+    assert(left_origin(w,left_origin(w,i,t),s)==left_origin(w,i,k));
+    assert(right_origin(w,right_origin(w,i,t),s)==right_origin(w,i,k));
+}
+
+pub open spec fn bit32(x: u32,i: int) -> bool {
+    ((x >> (i as u32)) & 1u32)!=0
+}
+pub open spec fn bit64(x: u64,i: int) -> bool {
+    ((x >> (i as u64)) & 1u64)!=0
+}
+pub open spec fn left32_norm(x: u32,s: u32) -> u32 {
+    if s==0 { x } else { (x<<s)|(x>>((32-s as int) as u32)) }
+}
+pub open spec fn right32_norm(x: u32,s: u32) -> u32 {
+    if s==0 { x } else { (x>>s)|(x<<((32-s as int) as u32)) }
+}
+pub open spec fn left64_norm(x: u64,s: u64) -> u64 {
+    if s==0 { x } else { (x<<s)|(x>>((64-s as int) as u64)) }
+}
+pub open spec fn right64_norm(x: u64,s: u64) -> u64 {
+    if s==0 { x } else { (x>>s)|(x<<((64-s as int) as u64)) }
+}
+pub open spec fn projected_rotl32(x: u32,k: u32) -> u32 { left32_norm(x,k&31u32) }
+pub open spec fn projected_rotr32(x: u32,k: u32) -> u32 { right32_norm(x,k&31u32) }
+pub open spec fn projected_rotl64(x: u64,k: u64) -> u64 { left64_norm(x,k&63u64) }
+pub open spec fn projected_rotr64(x: u64,k: u64) -> u64 { right64_norm(x,k&63u64) }
+
+// In each bit-vector assertion, the right side independently selects
+// one source bit by its mathematical residue position. Valid index and
+// normalized shift are explicit; no word-width shift is evaluated.
+pub proof fn left_bit32(x: u32,s: u32,i: u32)
+    requires s<32, i<32,
+    ensures bit32(left32_norm(x,s),i as int)==bit32(x,left_origin(32,i as int,s as int)),
+{
+    assert((((if s==0u32 {x} else {(x<<s)|(x>>((32-s as int) as u32))})>>i)&1u32)
+        == ((x>>(if i>=s {(i-s) as u32} else {(32+i as int-s as int) as u32}))&1u32))
+        by (bit_vector) requires s<32, i<32;
+}
+pub proof fn right_bit32(x: u32,s: u32,i: u32)
+    requires s<32, i<32,
+    ensures bit32(right32_norm(x,s),i as int)==bit32(x,right_origin(32,i as int,s as int)),
+{
+    assert((((if s==0u32 {x} else {(x>>s)|(x<<((32-s as int) as u32))})>>i)&1u32)
+        == ((x>>(if i as int+s as int>=32 {(i as int+s as int-32) as u32}
+                 else {(i as int+s as int) as u32}))&1u32))
+        by (bit_vector) requires s<32, i<32;
+}
+pub proof fn left_bit64(x: u64,s: u64,i: u64)
+    requires s<64, i<64,
+    ensures bit64(left64_norm(x,s),i as int)==bit64(x,left_origin(64,i as int,s as int)),
+{
+    assert((((if s==0u64 {x} else {(x<<s)|(x>>((64-s as int) as u64))})>>i)&1u64)
+        == ((x>>(if i>=s {(i-s) as u64} else {(64+i as int-s as int) as u64}))&1u64))
+        by (bit_vector) requires s<64, i<64;
+}
+pub proof fn right_bit64(x: u64,s: u64,i: u64)
+    requires s<64, i<64,
+    ensures bit64(right64_norm(x,s),i as int)==bit64(x,right_origin(64,i as int,s as int)),
+{
+    assert((((if s==0u64 {x} else {(x>>s)|(x<<((64-s as int) as u64))})>>i)&1u64)
+        == ((x>>(if i as int+s as int>=64 {(i as int+s as int-64) as u64}
+                 else {(i as int+s as int) as u64}))&1u64))
+        by (bit_vector) requires s<64, i<64;
+}
+
+pub proof fn per_bit32(x: u32,k: u32,i: u32)
+    requires i<32,
+    ensures
+        bit32(projected_rotl32(x,k),i as int)==bit32(x,left_origin(32,i as int,(k&31u32) as int)),
+        bit32(projected_rotr32(x,k),i as int)==bit32(x,right_origin(32,i as int,(k&31u32) as int)),
+{
+    assert((k&31u32)<32u32) by (bit_vector);
+    left_bit32(x,k&31u32,i);
+    right_bit32(x,k&31u32,i);
+}
+pub proof fn per_bit64(x: u64,k: u64,i: u64)
+    requires i<64,
+    ensures
+        bit64(projected_rotl64(x,k),i as int)==bit64(x,left_origin(64,i as int,(k&63u64) as int)),
+        bit64(projected_rotr64(x,k),i as int)==bit64(x,right_origin(64,i as int,(k&63u64) as int)),
+{
+    assert((k&63u64)<64u64) by (bit_vector);
+    left_bit64(x,k&63u64,i);
+    right_bit64(x,k&63u64,i);
+}
+
+// Inversion is per-bit for every valid position, rather than an assumed
+// machine-integer extensionality or an actual native optimizer identity.
+pub proof fn inverse_bits32(x: u32,k: u32,i: u32)
+    requires i<32,
+    ensures
+        bit32(projected_rotr32(projected_rotl32(x,k),k),i as int)==bit32(x,i as int),
+        bit32(projected_rotl32(projected_rotr32(x,k),k),i as int)==bit32(x,i as int),
+{
+    let s=(k&31u32) as int;
+    assert((k&31u32)<32u32) by (bit_vector);
+    origins_inverse(32,i as int,s);
+    let l=left_origin(32,i as int,s);
+    let r=right_origin(32,i as int,s);
+    assert((l as u32) as int==l && (r as u32) as int==r);
+    per_bit32(projected_rotl32(x,k),k,i);
+    per_bit32(x,k,r as u32);
+    per_bit32(projected_rotr32(x,k),k,i);
+    per_bit32(x,k,l as u32);
+}
+pub proof fn inverse_bits64(x: u64,k: u64,i: u64)
+    requires i<64,
+    ensures
+        bit64(projected_rotr64(projected_rotl64(x,k),k),i as int)==bit64(x,i as int),
+        bit64(projected_rotl64(projected_rotr64(x,k),k),i as int)==bit64(x,i as int),
+{
+    let s=(k&63u64) as int;
+    assert((k&63u64)<64u64) by (bit_vector);
+    origins_inverse(64,i as int,s);
+    let l=left_origin(64,i as int,s);
+    let r=right_origin(64,i as int,s);
+    assert((l as u64) as int==l && (r as u64) as int==r);
+    per_bit64(projected_rotl64(x,k),k,i);
+    per_bit64(x,k,r as u64);
+    per_bit64(projected_rotr64(x,k),k,i);
+    per_bit64(x,k,l as u64);
+}
+
+pub proof fn compose_bits32(x: u32,a: u32,b: u32,i: u32)
+    requires i<32,
+    ensures
+        bit32(projected_rotl32(projected_rotl32(x,a),b),i as int)
+            ==bit32(left32_norm(x,count_sum(32,(a&31u32) as int,(b&31u32) as int) as u32),i as int),
+        bit32(projected_rotr32(projected_rotr32(x,a),b),i as int)
+            ==bit32(right32_norm(x,count_sum(32,(a&31u32) as int,(b&31u32) as int) as u32),i as int),
+{
+    let s=(a&31u32) as int;
+    let t=(b&31u32) as int;
+    assert((a&31u32)<32u32 && (b&31u32)<32u32) by (bit_vector);
+    origins_compose(32,i as int,s,t);
+    origins_inverse(32,i as int,t);
+    let l=left_origin(32,i as int,t);
+    let r=right_origin(32,i as int,t);
+    let k=count_sum(32,s,t);
+    assert((l as u32) as int==l && (r as u32) as int==r && (k as u32) as int==k);
+    per_bit32(projected_rotl32(x,a),b,i);
+    per_bit32(x,a,l as u32);
+    left_bit32(x,k as u32,i);
+    per_bit32(projected_rotr32(x,a),b,i);
+    per_bit32(x,a,r as u32);
+    right_bit32(x,k as u32,i);
+}
+pub proof fn compose_bits64(x: u64,a: u64,b: u64,i: u64)
+    requires i<64,
+    ensures
+        bit64(projected_rotl64(projected_rotl64(x,a),b),i as int)
+            ==bit64(left64_norm(x,count_sum(64,(a&63u64) as int,(b&63u64) as int) as u64),i as int),
+        bit64(projected_rotr64(projected_rotr64(x,a),b),i as int)
+            ==bit64(right64_norm(x,count_sum(64,(a&63u64) as int,(b&63u64) as int) as u64),i as int),
+{
+    let s=(a&63u64) as int;
+    let t=(b&63u64) as int;
+    assert((a&63u64)<64u64 && (b&63u64)<64u64) by (bit_vector);
+    origins_compose(64,i as int,s,t);
+    origins_inverse(64,i as int,t);
+    let l=left_origin(64,i as int,t);
+    let r=right_origin(64,i as int,t);
+    let k=count_sum(64,s,t);
+    assert((l as u64) as int==l && (r as u64) as int==r && (k as u64) as int==k);
+    per_bit64(projected_rotl64(x,a),b,i);
+    per_bit64(x,a,l as u64);
+    left_bit64(x,k as u64,i);
+    per_bit64(projected_rotr64(x,a),b,i);
+    per_bit64(x,a,r as u64);
+    right_bit64(x,k as u64,i);
+}
+
+pub proof fn boundary_bit_witnesses()
+    ensures
+        bit32(projected_rotl32(1,u32::MAX),31),
+        bit32(projected_rotr32(1,u32::MAX),1),
+        bit64(projected_rotl64(1,32),32),
+        bit64(projected_rotr64(1,32),32),
+        bit64(projected_rotl64(1,u64::MAX),63),
+        bit64(projected_rotr64(1,u64::MAX),1),
+{
+    per_bit32(1,u32::MAX,31);
+    per_bit32(1,u32::MAX,1);
+    per_bit64(1,32,32);
+    per_bit64(1,u64::MAX,63);
+    per_bit64(1,u64::MAX,1);
+}
+
+}

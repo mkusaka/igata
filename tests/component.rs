@@ -143,6 +143,135 @@ fn preview2_wall_clock_writes_the_guest_datetime_record() {
 }
 
 #[test]
+fn preview2_random_bytes_lower_a_guest_owned_list() {
+    let scratch = Scratch::new("random-bytes-input");
+    let input = scratch.0.join("random.wat");
+    std::fs::write(
+        &input,
+        r#"(component
+          (import "wasi:random/random@0.2.3" (instance $random
+            (export "get-random-bytes" (func (param "len" u64) (result (list u8))))))
+          (alias export $random "get-random-bytes" (func $bytes))
+          (core module $heap
+            (memory (export "mem") 1)
+            (global $allocations (mut i32) (i32.const 0))
+            (func (export "allocations") (result i32) global.get $allocations)
+            ;; One fresh test instance per request; only byte-aligned, small
+            ;; nonempty allocations are admitted to this private buffer.
+            (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+              local.get 0 local.get 1 i32.or if unreachable end
+              local.get 2 i32.const 1 i32.ne if unreachable end
+              local.get 3 i32.eqz if unreachable end
+              local.get 3 i32.const 17 i32.gt_u if unreachable end
+              global.get $allocations if unreachable end
+              i32.const 1 global.set $allocations
+              i32.const 256))
+          (core instance $heap (instantiate $heap))
+          (alias core export $heap "mem" (core memory $mem))
+          (alias core export $heap "realloc" (core func $alloc))
+          (core func $get (canon lower (func $bytes) (memory $mem) (realloc $alloc)))
+          (core instance $env (export "mem" (memory $mem)) (export "get" (func $get)))
+          (core module $guest
+            (import "env" "mem" (memory 1))
+            (import "env" "get" (func $get (param i64 i32)))
+            ;; The list descriptor is two memory32 words at [16,24).
+            (data (i32.const 15) "\a1")
+            (data (i32.const 24) "\b2")
+            ;; A guard before the payload and sentinel bytes throughout its
+            ;; maximum span, including the byte after a 17-byte payload.
+            (data (i32.const 255) "\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc\cc")
+            (func (export "capture") (param i64)
+              local.get 0 i32.const 16 call $get)
+            (func (export "saved") (result i32) i32.const 16)
+            (func (export "pointer") (result i32) i32.const 16 i32.load)
+            (func (export "length") (result i32) i32.const 20 i32.load)
+            (func (export "guards") (param i32) (result i32)
+              i32.const 15 i32.load8_u i32.const 161 i32.eq
+              i32.const 24 i32.load8_u i32.const 178 i32.eq i32.and
+              i32.const 255 i32.load8_u i32.const 204 i32.eq i32.and
+              i32.const 256 local.get 0 i32.add i32.load8_u i32.const 204 i32.eq i32.and))
+          (core instance $g (instantiate $guest (with "env" (instance $env))))
+          (func (export "capture") (param "len" u64) (canon lift (core func $g "capture")))
+          (func (export "saved") (result (list u8))
+            (canon lift (core func $g "saved") (memory $mem)))
+          (func (export "pointer") (result u32) (canon lift (core func $g "pointer")))
+          (func (export "length") (result u32) (canon lift (core func $g "length")))
+          (func (export "allocations") (result u32) (canon lift (core func $heap "allocations")))
+          (func (export "guards") (param "len" u32) (result bool)
+            (canon lift (core func $g "guards"))))"#,
+    )
+    .unwrap();
+    run_input(
+        "random-bytes-abi",
+        &input,
+        r#"
+        use igata_guest::{component::Preview2, ComponentValue as V, Instance, Limits, Trap};
+        use std::cell::Cell;
+
+        thread_local! {
+            static CALLS: Cell<usize> = const { Cell::new(0) };
+            static LAST_LEN: Cell<usize> = const { Cell::new(0) };
+        }
+
+        fn main() {
+            // Missing provider is denied even for an empty request.
+            for n in [0, 9] {
+                let mut vm = Instance::new(Preview2::default(), Limits::default()).unwrap();
+                assert_eq!(vm.invoke_component("capture", &[V::Unsigned(n)]), Err(Trap::UnknownImport));
+            }
+
+            // A deterministic test-only provider, never ambient entropy.
+            for n in [0, 1, 7, 8, 9, 17] {
+                CALLS.set(0);
+                LAST_LEN.set(usize::MAX);
+                let mut host = Preview2::default();
+                host.random = Some(|bytes| {
+                    CALLS.set(CALLS.get() + 1);
+                    LAST_LEN.set(bytes.len());
+                    for (i, byte) in bytes.iter_mut().enumerate() {
+                        *byte = ((29 * i + 11) & 255) as u8;
+                    }
+                    true
+                });
+                let mut vm = Instance::new(host, Limits::default()).unwrap();
+                let expected = (0..n).map(|i| ((29 * i + 11) & 255) as u8).collect();
+                assert_eq!(vm.invoke_component("capture", &[V::Unsigned(n)]), Ok(None));
+                assert_eq!(vm.invoke_component("length", &[]), Ok(Some(V::Unsigned(n))));
+                assert_eq!(vm.invoke_component("allocations", &[]), Ok(Some(V::Unsigned(u64::from(n != 0)))));
+                if n != 0 {
+                    assert_eq!(vm.invoke_component("pointer", &[]), Ok(Some(V::Unsigned(256))));
+                }
+                assert_eq!(vm.invoke_component("saved", &[]), Ok(Some(V::Bytes(expected))));
+                assert_eq!(vm.invoke_component("guards", &[V::Unsigned(n)]), Ok(Some(V::Bool(true))));
+                assert_eq!(CALLS.get(), 1);
+                assert_eq!(LAST_LEN.get(), n as usize);
+            }
+
+            CALLS.set(0);
+            let mut host = Preview2::default();
+            host.random = Some(|bytes| {
+                CALLS.set(CALLS.get() + 1);
+                bytes.fill(0xa5);
+                false
+            });
+            let mut vm = Instance::new(host, Limits::default()).unwrap();
+            assert_eq!(vm.invoke_component("capture", &[V::Unsigned(7)]), Err(Trap::UnknownImport));
+            assert_eq!(CALLS.get(), 1);
+
+            // The built-in host rejects this size before allocation or callback.
+            let mut host = Preview2::default();
+            host.random = Some(|_| panic!("over-limit random request reached provider"));
+            let mut vm = Instance::new(host, Limits::default()).unwrap();
+            assert_eq!(
+                vm.invoke_component("capture", &[V::Unsigned((16 << 20) + 1)]),
+                Err(Trap::ResourceLimitExceeded)
+            );
+        }
+        "#,
+    );
+}
+
+#[test]
 fn component_cli_lifts_string() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
         .args(["component", "tests/guests/component.wat", "utf16", "aπ𐐀"])

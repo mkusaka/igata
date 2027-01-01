@@ -1,0 +1,322 @@
+//! Pure unsigned saturating lane projection for the 128-bit flexible-vector
+//! i32/i64 fallback. Source: src/flex.rs @4dbfedda, L97-L101, L169-L175,
+//! L201, L230-L240, L258-L285, and src/vector.in L2-L4. The source emits
+//! unsigned Rust saturating_add/sub; the branch equations below project
+//! those mathematical operation contracts, not the native executable
+//! implementation of Rust's methods. Unrolled fixed lanes model packing
+//! only, not actual generated Rust, compiler validation/selection or fuel.
+use vstd::prelude::*;
+
+verus! {
+
+// Independent specification in mathematical integers. No machine wrap.
+pub open spec fn add_ref(a:int,b:int,maximum:int) -> int {
+    if a+b < maximum { a+b } else { maximum }
+}
+pub open spec fn sub_ref(a:int,b:int) -> int {
+    if a>b { a-b } else { 0 }
+}
+
+pub open spec fn combine(lo:u64,hi:u64) -> u128 {
+    (lo as u128) | ((hi as u128)<<64u32)
+}
+pub proof fn combine_split(lo:u64,hi:u64,v:u128)
+    ensures
+        combine(lo,hi) as u64 == lo,
+        (combine(lo,hi)>>64u32) as u64 == hi,
+        combine(v as u64,(v>>64u32) as u64) == v,
+{
+    assert((((lo as u128)|((hi as u128)<<64u32)) as u64)==lo) by(bit_vector);
+    assert(((((lo as u128)|((hi as u128)<<64u32))>>64u32) as u64)==hi) by(bit_vector);
+    assert(((v as u64 as u128)|(((v>>64u32) as u64 as u128)<<64u32))==v) by(bit_vector);
+}
+
+
+// Source's unsigned u32 operations, with explicit pre-overflow guard.
+// Widened sums are mathematical here; no assertion about the Rust
+// implementation of saturating_add/sub is used as an axiom.
+pub open spec fn sat_add32(a:u32,b:u32) -> u32 {
+    if a as int > 4294967295 - b as int { u32::MAX } else { (a as int + b as int) as u32 }
+}
+pub open spec fn sat_sub32(a:u32,b:u32) -> u32 {
+    if a<b { 0 } else { (a as int - b as int) as u32 }
+}
+pub proof fn sat_lane32(a:u32,b:u32)
+    ensures
+        sat_add32(a,b) as int == add_ref(a as int,b as int,4294967295),
+        sat_sub32(a,b) as int == sub_ref(a as int,b as int),
+        sat_add32(a,b) >= a,
+        sat_add32(a,b) >= b,
+        sat_sub32(a,b) <= a,
+        (a as int + b as int >= 4294967295) ==> sat_add32(a,b)==u32::MAX,
+        a<=b ==> sat_sub32(a,b)==0,
+{
+    if a as int > 4294967295 - b as int {
+        assert(a as int+b as int>4294967295);
+    } else {
+        assert(0<=a as int+b as int<=4294967295);
+    }
+    if a>=b {
+        assert(0<=a as int-b as int<=4294967295);
+    }
+}
+
+pub open spec fn lane32_0(v:u128) -> u32 { (v>>0u32) as u32 }
+pub open spec fn digit32_0(v:u128) -> int { ((v as int)/1)%4294967296 }
+pub open spec fn lane32_1(v:u128) -> u32 { (v>>32u32) as u32 }
+pub open spec fn digit32_1(v:u128) -> int { ((v as int)/4294967296)%4294967296 }
+pub open spec fn lane32_2(v:u128) -> u32 { (v>>64u32) as u32 }
+pub open spec fn digit32_2(v:u128) -> int { ((v as int)/18446744073709551616)%4294967296 }
+pub open spec fn lane32_3(v:u128) -> u32 { (v>>96u32) as u32 }
+pub open spec fn digit32_3(v:u128) -> int { ((v as int)/79228162514264337593543950336)%4294967296 }
+
+pub proof fn digit_bridge32(v:u128)
+    ensures
+        lane32_0(v) as int == digit32_0(v),
+        lane32_1(v) as int == digit32_1(v),
+        lane32_2(v) as int == digit32_2(v),
+        lane32_3(v) as int == digit32_3(v),
+{
+    assert(((((v>>0u32) as u32) as u128))==((v/1u128)%4294967296u128)) by(bit_vector);
+    assert(((v as int)/1)==((v/1u128) as int));
+    assert((((v/1u128) as int)%4294967296)==(((v/1u128)%4294967296u128) as int));
+    assert(((((v>>32u32) as u32) as u128))==((v/4294967296u128)%4294967296u128)) by(bit_vector);
+    assert(((v as int)/4294967296)==((v/4294967296u128) as int));
+    assert((((v/4294967296u128) as int)%4294967296)==(((v/4294967296u128)%4294967296u128) as int));
+    assert(((((v>>64u32) as u32) as u128))==((v/18446744073709551616u128)%4294967296u128)) by(bit_vector);
+    assert(((v as int)/18446744073709551616)==((v/18446744073709551616u128) as int));
+    assert((((v/18446744073709551616u128) as int)%4294967296)==(((v/18446744073709551616u128)%4294967296u128) as int));
+    assert(((((v>>96u32) as u32) as u128))==((v/79228162514264337593543950336u128)%4294967296u128)) by(bit_vector);
+    assert(((v as int)/79228162514264337593543950336)==((v/79228162514264337593543950336u128) as int));
+    assert((((v/79228162514264337593543950336u128) as int)%4294967296)==(((v/79228162514264337593543950336u128)%4294967296u128) as int));
+}
+
+pub open spec fn pack32(a0:u32,a1:u32,a2:u32,a3:u32) -> u128 {
+    ((a0 as u128)<<0u32) | ((a1 as u128)<<32u32) | ((a2 as u128)<<64u32) | ((a3 as u128)<<96u32)
+}
+pub proof fn pack_readback32(a0:u32,a1:u32,a2:u32,a3:u32)
+    ensures
+        lane32_0(pack32(a0,a1,a2,a3))==a0,
+        digit32_0(pack32(a0,a1,a2,a3))==a0 as int,
+        lane32_1(pack32(a0,a1,a2,a3))==a1,
+        digit32_1(pack32(a0,a1,a2,a3))==a1 as int,
+        lane32_2(pack32(a0,a1,a2,a3))==a2,
+        digit32_2(pack32(a0,a1,a2,a3))==a2 as int,
+        lane32_3(pack32(a0,a1,a2,a3))==a3,
+        digit32_3(pack32(a0,a1,a2,a3))==a3 as int,
+{
+    assert((((((a0 as u128)<<0u32) | ((a1 as u128)<<32u32) | ((a2 as u128)<<64u32) | ((a3 as u128)<<96u32))>>0u32) as u32)==a0) by(bit_vector);
+    assert((((((a0 as u128)<<0u32) | ((a1 as u128)<<32u32) | ((a2 as u128)<<64u32) | ((a3 as u128)<<96u32))>>32u32) as u32)==a1) by(bit_vector);
+    assert((((((a0 as u128)<<0u32) | ((a1 as u128)<<32u32) | ((a2 as u128)<<64u32) | ((a3 as u128)<<96u32))>>64u32) as u32)==a2) by(bit_vector);
+    assert((((((a0 as u128)<<0u32) | ((a1 as u128)<<32u32) | ((a2 as u128)<<64u32) | ((a3 as u128)<<96u32))>>96u32) as u32)==a3) by(bit_vector);
+    digit_bridge32(pack32(a0,a1,a2,a3));
+}
+pub proof fn pack_reconstruction32(v:u128)
+    ensures pack32(lane32_0(v),lane32_1(v),lane32_2(v),lane32_3(v))==v,
+{
+    assert((((((v>>0u32) as u32) as u128)<<0u32) | ((((v>>32u32) as u32) as u128)<<32u32) | ((((v>>64u32) as u32) as u128)<<64u32) | ((((v>>96u32) as u32) as u128)<<96u32))==v) by(bit_vector);
+}
+
+pub open spec fn packed_add32(a:u128,b:u128) -> u128 {
+    pack32(sat_add32(lane32_0(a),lane32_0(b)),
+        sat_add32(lane32_1(a),lane32_1(b)),
+        sat_add32(lane32_2(a),lane32_2(b)),
+        sat_add32(lane32_3(a),lane32_3(b)))
+}
+
+pub open spec fn packed_sub32(a:u128,b:u128) -> u128 {
+    pack32(sat_sub32(lane32_0(a),lane32_0(b)),
+        sat_sub32(lane32_1(a),lane32_1(b)),
+        sat_sub32(lane32_2(a),lane32_2(b)),
+        sat_sub32(lane32_3(a),lane32_3(b)))
+}
+
+pub proof fn packed_math32(a:u128,b:u128)
+    ensures
+        digit32_0(packed_add32(a,b))==add_ref(digit32_0(a),digit32_0(b),4294967295),
+        digit32_1(packed_add32(a,b))==add_ref(digit32_1(a),digit32_1(b),4294967295),
+        digit32_2(packed_add32(a,b))==add_ref(digit32_2(a),digit32_2(b),4294967295),
+        digit32_3(packed_add32(a,b))==add_ref(digit32_3(a),digit32_3(b),4294967295),
+        digit32_0(packed_sub32(a,b))==sub_ref(digit32_0(a),digit32_0(b)),
+        digit32_1(packed_sub32(a,b))==sub_ref(digit32_1(a),digit32_1(b)),
+        digit32_2(packed_sub32(a,b))==sub_ref(digit32_2(a),digit32_2(b)),
+        digit32_3(packed_sub32(a,b))==sub_ref(digit32_3(a),digit32_3(b)),
+{
+    digit_bridge32(a);
+    digit_bridge32(b);
+    sat_lane32(lane32_0(a),lane32_0(b));
+    sat_lane32(lane32_1(a),lane32_1(b));
+    sat_lane32(lane32_2(a),lane32_2(b));
+    sat_lane32(lane32_3(a),lane32_3(b));
+    pack_readback32(sat_add32(lane32_0(a),lane32_0(b)),
+        sat_add32(lane32_1(a),lane32_1(b)),
+        sat_add32(lane32_2(a),lane32_2(b)),
+        sat_add32(lane32_3(a),lane32_3(b)));
+    pack_readback32(sat_sub32(lane32_0(a),lane32_0(b)),
+        sat_sub32(lane32_1(a),lane32_1(b)),
+        sat_sub32(lane32_2(a),lane32_2(b)),
+        sat_sub32(lane32_3(a),lane32_3(b)));
+}
+
+// Exact lane noninterference: changing other lanes of either input
+// cannot change this output lane. Both operations are covered.
+pub proof fn lane_frame32(a:u128,b:u128,aa:u128,bb:u128)
+    ensures
+        (digit32_0(a)==digit32_0(aa) && digit32_0(b)==digit32_0(bb)) ==>
+            digit32_0(packed_add32(a,b))==digit32_0(packed_add32(aa,bb)),
+        (digit32_0(a)==digit32_0(aa) && digit32_0(b)==digit32_0(bb)) ==>
+            digit32_0(packed_sub32(a,b))==digit32_0(packed_sub32(aa,bb)),
+        (digit32_1(a)==digit32_1(aa) && digit32_1(b)==digit32_1(bb)) ==>
+            digit32_1(packed_add32(a,b))==digit32_1(packed_add32(aa,bb)),
+        (digit32_1(a)==digit32_1(aa) && digit32_1(b)==digit32_1(bb)) ==>
+            digit32_1(packed_sub32(a,b))==digit32_1(packed_sub32(aa,bb)),
+        (digit32_2(a)==digit32_2(aa) && digit32_2(b)==digit32_2(bb)) ==>
+            digit32_2(packed_add32(a,b))==digit32_2(packed_add32(aa,bb)),
+        (digit32_2(a)==digit32_2(aa) && digit32_2(b)==digit32_2(bb)) ==>
+            digit32_2(packed_sub32(a,b))==digit32_2(packed_sub32(aa,bb)),
+        (digit32_3(a)==digit32_3(aa) && digit32_3(b)==digit32_3(bb)) ==>
+            digit32_3(packed_add32(a,b))==digit32_3(packed_add32(aa,bb)),
+        (digit32_3(a)==digit32_3(aa) && digit32_3(b)==digit32_3(bb)) ==>
+            digit32_3(packed_sub32(a,b))==digit32_3(packed_sub32(aa,bb)),
+{
+    packed_math32(a,b);
+    packed_math32(aa,bb);
+}
+
+
+// Source's unsigned u64 operations, with explicit pre-overflow guard.
+// Widened sums are mathematical here; no assertion about the Rust
+// implementation of saturating_add/sub is used as an axiom.
+pub open spec fn sat_add64(a:u64,b:u64) -> u64 {
+    if a as int > 18446744073709551615 - b as int { u64::MAX } else { (a as int + b as int) as u64 }
+}
+pub open spec fn sat_sub64(a:u64,b:u64) -> u64 {
+    if a<b { 0 } else { (a as int - b as int) as u64 }
+}
+pub proof fn sat_lane64(a:u64,b:u64)
+    ensures
+        sat_add64(a,b) as int == add_ref(a as int,b as int,18446744073709551615),
+        sat_sub64(a,b) as int == sub_ref(a as int,b as int),
+        sat_add64(a,b) >= a,
+        sat_add64(a,b) >= b,
+        sat_sub64(a,b) <= a,
+        (a as int + b as int >= 18446744073709551615) ==> sat_add64(a,b)==u64::MAX,
+        a<=b ==> sat_sub64(a,b)==0,
+{
+    if a as int > 18446744073709551615 - b as int {
+        assert(a as int+b as int>18446744073709551615);
+    } else {
+        assert(0<=a as int+b as int<=18446744073709551615);
+    }
+    if a>=b {
+        assert(0<=a as int-b as int<=18446744073709551615);
+    }
+}
+
+pub open spec fn lane64_0(v:u128) -> u64 { (v>>0u32) as u64 }
+pub open spec fn digit64_0(v:u128) -> int { ((v as int)/1)%18446744073709551616 }
+pub open spec fn lane64_1(v:u128) -> u64 { (v>>64u32) as u64 }
+pub open spec fn digit64_1(v:u128) -> int { ((v as int)/18446744073709551616)%18446744073709551616 }
+
+pub proof fn digit_bridge64(v:u128)
+    ensures
+        lane64_0(v) as int == digit64_0(v),
+        lane64_1(v) as int == digit64_1(v),
+{
+    assert(((((v>>0u32) as u64) as u128))==((v/1u128)%18446744073709551616u128)) by(bit_vector);
+    assert(((v as int)/1)==((v/1u128) as int));
+    assert((((v/1u128) as int)%18446744073709551616)==(((v/1u128)%18446744073709551616u128) as int));
+    assert(((((v>>64u32) as u64) as u128))==((v/18446744073709551616u128)%18446744073709551616u128)) by(bit_vector);
+    assert(((v as int)/18446744073709551616)==((v/18446744073709551616u128) as int));
+    assert((((v/18446744073709551616u128) as int)%18446744073709551616)==(((v/18446744073709551616u128)%18446744073709551616u128) as int));
+}
+
+pub open spec fn pack64(a0:u64,a1:u64) -> u128 {
+    ((a0 as u128)<<0u32) | ((a1 as u128)<<64u32)
+}
+pub proof fn pack_readback64(a0:u64,a1:u64)
+    ensures
+        lane64_0(pack64(a0,a1))==a0,
+        digit64_0(pack64(a0,a1))==a0 as int,
+        lane64_1(pack64(a0,a1))==a1,
+        digit64_1(pack64(a0,a1))==a1 as int,
+{
+    assert((((((a0 as u128)<<0u32) | ((a1 as u128)<<64u32))>>0u32) as u64)==a0) by(bit_vector);
+    assert((((((a0 as u128)<<0u32) | ((a1 as u128)<<64u32))>>64u32) as u64)==a1) by(bit_vector);
+    digit_bridge64(pack64(a0,a1));
+}
+pub proof fn pack_reconstruction64(v:u128)
+    ensures pack64(lane64_0(v),lane64_1(v))==v,
+{
+    assert((((((v>>0u32) as u64) as u128)<<0u32) | ((((v>>64u32) as u64) as u128)<<64u32))==v) by(bit_vector);
+}
+
+pub open spec fn packed_add64(a:u128,b:u128) -> u128 {
+    pack64(sat_add64(lane64_0(a),lane64_0(b)),
+        sat_add64(lane64_1(a),lane64_1(b)))
+}
+
+pub open spec fn packed_sub64(a:u128,b:u128) -> u128 {
+    pack64(sat_sub64(lane64_0(a),lane64_0(b)),
+        sat_sub64(lane64_1(a),lane64_1(b)))
+}
+
+pub proof fn packed_math64(a:u128,b:u128)
+    ensures
+        digit64_0(packed_add64(a,b))==add_ref(digit64_0(a),digit64_0(b),18446744073709551615),
+        digit64_1(packed_add64(a,b))==add_ref(digit64_1(a),digit64_1(b),18446744073709551615),
+        digit64_0(packed_sub64(a,b))==sub_ref(digit64_0(a),digit64_0(b)),
+        digit64_1(packed_sub64(a,b))==sub_ref(digit64_1(a),digit64_1(b)),
+{
+    digit_bridge64(a);
+    digit_bridge64(b);
+    sat_lane64(lane64_0(a),lane64_0(b));
+    sat_lane64(lane64_1(a),lane64_1(b));
+    pack_readback64(sat_add64(lane64_0(a),lane64_0(b)),
+        sat_add64(lane64_1(a),lane64_1(b)));
+    pack_readback64(sat_sub64(lane64_0(a),lane64_0(b)),
+        sat_sub64(lane64_1(a),lane64_1(b)));
+}
+
+// Exact lane noninterference: changing other lanes of either input
+// cannot change this output lane. Both operations are covered.
+pub proof fn lane_frame64(a:u128,b:u128,aa:u128,bb:u128)
+    ensures
+        (digit64_0(a)==digit64_0(aa) && digit64_0(b)==digit64_0(bb)) ==>
+            digit64_0(packed_add64(a,b))==digit64_0(packed_add64(aa,bb)),
+        (digit64_0(a)==digit64_0(aa) && digit64_0(b)==digit64_0(bb)) ==>
+            digit64_0(packed_sub64(a,b))==digit64_0(packed_sub64(aa,bb)),
+        (digit64_1(a)==digit64_1(aa) && digit64_1(b)==digit64_1(bb)) ==>
+            digit64_1(packed_add64(a,b))==digit64_1(packed_add64(aa,bb)),
+        (digit64_1(a)==digit64_1(aa) && digit64_1(b)==digit64_1(bb)) ==>
+            digit64_1(packed_sub64(a,b))==digit64_1(packed_sub64(aa,bb)),
+{
+    packed_math64(a,b);
+    packed_math64(aa,bb);
+}
+
+
+pub proof fn boundary_witnesses()
+    ensures
+        sat_add32(u32::MAX,1)==u32::MAX,
+        sat_add64(u64::MAX,1)==u64::MAX,
+        sat_add32(2147483647,1)==2147483648,
+        sat_sub32(0,1)==0,
+        sat_sub64(0,1)==0,
+        sat_sub64(3,1)==2,
+        sat_sub64(9,2)==7,
+        lane64_0(packed_sub64(pack64(3,9),pack64(1,2)))==2,
+        lane64_1(packed_sub64(pack64(3,9),pack64(1,2)))==7,
+{
+    sat_lane32(u32::MAX,1);
+    sat_lane64(u64::MAX,1);
+    sat_lane32(2147483647,1);
+    sat_lane32(0,1);
+    sat_lane64(0,1);
+    sat_lane64(3,1);
+    sat_lane64(9,2);
+    pack_readback64(3,9);
+    pack_readback64(1,2);
+    pack_readback64(2,7);
+}
+}

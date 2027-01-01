@@ -1,0 +1,45 @@
+//! Intended false postconditions for the pure widen projection.
+//! This is not a mutation of native compiler/runtime code.
+#[path = "fp16_widen_projection.rs"]
+pub mod fp16_widen_projection;
+use fp16_widen_projection::*;
+use vstd::prelude::*;
+
+verus! {
+
+pub proof fn reject_lost_negative_zero()
+    ensures
+            widen_bits(0x8000u16)==0x0000_0000u32,
+{
+    edge_witnesses();
+}
+
+pub proof fn reject_subnormal_as_f32_subnormal()
+    ensures
+            widen_bits(0x0001u16)==0x0000_2000u32,
+{
+    edge_witnesses();
+}
+
+pub proof fn reject_normal_bias_plus_one()
+    ensures
+            widen_bits(0x3c00u16)==0x4000_0000u32,
+{
+    edge_witnesses();
+}
+
+pub proof fn reject_quieted_signaling_payload()
+    ensures
+            widen_bits(0x7d01u16)==0x7fe0_2000u32,
+{
+    edge_witnesses();
+}
+
+pub proof fn reject_infinity_as_finite_max()
+    ensures
+            widen_bits(0xfc00u16)==0xc77f_e000u32,
+{
+    edge_witnesses();
+}
+
+}
