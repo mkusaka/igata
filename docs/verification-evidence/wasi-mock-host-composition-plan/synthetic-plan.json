@@ -1,0 +1,13 @@
+{
+  "status": "source_only_expected_controls_not_executed",
+  "expected": {
+    "synthetic_accepts": 4,
+    "synthetic_refusals": 26,
+    "actual_calls": 0,
+    "compiler_invocations": 0,
+    "guard_accepts": 1,
+    "guard_refusals": 14,
+    "driver_accepts": 1,
+    "driver_refusals": 6
+  }
+}

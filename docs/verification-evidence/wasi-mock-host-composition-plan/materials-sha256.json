@@ -1,0 +1,13 @@
+{
+  "README.md": "0f6c11126153463a3d3d1b19cec5f910d4118829dd7c85a26caac37cfa50f88c",
+  "consumer-main.rs.in": "adb22eac4a7278baa7493ce4c548a2a180eb407b37550296a6d36e102e43355f",
+  "contract.py": "1864872a29704d01e7c0138684ebea006e05fc5a90a332247df51c0f12e54234",
+  "guard.py": "5d559a92cdc6b2df7ff8dffd8087f7aedd3c23b57b51e62691a60c7f589c59ac",
+  "material-core.json": "c93dbb1bf59955924f4ec89b96033cdbbfa065e5397808de541bd28186385e7b",
+  "mock-host.wat": "df7b668475476171bff957191c8e4e0c0d834f2d21727715a3f2817ed4e41fa8",
+  "run.py": "c7a83dc25667522b86c22ebf02f8feb5259f357a66f213033ad038e2ba0fceea",
+  "source-pins.json": "bfe70505b1f7047071595deccef2abe6e1eb93e6fb332966217dc08250b5d2f6",
+  "source-review.json": "8ab221b7ab3e15b1712dd3d86ed7409ce9369a40db5a757a624fea5ca67e535c",
+  "synthetic-plan.json": "09632c8397ff81fa95913ff7e28ce76da31a3a3e6a2dc28a6ed8041ae8c1bcfc",
+  "workflow.yml": "b48a28b125ebb437aa47a29238de69a9b8e3bcbd0d9bb0436bf97bf795085e68"
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "path": "src/driver.in",
+    "sha256": "84d39906e73601a86b33c05fdfbfdfc9b4baed5b1045f76327dd138f82885c57",
+    "bytes": 11343
+  },
+  {
+    "path": "src/runtime.rs",
+    "sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "bytes": 46459
+  },
+  {
+    "path": "src/wasi.rs",
+    "sha256": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653",
+    "bytes": 36224
+  },
+  {
+    "path": "tests/wasi.rs",
+    "sha256": "aaf1ef4c59da4afa2537ecda44d2939b1f9b12bf866cb8272bcff42a31c11d6d",
+    "bytes": 21331
+  },
+  {
+    "path": "src/lower.rs",
+    "sha256": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+    "bytes": 62848
+  },
+  {
+    "path": "src/lib.rs",
+    "sha256": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    "bytes": 71285
+  },
+  {
+    "path": "src/core_import.in",
+    "sha256": "5f45a057493d03db13f2de7e009f5cc16fc25ce2ced7d07394217d2f5219a5de",
+    "bytes": 736
+  },
+  {
+    "path": "src/threads.rs",
+    "sha256": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
+    "bytes": 24089
+  },
+  {
+    "path": "Cargo.lock",
+    "sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "bytes": 9568
+  },
+  {
+    "path": "Cargo.toml",
+    "sha256": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+    "bytes": 957
+  },
+  {
+    "path": ".cargo/config.toml",
+    "sha256": "00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3",
+    "bytes": 106
+  },
+  {
+    "path": "src/main.rs",
+    "sha256": "cda7cd0dd9e4f542f0a33ff8c450de818a6b4c8fb7e7fcf4f48a174081a4acf8",
+    "bytes": 10340
+  }
+]

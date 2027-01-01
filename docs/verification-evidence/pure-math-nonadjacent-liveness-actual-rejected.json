@@ -1,0 +1,370 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_rejected_new_nonadjacent_mathematical_candidate",
+  "run_id": 53069531420,
+  "job_id": 164333534930,
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53069531420",
+  "head": "af688a86bf068228ca3f8f67964dd4960b46beb182f14a1a9104a70a493ab04d",
+  "tree": "d5463ef4caab5bd38347c22689986a6545e3515436105549ca8eaffc3c632f18",
+  "provider": {
+    "run_id": 53069531420,
+    "job_id": 164333534930,
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [
+      {
+        "number": 1,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 2,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 3,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 4,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 5,
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "number": 6,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 11,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 12,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 13,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "material_manifest_sha256": "91eafae82702dfb49a377e32469729de2e69369ddc100c7a58225842ecd416ec",
+  "candidate_sources": [
+    {
+      "path": "verification/wasm_nonadjacent_liveness.rs",
+      "bytes": 19564,
+      "sha256": "dbd3a97068b97f3dd4af2c82f4970c090576164f1dbc0fc872af918384a6e476"
+    },
+    {
+      "path": "verification/wasm_nonadjacent_liveness_negative.rs",
+      "bytes": 2109,
+      "sha256": "123b61ad10fac5540255d5cf1ef4efb1651a7aa0836308ee806893082e383b6d"
+    }
+  ],
+  "dependencies": {
+    "verification/wasm_store_windows.rs": "a8c9db25e57792f52044a345319c573770f500af42240bf5f4808603d23a1173",
+    "verification/wasm_copy_elision.rs": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+    "verification/wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "expected": {
+    "positive_verified": 188,
+    "negative_errors": 9
+  },
+  "local_mock_executed": false,
+  "actual_hosted_preflight_passed": true,
+  "decoded_job_log_bytes": 39234,
+  "decoded_job_log_sha256": "7d6ebf5ce8918bc20deafd1c240fb04136eb8c3d05c774e640a09c0c63b0c416",
+  "official_compact_records": [
+    {
+      "tag": "IGATA_PURE_MATH_PREFLIGHT",
+      "object": {
+        "baseline": "40188ea786f2df859e7875f61e9c45b3e81795a537f9212b0dc7fcb2490a8c23",
+        "candidate_ids": [
+          "nonadjacent-old-local-liveness"
+        ],
+        "material_manifest_sha256": "91eafae82702dfb49a377e32469729de2e69369ddc100c7a58225842ecd416ec",
+        "synthetic": {
+          "accepted_proof_results": 0,
+          "accepted_synthetic_cases": 3,
+          "diagnostic_controls": 14,
+          "guard_accepts": 1,
+          "guard_refusals": 12,
+          "note_telemetry_controls": 18,
+          "ordinary_invocations": 0,
+          "rejected_adverse_controls": 27,
+          "solver_invocations": 0,
+          "version_exact_accepts": 1,
+          "version_exact_refusals": 8
+        },
+        "tree": "5f14c25864a75c22eff4e6760962a87ff770c86deca324f427cff83586b2c2c0"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_SETUP_STEP",
+      "object": {
+        "exit": 0,
+        "raw_bytes": 325,
+        "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+        "stage": "rustup"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_SETUP_STEP",
+      "object": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "download"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_SETUP_STEP",
+      "object": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "extract"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_SETUP_STEP",
+      "object": {
+        "exit": 0,
+        "raw_bytes": 183,
+        "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+        "stage": "version"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_STAGE",
+      "object": {
+        "accepted": false,
+        "exit": 1,
+        "id": "nonadjacent-old-local-liveness",
+        "mode": "positive",
+        "raw_bytes": 5451,
+        "raw_sha256": "239108792dc5c6b9b2521710482ce0605adc725b1f418ea2081b28798ecc0bf0",
+        "reason": "warning_limit_or_recommendation"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_DIAGNOSTIC",
+      "object": {
+        "bytes": 5451,
+        "category_counts": {
+          "assertion": 2,
+          "automatic_trigger_note": 2,
+          "other_note": 14,
+          "resource_limit": 1
+        },
+        "id": "nonadjacent-old-local-liveness",
+        "location_rows_omitted": 0,
+        "locations": [
+          {
+            "category": "assertion",
+            "column": 12,
+            "count": 1,
+            "line": 327,
+            "source_id": "candidate/nonadjacent-old-local-liveness/wasm_nonadjacent_liveness.rs"
+          },
+          {
+            "category": "assertion",
+            "column": 12,
+            "count": 1,
+            "line": 379,
+            "source_id": "candidate/nonadjacent-old-local-liveness/wasm_nonadjacent_liveness.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2688,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 1,
+            "count": 3,
+            "line": 307,
+            "source_id": "candidate/nonadjacent-old-local-liveness/wasm_nonadjacent_liveness.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 1,
+            "count": 2,
+            "line": 366,
+            "source_id": "candidate/nonadjacent-old-local-liveness/wasm_nonadjacent_liveness.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 7,
+            "count": 2,
+            "line": 1339,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 7,
+            "count": 2,
+            "line": 1391,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2689,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2779,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 1,
+            "count": 2,
+            "line": 85,
+            "source_id": "verification/wasm_store_windows.rs"
+          },
+          {
+            "category": "resource_limit",
+            "column": 1,
+            "count": 1,
+            "line": 307,
+            "source_id": "candidate/nonadjacent-old-local-liveness/wasm_nonadjacent_liveness.rs"
+          }
+        ],
+        "long_lines_skipped": 0,
+        "mode": "positive",
+        "parse_state": "parsed_diagnostic_only",
+        "reported_summary": [
+          186,
+          2
+        ],
+        "secondary_or_unattributed_locations": 0,
+        "sha256": "239108792dc5c6b9b2521710482ce0605adc725b1f418ea2081b28798ecc0bf0",
+        "status": "failed_strict_gate_diagnostic_only",
+        "terminal_error_count": 3,
+        "unlocated_counts": {}
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_NOTE_TELEMETRY",
+      "object": {
+        "accepted_proof_results": 0,
+        "bytes": 5451,
+        "id": "nonadjacent-old-local-liveness",
+        "mode": "positive",
+        "original_regex": {
+          "original_combined_match": true,
+          "recommendation_colon_prefix": false,
+          "rlimit_anywhere": true,
+          "warning_prefix": false
+        },
+        "parse_state": "unaligned_footer",
+        "raw_sha256": "239108792dc5c6b9b2521710482ce0605adc725b1f418ea2081b28798ecc0bf0",
+        "status": "not_verified_diagnostic_only"
+      }
+    },
+    {
+      "tag": "IGATA_PURE_MATH_COMPLETE",
+      "object": {
+        "accepted_cases": {
+          "nonadjacent-old-local-liveness": false
+        },
+        "baseline": "40188ea786f2df859e7875f61e9c45b3e81795a537f9212b0dc7fcb2490a8c23",
+        "candidate_adopted": false,
+        "complete": false,
+        "guard": {
+          "minimum_free": 90202976256,
+          "minimum_ram": 15100788736,
+          "oom_final": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6625,
+            "system_oom_kill": 0
+          },
+          "oom_initial": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6625,
+            "system_oom_kill": 0
+          },
+          "peak_growth": 827035648
+        },
+        "setup": [
+          {
+            "exit": 0,
+            "raw_bytes": 325,
+            "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+            "stage": "rustup"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "download"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "extract"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 183,
+            "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+            "stage": "version"
+          }
+        ],
+        "status": "pure_math_batch_incomplete",
+        "tools": {
+          "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+          "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+          "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea",
+          "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+          "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+          "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765"
+        },
+        "tree": "5f14c25864a75c22eff4e6760962a87ff770c86deca324f427cff83586b2c2c0"
+      }
+    }
+  ],
+  "raw_verifier_log_accessed": false,
+  "artifact_payload_accessed": false,
+  "negative_executed": false,
+  "accepted_proof": false,
+  "interpretation": "The strict positive child failed (186 verified, 2 reported errors; footer 3 and one resource-limit category, two candidate assertion locations). Original rlimit-anywhere regex is true; warning-prefix and recommendation-colon-prefix are false. Unaligned footer withheld whole-note canonical comparison; no historical note equivalence or exact raw message inferred. No negative child, no accepted proof, no gate waiver, no claimed actual source/compiler/native refinement and no automatic retry."
+}

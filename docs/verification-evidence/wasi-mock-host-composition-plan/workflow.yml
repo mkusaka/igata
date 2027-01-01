@@ -1,0 +1,47 @@
+name: Isolated benign WASI mock-host composition
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/wasi-mock-host-composition.yml']
+permissions:
+  contents: read
+concurrency:
+  group: wasi-mock-host-composition-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ordinary:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONOPTIMIZE: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: af688a86bf068228ca3f8f67964dd4960b46beb182f14a1a9104a70a493ab04d
+          path: pinned-base
+          persist-credentials: false
+      - name: Verify exact reviewed core before executing source-only controls
+        run: |
+          cd docs/verification-evidence/wasi-mock-host-composition-plan
+          printf '%s  %s\n' 'c93dbb1bf59955924f4ec89b96033cdbbfa065e5397808de541bd28186385e7b' material-core.json | sha256sum --check
+          python3 -B -c 'import json,hashlib,pathlib,sys; m=json.loads(pathlib.Path("material-core.json").read_text()); (__debug__ and all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and pathlib.Path(p).is_file() and not pathlib.Path(p).is_symlink() and pathlib.Path(p).resolve()==pathlib.Path(p).absolute() and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())) or sys.exit("reviewed_core_identity_or_debug_disabled")'
+      - name: Mandatory synthetic gates then one pinned benign ordinary observation
+        run: >-
+          python3 -B docs/verification-evidence/wasi-mock-host-composition-plan/run.py
+          --base pinned-base
+          --owned "$RUNNER_TEMP/wasi-mock-host-owned"
+          --out "$RUNNER_TEMP/wasi-mock-host-evidence"
+      - name: Preserve only bounded structured receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wasi-mock-host-structured-evidence
+          path: ${{ runner.temp }}/wasi-mock-host-evidence/*.json
+          if-no-files-found: error
+          retention-days: 7

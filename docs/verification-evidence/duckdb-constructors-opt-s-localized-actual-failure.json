@@ -1,0 +1,653 @@
+{
+  "schema": 1,
+  "status": "actual_giant_constructor_failure_localized_unaccepted",
+  "provider": {
+    "run_id": 53055436856,
+    "job_id": 164287546877,
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [
+      {
+        "number": 1,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 2,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 3,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 4,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 5,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 6,
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "number": 7,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 8,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 15,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 16,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "number": 17,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "run_url": "https://github.com/mkusaka/igata/actions/runs/53055436856",
+    "job_url": "https://github.com/mkusaka/igata/actions/runs/53055436856/job/164287546877"
+  },
+  "decoded_job_log_sha256": "3f64eed86df5025676b24bf13e2230c1185a7da13c6f13c548cea6014ce0ccf2",
+  "decoded_job_log_bytes": 59937,
+  "evidence_kind": "Value-preserving JSON projection of the nineteen official compact structured records from the terminal job. This is not the raw log or independently retrieved artifact payload.",
+  "artifact_payload_retrieved": false,
+  "raw_log_persisted_or_published": false,
+  "source_anchor": {
+    "revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+    "path": "scripts/workloads/duckdb-constructors.rs",
+    "sha256": "202ed7ac0f6157853a7ea29db1c4c56274ca4755da460bf6e0cfdc304c8bd073",
+    "git_blob": "86881f96414f4c1a9450f6c36f07ea2761db234662499f28658da98a31371dac",
+    "first_failed_site": 31,
+    "original_line": 115,
+    "source_expression": "assert_eq!(vm.invoke(\"__wasm_call_ctors\", &[]), Ok(vec![]));",
+    "following_original_sites": "The bound state, after-memory, host count and registered-type checks at lines 116–119 are subsequent operations, not the localized failing site."
+  },
+  "official_compact_records": [
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_PREFLIGHT",
+      "object": {
+        "status": "source_and_parser_controls_only",
+        "accepted": 9,
+        "refused": 48,
+        "actual_native": 0,
+        "giant_sha256": "cd98505d3981acd8958d632ce250fed53123035c43c4224f491a0dd9c2cb6604",
+        "tiny_sha256": "a7eaae50994dc3f44b4c1003e0072203c8f053bb2a45ca56630e3f07075a0b00",
+        "site_count": 33,
+        "original_assertions": 19,
+        "original_unwraps": 13,
+        "original_panic": 1
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_EXECUTE_OBSERVATION",
+      "object": {
+        "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts",
+        "profile": "tiny",
+        "classification": "exact_observation_pass",
+        "accepted": true,
+        "facts": {
+          "build_verified": true,
+          "binary_identity": "verified",
+          "binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+          "binary_bytes": 2104720,
+          "format_verified": true,
+          "launch_attempted": true,
+          "launch_error": null,
+          "child_exit": 0,
+          "child_signal": null,
+          "guard": "none",
+          "wrapper_exit": 0,
+          "oracle_verified": true
+        },
+        "oracle": {
+          "status": "observed",
+          "raw_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+          "raw_bytes": 772,
+          "exact_case_summary": true,
+          "start_count": 1,
+          "summary_count": 1,
+          "summary": [
+            "ok",
+            8,
+            0,
+            0,
+            0,
+            0
+          ],
+          "passed": [
+            "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+            "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+            "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+            "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+            "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+            "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+            "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+            "generated_guest_calls_only_known_constructor_hooks"
+          ],
+          "failed": [],
+          "ignored": [],
+          "unknown_case_count": 0,
+          "duplicate_case": false,
+          "markers": {
+            "assertion": 0,
+            "assert_eq": 0,
+            "unwrap": 0,
+            "memory_mismatch": 0,
+            "panic": 0
+          }
+        },
+        "receipt_identities": {
+          "profile_receipt_sha256": "9c0755d1b6331bc56d37bf8ee6b199c19e9cdfd5bcdb86f5b8c9bb1fdaf7f334",
+          "build_receipt_sha256": "f6efcca3f46a012a414d13e82a112d3369eda13b5f33fc3cd97f721c152076c3"
+        },
+        "registered_event_invalid": false
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "generate",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 241664
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "lock",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 278528
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "metadata",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "713c6b67b02211e8fbd58e31285f7e354f07388b651780cb7ec0abc649da04c6",
+        "watched_bytes_final": 278528
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "build",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "4bb07cba0d97863eb0980f144e5e3d0427be47da864308f26e50a188468b8af8",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "list",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "d347f0311d73c42e99daea0d2431961376397ef7d7a91615877f487e434e63b9",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "staged_positive",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_positive",
+        "exit": 0,
+        "failure": null,
+        "last_phase": 8,
+        "marker_sha256": "2f63f9a95e2bab3f71ae47ae3070c0ecd532c2a0a5cef7d87bc0541b156d6e5e",
+        "marker_status": "complete",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_count",
+        "stderr_sha256": "ed9e193876f275d864133e5e6ab5a80f23ecd06f32fc2eac4d26526285e0148a",
+        "stdout_sha256": "bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_wrong_count",
+        "exit": 101,
+        "failure": {
+          "count_actual": 4,
+          "count_expected": 3,
+          "occurrence": 1,
+          "original_line": 118,
+          "phase": "after_snapshot",
+          "site": 32,
+          "site_name": "host_counts",
+          "sum_actual": null,
+          "sum_expected": null
+        },
+        "last_phase": 8,
+        "marker_sha256": "c751dddcd01af0e24e3a0e6391fbc1370d2d244d7bcd00c5e9e7d90123c0543d",
+        "marker_status": "first_failure",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "stderr_sha256": "ed9e193876f275d864133e5e6ab5a80f23ecd06f32fc2eac4d26526285e0148a",
+        "stdout_sha256": "bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_null",
+        "stderr_sha256": "c4a690f57dc771ff45be8ca6e35d5a820e5837e3728e4cd119c80001b1abd220",
+        "stdout_sha256": "a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_wrong_null",
+        "exit": 101,
+        "failure": {
+          "count_actual": null,
+          "count_expected": null,
+          "occurrence": 1,
+          "original_line": 93,
+          "phase": "slot_install",
+          "site": 23,
+          "site_name": "slot_null",
+          "sum_actual": null,
+          "sum_expected": null
+        },
+        "last_phase": 4,
+        "marker_sha256": "3509af3ac708cda0c5bf84718426f731550534f4f6e2d231ba8c88f2be63ac0f",
+        "marker_status": "first_failure",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stderr_sha256": "c4a690f57dc771ff45be8ca6e35d5a820e5837e3728e4cd119c80001b1abd220",
+        "stdout_sha256": "a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_reloc",
+        "stderr_sha256": "fd0d4f45d323c5fa30296c7d35a0915eeb4da4cbc82f6038672557c1f199873f",
+        "stdout_sha256": "284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_wrong_reloc",
+        "exit": 101,
+        "failure": {
+          "count_actual": null,
+          "count_expected": null,
+          "occurrence": 1,
+          "original_line": 106,
+          "phase": "before_snapshot",
+          "site": 25,
+          "site_name": "relocation_invoke",
+          "sum_actual": null,
+          "sum_expected": null
+        },
+        "last_phase": 6,
+        "marker_sha256": "77d3460ba283ee980fdf9491d9b2aa97df12ad307657a93f0a828b50097ceeeb",
+        "marker_status": "first_failure",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stderr_sha256": "fd0d4f45d323c5fa30296c7d35a0915eeb4da4cbc82f6038672557c1f199873f",
+        "stdout_sha256": "284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_COMPLETE",
+      "object": {
+        "status": "actual_same_helper_tiny_parity_pass",
+        "original_tiny_exact_cases": 8,
+        "staged_positive": 1,
+        "intended_mutants": 3,
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "source_sha256": "a7eaae50994dc3f44b4c1003e0072203c8f053bb2a45ca56630e3f07075a0b00"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_EXECUTE_OBSERVATION",
+      "object": {
+        "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts",
+        "profile": "official",
+        "classification": "child_nonzero_exit",
+        "accepted": false,
+        "facts": {
+          "build_verified": true,
+          "binary_identity": "verified",
+          "binary_sha256": "77d3fe7ee7e475a72a22385eae77c5fada608a5c3b641175dda71905e7b80206",
+          "binary_bytes": 495602512,
+          "format_verified": true,
+          "launch_attempted": true,
+          "launch_error": null,
+          "child_exit": 101,
+          "child_signal": null,
+          "guard": "none",
+          "wrapper_exit": 1,
+          "oracle_verified": false
+        },
+        "oracle": {
+          "status": "observed",
+          "raw_sha256": "9ac7b6afab893e8a77cfa4e8ed1ddb7e321ff3f4f4b722cca55e3a9e0018e8d0",
+          "raw_bytes": 1019,
+          "exact_case_summary": false,
+          "start_count": 1,
+          "summary_count": 1,
+          "summary": [
+            "FAILED",
+            6,
+            1,
+            0,
+            0,
+            0
+          ],
+          "passed": [
+            "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+            "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+            "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+            "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+            "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+            "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots"
+          ],
+          "failed": [],
+          "ignored": [],
+          "unknown_case_count": 0,
+          "duplicate_case": false,
+          "markers": {
+            "assertion": 0,
+            "assert_eq": 1,
+            "unwrap": 0,
+            "memory_mismatch": 0,
+            "panic": 1
+          }
+        },
+        "receipt_identities": {
+          "profile_receipt_sha256": "e1d82ec48c15f103b4e17934a374d4de1b05e70f5653fa12e4e075a796a2311c",
+          "build_receipt_sha256": "d98cee82604f9db24758040b9a2a9ce7f39eb17112881fca9d40fc7534d87e99"
+        },
+        "registered_event_invalid": false
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_OFFICIAL",
+      "object": {
+        "status": "original_oracle_failure_localized",
+        "original_oracle_accepted": false,
+        "marker_status": "first_failure",
+        "marker_sha256": "34aba46a12a222d1580e813fc4a438c0d9675f2b77916a78aeeb9b2042e0d1eb",
+        "last_phase": 7,
+        "site_counts": [
+          1,
+          0,
+          855,
+          3,
+          3,
+          3,
+          1,
+          1,
+          1,
+          1,
+          3,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          27184,
+          27184,
+          27184,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0
+        ],
+        "failure": {
+          "site": 31,
+          "site_name": "constructors_invoke",
+          "original_line": 115,
+          "phase": "constructors",
+          "occurrence": 1,
+          "count_actual": null,
+          "count_expected": null,
+          "sum_actual": null,
+          "sum_expected": null
+        }
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_COMPLETE",
+      "object": {
+        "status": "unaccepted",
+        "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+        "compiler_sha256": "701e182b6e559f66cdf38e5eaf0e07232adb348ae5732d3613e55dba8f6b4bb1",
+        "official_wasm_sha256": "45d72a81fba8e57693d890da837c7041310e385e75619a8559839b15388dfe97",
+        "original_tiny_accepted": true,
+        "same_helper_tiny_status": "actual_same_helper_tiny_parity_pass",
+        "official_oracle_accepted": false,
+        "official_localization_status": "original_oracle_failure_localized",
+        "failure_category": "RuntimeError",
+        "receipt_sha256": "c3a04f0a7c07407fdff05746781c474ee773b695679e8ad6f5b79ff3b3a94e75"
+      }
+    }
+  ],
+  "interpretation": {
+    "localization_accepted": true,
+    "original_oracle_accepted": false,
+    "production_adopted": false,
+    "internal_cause_known": false,
+    "notes": "The original assertion/invocation operation at site 31 and original line 115 is the first failure marker. The record does not establish a specific returned Trap or panic source inside the constructor, any actual/expected payload, post-constructor state, or SQL lifecycle success. The six passed tests and one failed summary are direct compact facts; no failed name is independently reported. The tiny exact eight-case gate and the same-helper positive plus three intentional failure controls passed, but neither constitutes giant acceptance. Historical earlier failure records remain separate."
+  },
+  "no_retry_authorized": true
+}

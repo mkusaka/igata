@@ -1,0 +1,80 @@
+use igata_guest::{Instance, Limits, wasi::Wasi};
+
+const PAGE: usize = 65536;
+const SENTINEL: u8 = 0xA5;
+
+fn fresh(host: Wasi) -> Instance<Wasi> {
+    let limits = Limits {
+        max_pages: 1,
+        max_table: 0,
+        max_call_depth: 4,
+        max_stack_values: 64,
+        fuel: 20,
+        ..Limits::default()
+    };
+    let mut vm = Instance::new(host, limits).unwrap();
+    assert_eq!(vm.rt.memory.len(), PAGE);
+    assert!(vm.rt.memory.iter().all(|&b| b == 0));
+    assert_eq!(vm.rt.limits.fuel, 20);
+    assert!(vm.host.stdout().is_empty());
+    assert!(vm.host.stderr().is_empty());
+    vm.rt.memory.fill(SENTINEL);
+    vm
+}
+
+fn expected_page(mock: bool, after_random: bool) -> Vec<u8> {
+    let mut page = vec![SENTINEL; PAGE];
+    if mock {
+        page[..8].copy_from_slice(&42u64.to_le_bytes());
+        if after_random {
+            page[8..16].fill(9);
+        }
+    }
+    page
+}
+
+fn check_state(vm: &Instance<Wasi>, mock: bool, after_random: bool, fuel: u64) {
+    let page = expected_page(mock, after_random);
+    assert_eq!(vm.rt.memory.as_slice(), page.as_slice());
+    assert_eq!(vm.rt.limits.fuel, fuel);
+    assert!(vm.host.stdout().is_empty());
+    assert!(vm.host.stderr().is_empty());
+}
+
+fn observe(vm: &mut Instance<Wasi>, mock: bool) -> (i32, u64, i32, u64) {
+    let clock = vm.export_clock_probe().unwrap();
+    let clock_fuel = vm.rt.limits.fuel;
+    assert_eq!(clock, if mock { 0 } else { 76 });
+    check_state(vm, mock, false, 14);
+    let random = vm.export_random_probe().unwrap();
+    let random_fuel = vm.rt.limits.fuel;
+    assert_eq!(random, if mock { 0 } else { 76 });
+    check_state(vm, mock, true, 9);
+    (clock, clock_fuel, random, random_fuel)
+}
+
+fn main() {
+    let mut a = fresh(Wasi::default());
+    let a_row = observe(&mut a, false);
+    let mut b = fresh(
+        Wasi::builder()
+            .clock(|id| (id == 1).then_some(42))
+            .random(|bytes| {
+                bytes.fill(9);
+                true
+            })
+            .build(),
+    );
+    let b_row = observe(&mut b, true);
+    let mut c = fresh(Wasi::default());
+    let c_row = observe(&mut c, false);
+    check_state(&a, false, true, 9);
+    check_state(&b, true, true, 9);
+    check_state(&c, false, true, 9);
+    println!(
+        "IGATA_WASI_MOCK_COMPOSITION a={},{},{},{} b={},{},{},{} c={},{},{},{}",
+        a_row.0, a_row.1, a_row.2, a_row.3,
+        b_row.0, b_row.1, b_row.2, b_row.3,
+        c_row.0, c_row.1, c_row.2, c_row.3,
+    );
+}
