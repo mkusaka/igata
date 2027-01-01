@@ -363,10 +363,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Reject workflow cancellation before aggregate gate
+        if: ${{ cancelled() }}
+        shell: bash
+        run: exit 1
       - name: Require all exact ordinary jobs and consistent source/toolchain identities
+        if: ${{ always() && !cancelled() }}
         shell: bash
         env:
-          WORKFLOW_CANCELLED: ${{ cancelled() }}
           CORE_RESULT: ${{ needs['verify-core'].result }}
           SPEC_RESULT: ${{ needs['verify-spec'].result }}
           POST_RESULT: ${{ needs['verify-post'].result }}
@@ -387,7 +391,6 @@ jobs:
           POST_TOOLS: ${{ needs['verify-post'].outputs.toolchain }}
         run: |
           set -euo pipefail
-          [[ "$WORKFLOW_CANCELLED" == false ]]
           [[ "$CORE_RESULT" == success && "$SPEC_RESULT" == success && "$POST_RESULT" == success ]]
           [[ "$GITHUB_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           [[ "$CORE_HEAD" == "$GITHUB_SHA" && "$SPEC_HEAD" == "$GITHUB_SHA" && "$POST_HEAD" == "$GITHUB_SHA" ]]
@@ -401,6 +404,10 @@ jobs:
           [[ "$CORE_LOCK" == "$SPEC_LOCK" && "$CORE_LOCK" == "$POST_LOCK" ]]
           [[ "$CORE_MANIFEST" == "$SPEC_MANIFEST" && "$CORE_MANIFEST" == "$POST_MANIFEST" ]]
           [[ "$CORE_TOOLS" == "$SPEC_TOOLS" && "$CORE_TOOLS" == "$POST_TOOLS" ]]
+      - name: Reject workflow cancellation after aggregate gate
+        if: ${{ cancelled() }}
+        shell: bash
+        run: exit 1
   binding-abi:
     permissions:
       contents: read
