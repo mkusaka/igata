@@ -1,0 +1,35 @@
+//! Exact false postconditions, including trap versus Invalid and early frame.
+#[path="wasm_nonadjacent_liveness.rs"]
+mod wasm_nonadjacent_liveness;
+use vstd::prelude::*;
+use wasm_nonadjacent_liveness::*;
+use wasm_nonadjacent_liveness::windows::copy::wasm::*;
+verus! {
+proof fn incorrect_middle_reads_dead_local()
+    ensures admitted_middle(Instr::LocalGet(0),0),
+{}
+proof fn incorrect_middle_writes_dead_local()
+    ensures admitted_middle(Instr::ExtraControl(ExtraControlOp::LocalTee(0)),0),
+{}
+proof fn incorrect_middle_control_admitted()
+    ensures admitted_middle(Instr::ExtraControl(ExtraControlOp::Return),0),
+{}
+proof fn incorrect_overwrite_other_destination()
+    ensures observe_window(wrong_destination_fixture(),liveness_entry(),3)==observe_window(rewrite_old_write(wrong_destination_fixture(),0,false),liveness_entry(),3),
+{lemma_nonadjacent_liveness_witnesses();}
+proof fn incorrect_hidden_frame_equal_before_trap()
+    ensures eval_steps(trap_fixture(),liveness_entry(),3)==eval_steps(rewrite_old_write(trap_fixture(),0,false),liveness_entry(),3),
+{lemma_nonadjacent_liveness_witnesses();}
+proof fn incorrect_first_trap_pc()
+    ensures observe_window(trap_fixture(),liveness_entry(),5)==(WindowObservation::TrapAt{pc:2,kind:TrapKind::IntegerDivisionByZero,store:liveness_entry().store}),
+{lemma_nonadjacent_liveness_witnesses();}
+proof fn incorrect_numeric_trap_kind()
+    ensures observe_window(trap_fixture(),liveness_entry(),5)==(WindowObservation::TrapAt{pc:3,kind:TrapKind::IntegerOverflow,store:liveness_entry().store}),
+{lemma_nonadjacent_liveness_witnesses();}
+proof fn incorrect_trapping_store_lost()
+    ensures observe_window(trap_fixture(),liveness_entry(),5)==(WindowObservation::TrapAt{pc:3,kind:TrapKind::IntegerDivisionByZero,store:Store{memories:Seq::empty(),globals:Seq::empty()}}),
+{lemma_nonadjacent_liveness_witnesses();}
+proof fn incorrect_invalid_as_trap()
+    ensures observe_window(invalid_fixture(),liveness_entry(),3)==(WindowObservation::TrapAt{pc:1,kind:TrapKind::IntegerDivisionByZero,store:liveness_entry().store}),
+{lemma_nonadjacent_liveness_witnesses();}
+}

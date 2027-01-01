@@ -1,0 +1,387 @@
+//! Independent nonadjacent dead-local-write liveness over the source
+//! interpreter. Exact adjacent write/discard semantics are reused from F26.
+//! This is not the real optimizer visitor or any native effect/fuel proof.
+#[path="wasm_store_windows.rs"]
+pub mod windows;
+use windows::copy::wasm::*;
+use vstd::prelude::*;
+verus! {
+pub open spec fn locals_except(a:Seq<Value>,b:Seq<Value>,j:nat)->bool{
+    a.len()==b.len()&&j<a.len()&&value_type(a[j as int])==value_type(b[j as int])
+    &&forall |k:int| 0<=k<a.len()&&k!=j as int ==> #[trigger] a[k]==b[k]
+}
+pub open spec fn frame_except(a:Frame,b:Frame,j:nat)->bool{
+    a.pc==b.pc&&a.stack==b.stack&&a.store==b.store&&locals_except(a.locals,b.locals,j)
+}
+// Small explicitly admitted middle: no control transfer or effectful memory,
+// globals, calls, host/debug/interrupt observations. Numeric division can trap.
+pub open spec fn middle_binary(op:Instr)->bool{
+    match op{
+        Instr::I32Add|Instr::I64Add|Instr::I32DivU|Instr::I32DivS|Instr::I64DivU|Instr::I64DivS=>true,
+        _=>false,
+    }
+}
+pub open spec fn admitted_middle(op:Instr,j:nat)->bool{
+    match op{
+        Instr::LocalGet(k)|Instr::LocalSet(k)=>k!=j,
+        Instr::ExtraControl(ExtraControlOp::LocalTee(k))=>k!=j,
+        Instr::ExtraControl(ExtraControlOp::Nop)|Instr::I32Const(_)|Instr::I64Const(_)|Instr::Drop=>true,
+        _=>middle_binary(op),
+    }
+}
+pub open spec fn related_step(a:Transition,b:Transition,j:nat,pc:nat)->bool{
+    match(a,b){
+        (Transition::Next(x),Transition::Next(y))=>frame_except(x,y,j)&&x.pc==pc+1,
+        (Transition::Trap(k,s),Transition::Trap(l,t))=>k==l&&s==t,
+        (Transition::Invalid,Transition::Invalid)=>true,
+        _=>false,
+    }
+}
+pub proof fn lemma_except_update(a:Seq<Value>,b:Seq<Value>,j:nat,k:nat,v:Value)
+    requires locals_except(a,b,j),k<a.len(),
+    ensures
+        k==j ==> a.update(k as int,v)==b.update(k as int,v),
+        k!=j ==> locals_except(a.update(k as int,v),b.update(k as int,v),j),
+{
+    let x=a.update(k as int,v);let y=b.update(k as int,v);
+    assert(x.len()==a.len()&&y.len()==b.len());
+    if k==j{
+        assert forall |d:int| 0<=d<x.len() implies #[trigger] x[d]==y[d] by {
+            if d==k as int{assert(x[d]==v&&y[d]==v);}else{assert(a[d]==b[d]);}
+        }
+        assert(x =~= y);
+    }else{
+        assert(x[j as int]==a[j as int]&&y[j as int]==b[j as int]);
+        assert forall |d:int| 0<=d<x.len()&&d!=j as int implies #[trigger] x[d]==y[d] by {
+            if d==k as int{assert(x[d]==v&&y[d]==v);}else{assert(a[d]==b[d]);}
+        }
+    }
+}
+pub proof fn lemma_except_advance(a:Frame,b:Frame,j:nat,stack:Seq<Value>)
+    requires frame_except(a,b,j),
+    ensures related_step(advance(a,stack),advance(b,stack),j,a.pc),
+{}
+pub proof fn lemma_middle_binary_relation(a:Frame,b:Frame,j:nat,op:Instr)
+    requires frame_except(a,b,j),middle_binary(op),
+    ensures related_step(binary(a,op),binary(b,op),j,a.pc),
+{
+    let len=a.stack.len();
+    if len>=2{
+        let prefix=a.stack.subrange(0,(len-2) as int);
+        match(a.stack[(len-2) as int],a.stack[(len-1) as int]){
+            (Value::I32(l),Value::I32(r))=>match i32_numeric_result(op,l,r){
+                I32NumericResult::Value(v)=>{lemma_except_advance(a,b,j,prefix.push(Value::I32(v)));},
+                _=>{},
+            },
+            (Value::I64(l),Value::I64(r))=>match i64_numeric_result(op,l,r){
+                I64NumericResult::Value(v)=>{lemma_except_advance(a,b,j,prefix.push(Value::I64(v)));},
+                _=>{},
+            },
+            _=>{},
+        }
+    }
+}
+pub proof fn lemma_middle_source_step(f:Function,g:Function,a:Frame,b:Frame,j:nat,op:Instr)
+    requires frame_except(a,b,j),f.local_types==g.local_types,
+        a.pc<f.code.len(),b.pc<g.code.len(),
+        f.code[a.pc as int]==op,g.code[b.pc as int]==op,admitted_middle(op,j),
+    ensures related_step(wasm_step(f,a),wasm_step(g,b),j,a.pc),
+{
+    match op{
+        Instr::LocalGet(k)=>{
+            assert(k!=j);
+            if k<a.locals.len()&&k<f.local_types.len(){
+                assert(a.locals[k as int]==b.locals[k as int]);
+                if value_type(a.locals[k as int])==f.local_types[k as int]{
+                    lemma_except_advance(a,b,j,a.stack.push(a.locals[k as int]));
+                }
+            }
+        },
+        Instr::LocalSet(k)=>{
+            assert(k!=j);
+            assert(windows::ready(f,a,k)==windows::ready(g,b,k));
+            if windows::ready(f,a,k){
+                windows::one(f,a,k,false,true);windows::one(g,b,k,false,true);
+                lemma_except_update(a.locals,b.locals,j,k,a.stack.last());
+            }
+        },
+        Instr::ExtraControl(ExtraControlOp::LocalTee(k))=>{
+            assert(k!=j);
+            reveal(execute_extra_control);
+            assert(windows::ready(f,a,k)==windows::ready(g,b,k));
+            if windows::ready(f,a,k){
+                windows::one(f,a,k,true,true);windows::one(g,b,k,true,true);
+                lemma_except_update(a.locals,b.locals,j,k,a.stack.last());
+            }
+        },
+        Instr::ExtraControl(ExtraControlOp::Nop)=>{
+            lemma_nop_transition(f,a);lemma_nop_transition(g,b);
+        },
+        Instr::I32Const(v)=>{lemma_except_advance(a,b,j,a.stack.push(Value::I32(v)));},
+        Instr::I64Const(v)=>{lemma_except_advance(a,b,j,a.stack.push(Value::I64(v)));},
+        Instr::Drop=>{
+            if a.stack.len()>0{lemma_except_advance(a,b,j,a.stack.subrange(0,(a.stack.len()-1) as int));}
+        },
+        Instr::I32Add|Instr::I64Add|Instr::I32DivU|Instr::I32DivS|Instr::I64DivU|Instr::I64DivS=>{
+            lemma_middle_binary_relation(a,b,j,op);
+        },
+        _=>{assert(false);},
+    }
+}
+pub proof fn lemma_overwrite_converges(f:Function,g:Function,a:Frame,b:Frame,j:nat,tee:bool)
+    requires frame_except(a,b,j),f.local_types==g.local_types,
+        a.pc<f.code.len(),b.pc<g.code.len(),
+        f.code[a.pc as int]==windows::copy::write(j,tee),g.code[b.pc as int]==windows::copy::write(j,tee),
+    ensures wasm_step(f,a)==wasm_step(g,b),
+        match wasm_step(f,a){Transition::Next(t)=>t.pc==a.pc+1,Transition::Invalid=>true,_=>false},
+{
+    assert(windows::ready(f,a,j)==windows::ready(g,b,j));
+    if windows::ready(f,a,j){
+        windows::one(f,a,j,tee,true);windows::one(g,b,j,tee,true);
+        lemma_except_update(a.locals,b.locals,j,j,a.stack.last());
+        assert(windows::mid(a,j,tee,true)==windows::mid(b,j,tee,true));
+    }else{
+        if tee{reveal(execute_extra_control);}
+        assert(wasm_step(f,a)==Transition::Invalid&&wasm_step(g,b)==Transition::Invalid);
+    }
+}
+// Record the first terminal instruction's PC in addition to the source
+// evaluator observation. Trap and Invalid intentionally contain no frame.
+pub ghost enum WindowObservation{
+    Reached(Frame),
+    TrapAt{pc:nat,kind:TrapKind,store:Store},
+    InvalidAt(nat),
+    ReturnAt{pc:nat,values:Seq<Value>,store:Store},
+}
+pub open spec fn observe_window(f:Function,s:Frame,n:nat)->WindowObservation
+    decreases n,
+{
+    if n==0{WindowObservation::Reached(s)}else{
+        match wasm_step(f,s){
+            Transition::Next(t)=>observe_window(f,t,(n-1) as nat),
+            Transition::Trap(kind,store)=>WindowObservation::TrapAt{pc:s.pc,kind,store},
+            Transition::Invalid=>WindowObservation::InvalidAt(s.pc),
+            Transition::Return(values,store)=>WindowObservation::ReturnAt{pc:s.pc,values,store},
+        }
+    }
+}
+pub open spec fn forget_terminal_pc(o:WindowObservation)->Transition{
+    match o{
+        WindowObservation::Reached(t)=>Transition::Next(t),
+        WindowObservation::TrapAt{kind,store,..}=>Transition::Trap(kind,store),
+        WindowObservation::InvalidAt(_)=>Transition::Invalid,
+        WindowObservation::ReturnAt{values,store,..}=>Transition::Return(values,store),
+    }
+}
+pub proof fn lemma_forget_window_pc(f:Function,s:Frame,n:nat)
+    ensures forget_terminal_pc(observe_window(f,s,n))==eval_steps(f,s,n),
+    decreases n,
+{
+    reveal_with_fuel(observe_window,2);reveal_with_fuel(eval_steps,2);
+    if n>0{
+        if let Transition::Next(t)=wasm_step(f,s){
+            lemma_forget_window_pc(f,t,(n-1) as nat);
+        }
+    }
+}
+pub open spec fn middle_suffix(f:Function,g:Function,start:nat,q:nat,j:nat,tee:bool)->bool{
+    f.code.len()==g.code.len()&&f.local_types==g.local_types&&f.results==g.results
+    &&start<=q<f.code.len()
+    &&f.code[q as int]==windows::copy::write(j,tee)&&g.code[q as int]==windows::copy::write(j,tee)
+    &&forall |p:int| (start as int)<=p<(q as int) ==> #[trigger] f.code[p]==g.code[p]&&admitted_middle(f.code[p],j)
+}
+pub open spec fn bounded_observation(o:WindowObservation,start:nat,q:nat)->bool{
+    match o{
+        WindowObservation::Reached(t)=>t.pc==q+1,
+        WindowObservation::TrapAt{pc,..}=>start<=pc<=q,
+        WindowObservation::InvalidAt(pc)=>start<=pc<=q,
+        WindowObservation::ReturnAt{..}=>false,
+    }
+}
+pub proof fn lemma_observation_earlier_start(o:WindowObservation,earlier:nat,later:nat,q:nat)
+    requires earlier<=later,bounded_observation(o,later,q),
+    ensures bounded_observation(o,earlier,q),
+{}
+pub proof fn lemma_middle_then_overwrite(f:Function,g:Function,a:Frame,b:Frame,q:nat,j:nat,tee:bool)
+    requires frame_except(a,b,j),middle_suffix(f,g,a.pc,q,j,tee),
+    ensures observe_window(f,a,(q+1-a.pc) as nat)==observe_window(g,b,(q+1-b.pc) as nat),
+        bounded_observation(observe_window(f,a,(q+1-a.pc) as nat),a.pc,q),
+    decreases q-a.pc,
+{
+    reveal_with_fuel(observe_window,2);
+    if a.pc==q{
+        lemma_overwrite_converges(f,g,a,b,j,tee);
+        assert((q+1-a.pc) as nat==1nat);
+        match wasm_step(f,a){
+            Transition::Next(t)=>{assert(t.pc==q+1);},
+            Transition::Invalid=>{},
+            _=>{assert(false);},
+        }
+    }else{
+        let op=f.code[a.pc as int];
+        assert(g.code[b.pc as int]==op&&admitted_middle(op,j));
+        lemma_middle_source_step(f,g,a,b,j,op);
+        match(wasm_step(f,a),wasm_step(g,b)){
+            (Transition::Next(x),Transition::Next(y))=>{
+                assert(frame_except(x,y,j)&&x.pc==a.pc+1&&x.pc<=q);
+                assert forall |p:int| (x.pc as int)<=p<(q as int)
+                    implies #[trigger] f.code[p]==g.code[p]&&admitted_middle(f.code[p],j) by {
+                    assert((a.pc as int)<=p);
+                }
+                assert(middle_suffix(f,g,x.pc,q,j,tee));
+                lemma_middle_then_overwrite(f,g,x,y,q,j,tee);
+                assert((((q+1-a.pc) as nat)-1) as nat==(q+1-x.pc) as nat);
+                assert((((q+1-b.pc) as nat)-1) as nat==(q+1-y.pc) as nat);
+                lemma_observation_earlier_start(observe_window(f,x,(q+1-x.pc) as nat),a.pc,x.pc,q);
+            },
+            (Transition::Trap(k,s),Transition::Trap(l,t))=>{assert(k==l&&s==t);},
+            (Transition::Invalid,Transition::Invalid)=>{},
+            _=>{assert(false);},
+        }
+    }
+}
+pub open spec fn rewrite_old_write(f:Function,p:nat,tee:bool)->Function
+    recommends p<f.code.len(),
+{Function{code:f.code.update(p as int,windows::discard(tee)),..f}}
+pub open spec fn nonadjacent_window(f:Function,s:Frame,q:nat,j:nat,old_tee:bool,new_tee:bool)->bool{
+    s.pc+1<q<f.code.len()&&windows::ready(f,s,j)
+    &&value_type(s.locals[j as int])==f.local_types[j as int]
+    &&f.code[s.pc as int]==windows::copy::write(j,old_tee)
+    &&f.code[q as int]==windows::copy::write(j,new_tee)
+    &&forall |p:int| #![trigger f.code[p]] (s.pc as int)<p<(q as int) ==> admitted_middle(f.code[p],j)
+}
+pub proof fn lemma_nonadjacent_dead_write(f:Function,s:Frame,q:nat,j:nat,old_tee:bool,new_tee:bool)
+    requires nonadjacent_window(f,s,q,j,old_tee,new_tee),
+    ensures
+        observe_window(f,s,(q+1-s.pc) as nat)==observe_window(rewrite_old_write(f,s.pc,old_tee),s,(q+1-s.pc) as nat),
+        eval_steps(f,s,(q+1-s.pc) as nat)==eval_steps(rewrite_old_write(f,s.pc,old_tee),s,(q+1-s.pc) as nat),
+        bounded_observation(observe_window(f,s,(q+1-s.pc) as nat),s.pc,q),
+{
+    let g=rewrite_old_write(f,s.pc,old_tee);
+    let a=windows::mid(s,j,old_tee,true);
+    let b=windows::mid(s,j,old_tee,false);
+    assert(f.code.len()==g.code.len()&&f.local_types==g.local_types&&f.results==g.results);
+    assert(g.code[s.pc as int]==windows::discard(old_tee)&&windows::ready(g,s,j));
+    windows::one(f,s,j,old_tee,true);windows::one(g,s,j,old_tee,false);
+    assert(a.pc==s.pc+1&&b.pc==s.pc+1&&a.stack==b.stack&&a.store==b.store);
+    assert(a.locals.len()==b.locals.len()&&j<a.locals.len());
+    assert(a.locals[j as int]==s.stack.last()&&b.locals[j as int]==s.locals[j as int]);
+    assert(value_type(a.locals[j as int])==value_type(b.locals[j as int]));
+    assert forall |k:int| 0<=k<a.locals.len()&&k!=j as int implies #[trigger] a.locals[k]==b.locals[k] by {
+        assert(a.locals[k]==s.locals[k]&&b.locals[k]==s.locals[k]);
+    }
+    assert(frame_except(a,b,j));
+    assert(f.code.len()==g.code.len()&&f.local_types==g.local_types&&f.results==g.results);
+    assert(g.code[q as int]==f.code[q as int]);
+    assert forall |p:int| (a.pc as int)<=p<(q as int)
+        implies #[trigger] f.code[p]==g.code[p]&&admitted_middle(f.code[p],j) by {
+        assert((s.pc as int)<p);
+        assert(p!=s.pc as int);
+    }
+    assert(middle_suffix(f,g,a.pc,q,j,new_tee));
+    lemma_middle_then_overwrite(f,g,a,b,q,j,new_tee);
+    reveal_with_fuel(observe_window,2);
+    assert((((q+1-s.pc) as nat)-1) as nat==(q+1-a.pc) as nat);
+    lemma_observation_earlier_start(observe_window(f,a,(q+1-a.pc) as nat),s.pc,a.pc,q);
+    lemma_forget_window_pc(f,s,(q+1-s.pc) as nat);
+    lemma_forget_window_pc(g,s,(q+1-s.pc) as nat);
+}
+pub open spec fn liveness_entry()->Frame{
+    Frame{pc:0,locals:seq![Value::I32(1),Value::I32(2)],stack:seq![Value::I32(9)],
+        store:Store{memories:seq![seq![5u8]],globals:Seq::empty()}}
+}
+pub open spec fn liveness_fixture(code:Seq<Instr>)->Function{
+    Function{code,local_types:seq![ValueType::I32,ValueType::I32],results:Seq::empty()}
+}
+pub open spec fn trap_fixture()->Function{
+    liveness_fixture(seq![Instr::LocalSet(0),Instr::I32Const(8),Instr::I32Const(0),Instr::I32DivU,Instr::LocalSet(0)])
+}
+pub open spec fn invalid_fixture()->Function{
+    liveness_fixture(seq![Instr::LocalSet(0),Instr::Drop,Instr::LocalSet(0)])
+}
+pub open spec fn wrong_destination_fixture()->Function{
+    liveness_fixture(seq![Instr::LocalSet(0),Instr::I32Const(7),Instr::LocalSet(1)])
+}
+// Concrete, nonvacuous scope witnesses; the old value may differ at an
+// interior PC even when the later observed trap is exactly the same.
+pub proof fn lemma_nonadjacent_liveness_witnesses()
+    ensures
+        observe_window(trap_fixture(),liveness_entry(),5)==
+            (WindowObservation::TrapAt{pc:3,kind:TrapKind::IntegerDivisionByZero,store:liveness_entry().store}),
+        observe_window(rewrite_old_write(trap_fixture(),0,false),liveness_entry(),5)==
+            (WindowObservation::TrapAt{pc:3,kind:TrapKind::IntegerDivisionByZero,store:liveness_entry().store}),
+        eval_steps(trap_fixture(),liveness_entry(),3)!=eval_steps(rewrite_old_write(trap_fixture(),0,false),liveness_entry(),3),
+        observe_window(invalid_fixture(),liveness_entry(),3)==WindowObservation::InvalidAt(1),
+        observe_window(rewrite_old_write(invalid_fixture(),0,false),liveness_entry(),3)==WindowObservation::InvalidAt(1),
+        observe_window(wrong_destination_fixture(),liveness_entry(),3)!=
+            observe_window(rewrite_old_write(wrong_destination_fixture(),0,false),liveness_entry(),3),
+{
+    let f=trap_fixture();let g=rewrite_old_write(f,0,false);let s=liveness_entry();
+    let a=windows::mid(s,0,false,true);let b=windows::mid(s,0,false,false);
+    windows::one(f,s,0,false,true);windows::one(g,s,0,false,false);
+    assert(a.locals[0]==Value::I32(9)&&b.locals[0]==Value::I32(1));
+    assert(a!=b);
+    reveal_with_fuel(eval_steps,4);
+    let x=Frame{pc:2,stack:seq![Value::I32(8)],..a};
+    let y=Frame{pc:3,stack:seq![Value::I32(8),Value::I32(0)],..a};
+    assert(wasm_step(f,a)==Transition::Next(x));
+    assert(wasm_step(f,x)==Transition::Next(y));
+    lemma_unsigned_div_zero(y,8u32);
+    assert(wasm_step(f,y)==Transition::Trap(TrapKind::IntegerDivisionByZero,s.store));
+    let xb=Frame{pc:2,stack:seq![Value::I32(8)],..b};
+    let yb=Frame{pc:3,stack:seq![Value::I32(8),Value::I32(0)],..b};
+    assert(wasm_step(g,b)==Transition::Next(xb));
+    assert(wasm_step(g,xb)==Transition::Next(yb));
+    assert(y.locals[0]==Value::I32(9)&&yb.locals[0]==Value::I32(1));
+    assert(eval_steps(f,s,3)==Transition::Next(y)&&eval_steps(g,s,3)==Transition::Next(yb));
+    reveal_with_fuel(observe_window,6);
+    assert(observe_window(f,s,5)==(WindowObservation::TrapAt{pc:3,kind:TrapKind::IntegerDivisionByZero,store:s.store}));
+    assert forall |p:int| #![trigger f.code[p]] 0<p<4 implies admitted_middle(f.code[p],0) by {
+        if p==1{}else if p==2{}else{assert(p==3);}
+    }
+    assert(nonadjacent_window(f,s,4,0,false,false));
+    lemma_nonadjacent_dead_write(f,s,4,0,false,false);
+    let h=invalid_fixture();
+    assert forall |p:int| #![trigger h.code[p]] 0<p<2 implies admitted_middle(h.code[p],0) by {assert(p==1);}
+    assert(nonadjacent_window(h,s,2,0,false,false));
+    lemma_nonadjacent_dead_write(h,s,2,0,false,false);
+    let i=windows::mid(s,0,false,true);
+    windows::one(h,s,0,false,true);
+    assert(wasm_step(h,i)==Transition::Invalid);
+    assert(observe_window(h,s,3)==WindowObservation::InvalidAt(1));
+    let w=wrong_destination_fixture();let z=rewrite_old_write(w,0,false);
+    windows::one(w,s,0,false,true);windows::one(z,s,0,false,false);
+    let pa=Frame{pc:2,stack:seq![Value::I32(7)],..a};let pb=Frame{pc:2,stack:seq![Value::I32(7)],..b};
+    assert(wasm_step(w,a)==Transition::Next(pa));assert(wasm_step(z,b)==Transition::Next(pb));
+    windows::one(w,pa,1,false,true);windows::one(z,pb,1,false,true);
+    assert(windows::mid(pa,1,false,true).locals[0]==Value::I32(9));
+    assert(windows::mid(pb,1,false,true).locals[0]==Value::I32(1));
+    assert(observe_window(w,s,3)==WindowObservation::Reached(windows::mid(pa,1,false,true)));
+    assert(observe_window(z,s,3)==WindowObservation::Reached(windows::mid(pb,1,false,true)));
+    assert(observe_window(w,s,3)!=observe_window(z,s,3));
+}
+pub open spec fn successful_fixture()->Function{
+    liveness_fixture(seq![Instr::LocalSet(0),Instr::I32Const(7),Instr::LocalSet(0)])
+}
+pub proof fn lemma_nonadjacent_success_witness()
+    ensures observe_window(successful_fixture(),liveness_entry(),3)==
+        WindowObservation::Reached(Frame{pc:3,locals:seq![Value::I32(7),Value::I32(2)],stack:Seq::empty(),..liveness_entry()}),
+        observe_window(rewrite_old_write(successful_fixture(),0,false),liveness_entry(),3)==
+            observe_window(successful_fixture(),liveness_entry(),3),
+{
+    let f=successful_fixture();let s=liveness_entry();
+    assert forall |p:int| #![trigger f.code[p]] 0<p<2 implies admitted_middle(f.code[p],0) by {assert(p==1);}
+    assert(nonadjacent_window(f,s,2,0,false,false));
+    lemma_nonadjacent_dead_write(f,s,2,0,false,false);
+    let a=windows::mid(s,0,false,true);
+    let b=Frame{pc:2,stack:seq![Value::I32(7)],..a};
+    windows::one(f,s,0,false,true);
+    assert(wasm_step(f,a)==Transition::Next(b));
+    windows::one(f,b,0,false,true);
+    let t=windows::mid(b,0,false,true);
+    assert(t.locals =~= seq![Value::I32(7),Value::I32(2)]);
+    assert(t.stack.len()==0);assert(t.stack =~= Seq::<Value>::empty());
+    reveal_with_fuel(observe_window,4);
+    assert(observe_window(f,s,3)==WindowObservation::Reached(t));
+}
+}

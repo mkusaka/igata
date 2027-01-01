@@ -1,0 +1,56 @@
+{
+  "source_receipt": "verification/wasm_store_windows_evidence.json",
+  "receipt_sha256": "3cd3adeb33f919c99dd0749e5394f8b52f519e2d74f5fe2d2863787ab7ea4e72",
+  "historical_raw_sha256": "11ce37ab43c22575e99847c8d8f0cfaa7a81ef83d9adea21edf5dcdbb96e84d6",
+  "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+  "source_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+  "canonicalizer": "gate.py notes_allowed non-timing key = block.strip() after exact timing substitution (none in historical selected positive)",
+  "rows": [
+    {
+      "id": 1,
+      "kind": "automatic_trigger_exact",
+      "source": "wasm_semantics.rs",
+      "line": 2688,
+      "column": 5,
+      "canonical_sha256": "f388ca751ec96bd6fa7a885948ffedd34a994edc520a1ad9020149ef47cbd515",
+      "canonical_bytes": 176
+    },
+    {
+      "id": 2,
+      "kind": "chosen_trigger_exact",
+      "source": "wasm_semantics.rs",
+      "line": 2689,
+      "column": 17,
+      "canonical_sha256": "a2b12316dc2a697ccdaef2bd45dffb4a2197246854a7737a9bf16a21ffee4c25",
+      "canonical_bytes": 160
+    },
+    {
+      "id": 3,
+      "kind": "automatic_trigger_exact",
+      "source": "wasm_semantics.rs",
+      "line": 2778,
+      "column": 5,
+      "canonical_sha256": "c575e5004cd2f832de124ba75b446c1f8a9243df86f9c9ee1a6fa67833ccc372",
+      "canonical_bytes": 175
+    },
+    {
+      "id": 4,
+      "kind": "chosen_trigger_exact",
+      "source": "wasm_semantics.rs",
+      "line": 2779,
+      "column": 17,
+      "canonical_sha256": "6023325a92e743bec424a9b7517c015a4fa28f8e4b285dcb9989c52aabc5423a",
+      "canonical_bytes": 157
+    },
+    {
+      "id": 5,
+      "kind": "low_confidence_summary_exact",
+      "source": "wasm_semantics.rs",
+      "line": 2778,
+      "column": 5,
+      "canonical_sha256": "277dcaa8c4a2c1ebf412717da39f8a7b64c439d2060db03e71d000bb8ce57381",
+      "canonical_bytes": 1141
+    }
+  ],
+  "for_acceptance": false
+}
