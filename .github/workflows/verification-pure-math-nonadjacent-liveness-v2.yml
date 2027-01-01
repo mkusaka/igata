@@ -1,0 +1,48 @@
+name: Independent revised nonadjacent local-write mathematical proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verification-pure-math-nonadjacent-liveness-v2.yml']
+permissions:
+  contents: read
+concurrency:
+  group: verification-pure-math-nonadjacent-liveness-v2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  proofs:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONOPTIMIZE: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 40188ea786f2df859e7875f61e9c45b3e81795a537f9212b0dc7fcb2490a8c23
+          path: pinned-base
+          persist-credentials: false
+      - name: Check exact reviewed core bytes before executing the runner
+        run: |
+          cd docs/verification-evidence/pure-math-nonadjacent-liveness-v2-plan
+          printf '%s  %s\n' 'fc2edef7053d8d28f226df769823f88ff3fa0c3868f687ef28226c5cbee0c6a5' material-core.json | sha256sum --check
+          python3 -B -c 'import json,hashlib,pathlib,sys; m=json.loads(pathlib.Path("material-core.json").read_text()); (__debug__ and all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and pathlib.Path(p).is_file() and not pathlib.Path(p).is_symlink() and pathlib.Path(p).resolve()==pathlib.Path(p).absolute() and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())) or sys.exit("reviewed_core_identity_or_debug_disabled")'
+      - name: Verify only the one new pinned mathematical candidate
+        run: >-
+          python3 -B docs/verification-evidence/pure-math-nonadjacent-liveness-v2-plan/run.py
+          --base pinned-base
+          --scratch "$RUNNER_TEMP/pure-math-nonadjacent-liveness-v2-scratch"
+          --out "$RUNNER_TEMP/pure-math-nonadjacent-liveness-v2-evidence"
+      - name: Preserve bounded structured proof and rejection receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pure-math-nonadjacent-liveness-v2-evidence
+          path: |
+            ${{ runner.temp }}/pure-math-nonadjacent-liveness-v2-evidence/*.json
+          if-no-files-found: error
+          retention-days: 7

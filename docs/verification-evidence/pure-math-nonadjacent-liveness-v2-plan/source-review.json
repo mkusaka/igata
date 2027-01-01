@@ -1,0 +1,152 @@
+{
+  "status": "source_only_independent_review_no_solver",
+  "baseline": "40188ea786f2df859e7875f61e9c45b3e81795a537f9212b0dc7fcb2490a8c23",
+  "baseline_tree": "5f14c25864a75c22eff4e6760962a87ff770c86deca324f427cff83586b2c2c0",
+  "capsule_sha256": "d899bb1b6758b48fb88cda88281ee65a0bb5dc709799bf5b749596154417cae4",
+  "exact_files": [
+    {
+      "path": "verification/wasm_nonadjacent_liveness.rs",
+      "bytes": 25099,
+      "sha256": "698e8a93a0f222eac3be550073fae42dd8d266bce8aa8138c3fbadfc927342d4"
+    },
+    {
+      "path": "verification/wasm_nonadjacent_liveness_negative.rs",
+      "bytes": 2109,
+      "sha256": "123b61ad10fac5540255d5cf1ef4efb1651a7aa0836308ee806893082e383b6d"
+    }
+  ],
+  "dependency_pins": [
+    {
+      "path": "verification/wasm_store_windows.rs",
+      "sha256": "a8c9db25e57792f52044a345319c573770f500af42240bf5f4808603d23a1173",
+      "bytes": 8458
+    },
+    {
+      "path": "verification/wasm_copy_elision.rs",
+      "sha256": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+      "bytes": 5845
+    },
+    {
+      "path": "verification/wasm_semantics.rs",
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+      "bytes": 171353
+    }
+  ],
+  "source_anchors": [
+    {
+      "path": "src/fold.rs",
+      "bytes": 11986,
+      "sha256": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864"
+    },
+    {
+      "path": "verification/wasm_store_windows_evidence.json",
+      "bytes": 17723,
+      "sha256": "3cd3adeb33f919c99dd0749e5394f8b52f519e2d74f5fe2d2863787ab7ea4e72"
+    }
+  ],
+  "historical_count": {
+    "verified": 176,
+    "errors": 0,
+    "intended_negatives": 6,
+    "receipt": "verification/wasm_store_windows_evidence.json",
+    "receipt_sha256": "3cd3adeb33f919c99dd0749e5394f8b52f519e2d74f5fe2d2863787ab7ea4e72",
+    "not_current_run": true
+  },
+  "prospective_count": {
+    "verified": 197,
+    "errors": 0,
+    "negative_errors": 9,
+    "named_new_proofs": 20,
+    "new_recursive_spec_termination_likely": 1,
+    "isolated_subqueries": 0,
+    "actual_unknown": true
+  },
+  "negative_spans": [
+    {
+      "function": "incorrect_middle_reads_dead_local",
+      "line": 9,
+      "column": 13
+    },
+    {
+      "function": "incorrect_middle_writes_dead_local",
+      "line": 12,
+      "column": 13
+    },
+    {
+      "function": "incorrect_middle_control_admitted",
+      "line": 15,
+      "column": 13
+    },
+    {
+      "function": "incorrect_overwrite_other_destination",
+      "line": 18,
+      "column": 13
+    },
+    {
+      "function": "incorrect_hidden_frame_equal_before_trap",
+      "line": 21,
+      "column": 13
+    },
+    {
+      "function": "incorrect_first_trap_pc",
+      "line": 24,
+      "column": 13
+    },
+    {
+      "function": "incorrect_numeric_trap_kind",
+      "line": 27,
+      "column": 13
+    },
+    {
+      "function": "incorrect_trapping_store_lost",
+      "line": 30,
+      "column": 13
+    },
+    {
+      "function": "incorrect_invalid_as_trap",
+      "line": 33,
+      "column": 13
+    }
+  ],
+  "strict_gate_unchanged_sha256": "d0e8e38265d71f61abc0380afffc73d35349c636c937f1b499feaaac3c39d3d5",
+  "notes": "Original empty note allowlist remains; separate telemetry only after strict rejection. Historical five template comparisons do not authorize notes or expose raw.",
+  "scope": "Nonadjacent same-local typed overwrite with one or more admitted middle operations. Exact imported F26 write/discard semantics. Source interpreter frame relation equal except dead local j; finite lockstep through constants, Drop, Nop, other local get/set/tee, i32/i64 add and signed/unsigned division. Same complete frame when reached next write, same first trap kind/Store/PC or separate Invalid status, no hidden trap-frame equality. Program differs only at old write; validated sequential entry/no interior observer. No actual visitor/BTreeMap/selector/lowering/native behavior, no host/effect/fuel/cancel/other ops or whole compiler claims. No historical files/gates changed; known inherited diagnostic risk and execution unapproved.",
+  "actual_unknown": true,
+  "preflight_hardening": {
+    "exact_core_and_full_manifest_inventory": true,
+    "unique_json_keys": true,
+    "synthetic_assertions_required": true,
+    "fixed_preflight_assertion_failure": true,
+    "synthetic_plan_counts_must_equal_observed": true,
+    "local_mock_executed": false,
+    "hosted_synthetic_result_unknown": true
+  },
+  "previous_rejection": {
+    "run_id": 53069531420,
+    "job_id": 164333534930,
+    "head": "af688a86bf068228ca3f8f67964dd4960b46beb182f14a1a9104a70a493ab04d",
+    "raw_verifier_log_accessed": false,
+    "accepted": false,
+    "reported_verified": 186,
+    "reported_errors": 2,
+    "footer_errors": 3,
+    "resource_limit": true,
+    "assertion_spans": [
+      "327:12",
+      "379:12"
+    ],
+    "resource_site": "307:1",
+    "negative_executed": false
+  },
+  "revision": {
+    "old_sha256": "dbd3a97068b97f3dd4af2c82f4970c090576164f1dbc0fc872af918384a6e476",
+    "unchanged_prefix_bytes": 14413,
+    "unchanged_prefix_sha256": "d2c2c8b13accdc40ded7b786f0f9a9f6c92886a42d15a78c6057a161fcaf6950",
+    "replacement_sha256": "877c22f8fb4408ecb20cbbb784eb1559cf8f84964457b099529f607242b0fcca",
+    "old_contracts_unchanged": 11,
+    "negative_bytes_unchanged": true,
+    "added_named_modular_proofs": 9,
+    "current_dependency_and_anchor_readback": "6871b2a994f0deaa23cf445af25214130ead81cbf9f779a32bbdbcd1621a600a",
+    "known_note_templates_unchanged": []
+  }
+}

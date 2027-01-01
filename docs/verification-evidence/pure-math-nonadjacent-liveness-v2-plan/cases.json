@@ -1,0 +1,91 @@
+[
+  {
+    "id": "nonadjacent-old-local-liveness",
+    "positive_name": "wasm_nonadjacent_liveness.rs",
+    "negative_name": "wasm_nonadjacent_liveness_negative.rs",
+    "positive_sha256": "698e8a93a0f222eac3be550073fae42dd8d266bce8aa8138c3fbadfc927342d4",
+    "negative_sha256": "123b61ad10fac5540255d5cf1ef4efb1651a7aa0836308ee806893082e383b6d",
+    "positive_bytes": 25099,
+    "negative_bytes": 2109,
+    "positive_exact": 197,
+    "positive_minimum": 197,
+    "negative_expected": [
+      {
+        "function": "incorrect_middle_reads_dead_local",
+        "line": 9,
+        "column": 13
+      },
+      {
+        "function": "incorrect_middle_writes_dead_local",
+        "line": 12,
+        "column": 13
+      },
+      {
+        "function": "incorrect_middle_control_admitted",
+        "line": 15,
+        "column": 13
+      },
+      {
+        "function": "incorrect_overwrite_other_destination",
+        "line": 18,
+        "column": 13
+      },
+      {
+        "function": "incorrect_hidden_frame_equal_before_trap",
+        "line": 21,
+        "column": 13
+      },
+      {
+        "function": "incorrect_first_trap_pc",
+        "line": 24,
+        "column": 13
+      },
+      {
+        "function": "incorrect_numeric_trap_kind",
+        "line": 27,
+        "column": 13
+      },
+      {
+        "function": "incorrect_trapping_store_lost",
+        "line": 30,
+        "column": 13
+      },
+      {
+        "function": "incorrect_invalid_as_trap",
+        "line": 33,
+        "column": 13
+      }
+    ],
+    "dependencies": [
+      {
+        "path": "verification/wasm_store_windows.rs",
+        "sha256": "a8c9db25e57792f52044a345319c573770f500af42240bf5f4808603d23a1173",
+        "bytes": 8458
+      },
+      {
+        "path": "verification/wasm_copy_elision.rs",
+        "sha256": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+        "bytes": 5845
+      },
+      {
+        "path": "verification/wasm_semantics.rs",
+        "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+        "bytes": 171353
+      }
+    ],
+    "source_anchors": [
+      {
+        "path": "src/fold.rs",
+        "bytes": 11986,
+        "sha256": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864"
+      },
+      {
+        "path": "verification/wasm_store_windows_evidence.json",
+        "bytes": 17723,
+        "sha256": "3cd3adeb33f919c99dd0749e5394f8b52f519e2d74f5fe2d2863787ab7ea4e72"
+      }
+    ],
+    "known_note_templates": [],
+    "scope": "Nonadjacent same-local typed overwrite with one or more admitted middle operations. Exact imported F26 write/discard semantics. Source interpreter frame relation equal except dead local j; finite lockstep through constants, Drop, Nop, other local get/set/tee, i32/i64 add and signed/unsigned division. Same complete frame when reached next write, same first trap kind/Store/PC or separate Invalid status, no hidden trap-frame equality. Program differs only at old write; validated sequential entry/no interior observer. No actual visitor/BTreeMap/selector/lowering/native behavior, no host/effect/fuel/cancel/other ops or whole compiler claims. No historical files/gates changed; known inherited diagnostic risk and execution unapproved. Revised only the proof/witness decomposition after the previous actual 186/2 plus resource-limit rejection; original eleven proof contracts and all nine negatives preserved. No diagnostic/limit waiver."
+  }
+]

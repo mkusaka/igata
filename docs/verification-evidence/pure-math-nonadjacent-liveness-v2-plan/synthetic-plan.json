@@ -1,0 +1,18 @@
+{
+  "status": "source_only_expected_controls_not_executed",
+  "expected": {
+    "accepted_synthetic_cases": 3,
+    "rejected_adverse_controls": 27,
+    "solver_invocations": 0,
+    "ordinary_invocations": 0,
+    "guard_accepts": 1,
+    "guard_refusals": 12,
+    "version_exact_accepts": 1,
+    "version_exact_refusals": 8,
+    "diagnostic_controls": 14,
+    "accepted_proof_results": 0,
+    "note_telemetry_controls": 18
+  },
+  "strict_gate": "unchanged",
+  "actual_execution": false
+}
