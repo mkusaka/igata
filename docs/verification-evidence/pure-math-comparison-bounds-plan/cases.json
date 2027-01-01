@@ -1,0 +1,81 @@
+[
+  {
+    "id": "integer-comparison-bounds",
+    "positive_name": "optimizer_comparison_bounds.rs",
+    "negative_name": "optimizer_comparison_bounds_negative.rs",
+    "positive_sha256": "a35a4fb4fccdb3905275976d508caefacd9803f946c1001fb36b775767dd41cb",
+    "negative_sha256": "f465f6fdad817a450bfac1cdc8543d7555d060f3c1924c78f417cb8b8205f01e",
+    "positive_bytes": 13560,
+    "negative_bytes": 2114,
+    "positive_exact": 180,
+    "positive_minimum": 180,
+    "negative_expected": [
+      {
+        "function": "incorrect_bound_signed_min_zero",
+        "line": 8,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_signed_max_mask",
+        "line": 11,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_i32_high_bits_prevent_fold",
+        "line": 14,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_i64_truncates",
+        "line": 17,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_lt_min_true",
+        "line": 20,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_le_max_false",
+        "line": 23,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_left_mirror",
+        "line": 26,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_declined_always_constant",
+        "line": 29,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_equality_admitted",
+        "line": 32,
+        "column": 13
+      },
+      {
+        "function": "incorrect_bound_unsigned_max_signed",
+        "line": 35,
+        "column": 13
+      }
+    ],
+    "dependencies": [
+      {
+        "path": "verification/wasm_semantics.rs",
+        "bytes": 171353,
+        "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+      }
+    ],
+    "source_anchors": [
+      {
+        "path": "src/lower/expressions.rs",
+        "bytes": 12829,
+        "sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+      }
+    ],
+    "known_note_templates": [],
+    "scope": "Eight admitted inequality offsets each at width32/64; signed/unsigned endpoint bits, decoded order bounds/extrema, raw mask, exact modeled terminal right-side decision, sound Some result and explicit endpoint witness for declined rule, semantic mirror and left-side decision. All raw other/literal u64; typed source width and original opcode/operand-side admission external. EQ/NE excluded. Actual comparator mirror receipt independent; actual guarded match / whole reduce dispatch and source String/Value semantics unproved. No historical changes, no gate change, no execution."
+  }
+]

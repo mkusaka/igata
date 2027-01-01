@@ -1,0 +1,117 @@
+{
+  "status": "source_only_independent_review_no_solver",
+  "baseline": "a16b3e6dd85bdbbc74748cdd16b13442659925c4edfd892b0423d1e10607845c",
+  "baseline_tree": "54183d2a9b685d44a43bda21e52c94c59d6e25273a0925310bef273fc7a7395f",
+  "candidate": "independent_integer_comparison_sentinel_bounds",
+  "exact_files": [
+    {
+      "path": "verification/optimizer_comparison_bounds.rs",
+      "bytes": 13560,
+      "sha256": "a35a4fb4fccdb3905275976d508caefacd9803f946c1001fb36b775767dd41cb"
+    },
+    {
+      "path": "verification/optimizer_comparison_bounds_negative.rs",
+      "bytes": 2114,
+      "sha256": "f465f6fdad817a450bfac1cdc8543d7555d060f3c1924c78f417cb8b8205f01e"
+    }
+  ],
+  "dependency_pins": [
+    {
+      "path": "verification/wasm_semantics.rs",
+      "bytes": 171353,
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  ],
+  "source_provenance_only": [
+    {
+      "path": "src/lower/expressions.rs",
+      "bytes": 12829,
+      "sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+    }
+  ],
+  "historical_count": {
+    "verified": 161,
+    "errors": 0,
+    "receipt": "verification/wasm_control_bulk_evidence.json",
+    "source_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "source_count": {
+    "original_capsule_prospective": 172,
+    "new_named_nonrecursive_proof_functions": 11,
+    "new_bitvector_assertions": 8,
+    "bitvector_lines": [
+      116,
+      119,
+      131,
+      132,
+      133,
+      136,
+      137,
+      138
+    ],
+    "predeclared_prospective": 180,
+    "negative_errors": 10,
+    "analogue": "Historical wasm_table_state252 to wasm_atomic_semantics275 (15 proof declarations +8 bit_vector assertions). No current solver result."
+  },
+  "negative_spans": [
+    {
+      "function": "incorrect_bound_signed_min_zero",
+      "line": 8,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_signed_max_mask",
+      "line": 11,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_i32_high_bits_prevent_fold",
+      "line": 14,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_i64_truncates",
+      "line": 17,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_lt_min_true",
+      "line": 20,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_le_max_false",
+      "line": 23,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_left_mirror",
+      "line": 26,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_declined_always_constant",
+      "line": 29,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_equality_admitted",
+      "line": 32,
+      "column": 13
+    },
+    {
+      "function": "incorrect_bound_unsigned_max_signed",
+      "line": 35,
+      "column": 13
+    }
+  ],
+  "scope": "Eight admitted inequality offsets each at width32/64; signed/unsigned endpoint bits, decoded order bounds/extrema, raw mask, exact modeled terminal right-side decision, sound Some result and explicit endpoint witness for declined rule, semantic mirror and left-side decision. All raw other/literal u64; typed source width and original opcode/operand-side admission external. EQ/NE excluded. Actual comparator mirror receipt independent; actual guarded match / whole reduce dispatch and source String/Value semantics unproved. No historical changes, no gate change, no execution.",
+  "independent_source_contract_review": "Admitted offset2…9 and width32/64. Source signed/unsigned decode, raw slot and typed comparator declarations exactly match model. Original reduce both-literal and same branches precede terminal bound match; actual source-to-model operand/width/tag admission remains outside. Decoded interval yields terminal endpoint constant and witnesses for declined bound; semantic mirror reverses same-signed relation. All 10 concrete mutants false. No explicit new assume/admit/external/rlimit or trigger annotation. Known inherited note sites unchanged; no actual diagnostic pass inferred.",
+  "unchanged_strict_components": [
+    "guard.py",
+    "gate.py",
+    "failed_diagnostic.py",
+    "synthetic.py"
+  ],
+  "actual_unknown": true
+}

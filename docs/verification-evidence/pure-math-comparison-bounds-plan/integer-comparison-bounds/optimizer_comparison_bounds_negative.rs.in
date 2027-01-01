@@ -1,0 +1,37 @@
+//! Exact intended false postconditions for the mathematical bound cut.
+#[path="optimizer_comparison_bounds.rs"]
+mod optimizer_comparison_bounds;
+use vstd::prelude::*;
+use optimizer_comparison_bounds::*;
+verus! {
+proof fn incorrect_bound_signed_min_zero()
+    ensures model_bound_min(BoundWidth::W32,2)==0u64,
+{lemma_bound_endpoint_bits(BoundWidth::W32,2);}
+proof fn incorrect_bound_signed_max_mask()
+    ensures model_bound_max(BoundWidth::W64,4)==0xffff_ffff_ffff_ffffu64,
+{lemma_bound_endpoint_bits(BoundWidth::W64,4);}
+proof fn incorrect_bound_i32_high_bits_prevent_fold()
+    ensures model_bound_right(BoundWidth::W32,3,0x1_0000_0000u64)==None,
+{lemma_bound_decision(BoundWidth::W32,3,0x1_0000_0000u64);}
+proof fn incorrect_bound_i64_truncates()
+    ensures model_bound_right(BoundWidth::W64,3,0x1_0000_0000u64)==Some(0u32),
+{lemma_bound_decision(BoundWidth::W64,3,0x1_0000_0000u64);}
+proof fn incorrect_bound_lt_min_true()
+    ensures model_bound_right(BoundWidth::W32,2,0x8000_0000u64)==Some(1u32),
+{lemma_bound_decision(BoundWidth::W32,2,0x8000_0000u64);}
+proof fn incorrect_bound_le_max_false()
+    ensures model_bound_right(BoundWidth::W64,6,0x7fff_ffff_ffff_ffffu64)==Some(0u32),
+{lemma_bound_decision(BoundWidth::W64,6,0x7fff_ffff_ffff_ffffu64);}
+proof fn incorrect_bound_left_mirror()
+    ensures model_bound_left(BoundWidth::W32,6,0x8000_0000u64)==Some(0u32),
+{lemma_bound_mirror(BoundWidth::W32,6,0x8000_0000u64,0u64);lemma_bound_decision(BoundWidth::W32,8,0x8000_0000u64);}
+proof fn incorrect_bound_declined_always_constant()
+    ensures source_bound_compare(BoundWidth::W64,3,0u64,1u64)==source_bound_compare(BoundWidth::W64,3,0xffff_ffff_ffff_ffffu64,1u64),
+{lemma_bound_decision(BoundWidth::W64,3,1u64);assert(model_bound_right(BoundWidth::W64,3,1u64)==None);lemma_bound_right_decline_witness(BoundWidth::W64,3,1u64);}
+proof fn incorrect_bound_equality_admitted()
+    ensures model_bound_right(BoundWidth::W32,0,0u64)==Some(0u32),
+{}
+proof fn incorrect_bound_unsigned_max_signed()
+    ensures model_bound_max(BoundWidth::W32,5)==0x7fff_ffffu64,
+{lemma_bound_endpoint_bits(BoundWidth::W32,5);}
+}

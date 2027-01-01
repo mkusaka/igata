@@ -1,0 +1,287 @@
+//! Independent mathematical sentinel-bound inequality reduction for the
+//! exact current reduce source, not executable selector/string emission.
+//! Width/offset and literal side are admitted model inputs.
+#[path="wasm_semantics.rs"]
+pub mod wasm_semantics;
+use vstd::prelude::*;
+use wasm_semantics as w;
+verus! {
+pub ghost enum BoundWidth{W32,W64}
+pub open spec fn admitted_bound_offset(op:u8)->bool{2<=op<=9}
+pub open spec fn bound_signed(op:u8)->bool{op==2||op==4||op==6||op==8}
+pub open spec fn bound_mask(width:BoundWidth)->u64{
+    match width{BoundWidth::W32=>0xffff_ffffu64,BoundWidth::W64=>0xffff_ffff_ffff_ffffu64}
+}
+pub open spec fn bound_normalized(width:BoundWidth,raw:u64)->u64{raw&bound_mask(width)}
+// The modeled arithmetic is the current source's mask, sign parity, min
+// and max formulas. The independent endpoint table below is specified by
+// typed source width and ordering, not by these calculations.
+pub open spec fn model_bound_min(width:BoundWidth,op:u8)->u64{
+    if bound_signed(op){(((bound_mask(width)>>1u32) as int)+1) as u64}else{0}
+}
+pub open spec fn model_bound_max(width:BoundWidth,op:u8)->u64{
+    model_bound_min(width,op)^bound_mask(width)
+}
+pub open spec fn semantic_min_bits(width:BoundWidth,signed:bool)->u64{
+    if !signed{0}else{match width{BoundWidth::W32=>0x8000_0000u64,BoundWidth::W64=>0x8000_0000_0000_0000u64}}
+}
+pub open spec fn semantic_max_bits(width:BoundWidth,signed:bool)->u64{
+    match width{
+        BoundWidth::W32=>if signed{0x7fff_ffffu64}else{0xffff_ffffu64},
+        BoundWidth::W64=>if signed{0x7fff_ffff_ffff_ffffu64}else{0xffff_ffff_ffff_ffffu64},
+    }
+}
+pub open spec fn semantic_order_min(width:BoundWidth,signed:bool)->int{
+    if !signed{0}else{match width{BoundWidth::W32=>-2147483648int,BoundWidth::W64=>-9223372036854775808int}}
+}
+pub open spec fn semantic_order_max(width:BoundWidth,signed:bool)->int{
+    match width{
+        BoundWidth::W32=>if signed{2147483647int}else{4294967295int},
+        BoundWidth::W64=>if signed{9223372036854775807int}else{18446744073709551615int},
+    }
+}
+pub open spec fn decoded_order(width:BoundWidth,signed:bool,raw:u64)->int{
+    match width{
+        BoundWidth::W32=>if signed{w::signed_i32(w::raw_slot_i32(raw))}else{w::raw_slot_i32(raw) as int},
+        BoundWidth::W64=>if signed{w::signed_i64(raw)}else{raw as int},
+    }
+}
+pub open spec fn bound_instruction(width:BoundWidth,op:u8)->w::Instr{
+    match width{
+        BoundWidth::W32=>match op{
+            2=>w::Instr::I32LtS,3=>w::Instr::I32LtU,4=>w::Instr::I32GtS,5=>w::Instr::I32GtU,
+            6=>w::Instr::I32LeS,7=>w::Instr::I32LeU,8=>w::Instr::I32GeS,9=>w::Instr::I32GeU,
+            _=>w::Instr::End,
+        },
+        BoundWidth::W64=>match op{
+            2=>w::Instr::I64LtS,3=>w::Instr::I64LtU,4=>w::Instr::I64GtS,5=>w::Instr::I64GtU,
+            6=>w::Instr::I64LeS,7=>w::Instr::I64LeU,8=>w::Instr::I64GeS,9=>w::Instr::I64GeU,
+            _=>w::Instr::End,
+        },
+    }
+}
+pub open spec fn source_bound_compare(width:BoundWidth,op:u8,left:u64,right:u64)->Option<u32>{
+    match width{
+        BoundWidth::W32=>w::i32_compare(bound_instruction(width,op),w::raw_slot_i32(left),w::raw_slot_i32(right)),
+        BoundWidth::W64=>w::i64_compare(bound_instruction(width,op),left,right),
+    }
+}
+pub open spec fn bound_relation(op:u8,l:int,r:int)->bool{
+    match op{2|3=>l<r,4|5=>l>r,6|7=>l<=r,8|9=>l>=r,_=>false}
+}
+// This is a semantic model of the terminal bounds, not an extraction of
+// the actual source match arms with or-patterns and guards.
+pub open spec fn model_bound_right(width:BoundWidth,op:u8,n:u64)->Option<u32>{
+    let bits=bound_normalized(width,n);
+    let lo=model_bound_min(width,op);let hi=model_bound_max(width,op);
+    match op{
+        2|3=>if bits==lo{Some(0u32)}else{None},
+        4|5=>if bits==hi{Some(0u32)}else{None},
+        6|7=>if bits==hi{Some(1u32)}else{None},
+        8|9=>if bits==lo{Some(1u32)}else{None},
+        _=>None,
+    }
+}
+// The comparison relation's mathematical endpoint classification is
+// independent of the source mask and bitwise min/max computation.
+pub open spec fn semantic_bound_right(width:BoundWidth,op:u8,n:u64)->Option<u32>{
+    let s=bound_signed(op);
+    let x=decoded_order(width,s,n);
+    let low=semantic_order_min(width,s);let high=semantic_order_max(width,s);
+    match op{
+        2|3=>if x==low{Some(0u32)}else{None},
+        4|5=>if x==high{Some(0u32)}else{None},
+        6|7=>if x==high{Some(1u32)}else{None},
+        8|9=>if x==low{Some(1u32)}else{None},
+        _=>None,
+    }
+}
+// Explicit semantic relation reversal. The prior exact executable mirror
+// table receipt is separate; this module imports no generated overlay.
+pub open spec fn semantic_bound_mirror(op:u8)->u8{
+    match op{2=>4,3=>5,4=>2,5=>3,6=>8,7=>9,8=>6,9=>7,_=>op}
+}
+pub open spec fn model_bound_left(width:BoundWidth,op:u8,n:u64)->Option<u32>{
+    model_bound_right(width,semantic_bound_mirror(op),n)
+}
+pub proof fn lemma_bound_mask_decode(width:BoundWidth,raw:u64)
+    ensures match width{
+        BoundWidth::W32=>bound_normalized(width,raw)==w::raw_slot_i32(raw) as u64,
+        BoundWidth::W64=>bound_normalized(width,raw)==raw,
+    },
+{
+    match width{
+        BoundWidth::W32=>{
+            w::lemma_raw_slot_i32(raw);
+            assert(raw&0xffff_ffffu64==(raw as u32) as u64) by(bit_vector);
+        },
+        BoundWidth::W64=>{
+            assert(raw&0xffff_ffff_ffff_ffffu64==raw) by(bit_vector);
+        },
+    }
+}
+pub proof fn lemma_bound_endpoint_bits(width:BoundWidth,op:u8)
+    requires admitted_bound_offset(op),
+    ensures bound_signed(op)==((op as int)%2==0),
+        model_bound_min(width,op)==semantic_min_bits(width,bound_signed(op)),
+        model_bound_max(width,op)==semantic_max_bits(width,bound_signed(op)),
+{
+    match width{
+        BoundWidth::W32=>{
+            assert((0xffff_ffffu64>>1u32)==0x7fff_ffffu64) by(bit_vector);
+            assert(0x8000_0000u64^0xffff_ffffu64==0x7fff_ffffu64) by(bit_vector);
+            assert(0u64^0xffff_ffffu64==0xffff_ffffu64) by(bit_vector);
+        },
+        BoundWidth::W64=>{
+            assert((0xffff_ffff_ffff_ffffu64>>1u32)==0x7fff_ffff_ffff_ffffu64) by(bit_vector);
+            assert(0x8000_0000_0000_0000u64^0xffff_ffff_ffff_ffffu64==0x7fff_ffff_ffff_ffffu64) by(bit_vector);
+            assert(0u64^0xffff_ffff_ffff_ffffu64==0xffff_ffff_ffff_ffffu64) by(bit_vector);
+        },
+    }
+}
+pub proof fn lemma_bound_range_extrema(width:BoundWidth,signed:bool,raw:u64)
+    ensures semantic_order_min(width,signed)<=decoded_order(width,signed,raw)<=semantic_order_max(width,signed),
+        (decoded_order(width,signed,raw)==semantic_order_min(width,signed))==(bound_normalized(width,raw)==semantic_min_bits(width,signed)),
+        (decoded_order(width,signed,raw)==semantic_order_max(width,signed))==(bound_normalized(width,raw)==semantic_max_bits(width,signed)),
+{
+    lemma_bound_mask_decode(width,raw);
+    match width{
+        BoundWidth::W32=>{
+            let v=w::raw_slot_i32(raw);
+            assert(bound_normalized(width,raw)==v as u64);
+            assert(0<=(v as int)&&(v as int)<=4294967295int);
+            if signed{
+                if v<0x8000_0000u32{assert(w::signed_i32(v)==v as int);}
+                else{assert(w::signed_i32(v)==(v as int)-4294967296int);}
+            }
+        },
+        BoundWidth::W64=>{
+            assert(bound_normalized(width,raw)==raw);
+            assert(0<=(raw as int)&&(raw as int)<=18446744073709551615int);
+            if signed{
+                if raw<0x8000_0000_0000_0000u64{assert(w::signed_i64(raw)==raw as int);}
+                else{assert(w::signed_i64(raw)==(raw as int)-18446744073709551616int);}
+            }
+        },
+    }
+}
+pub proof fn lemma_bound_endpoint_values(width:BoundWidth,signed:bool)
+    ensures decoded_order(width,signed,semantic_min_bits(width,signed))==semantic_order_min(width,signed),
+        decoded_order(width,signed,semantic_max_bits(width,signed))==semantic_order_max(width,signed),
+{
+    let low=semantic_min_bits(width,signed);let high=semantic_max_bits(width,signed);
+    lemma_bound_range_extrema(width,signed,low);
+    lemma_bound_range_extrema(width,signed,high);
+    lemma_bound_mask_decode(width,low);lemma_bound_mask_decode(width,high);
+    match width{
+        BoundWidth::W32=>{
+            w::lemma_raw_slot_i32(low);w::lemma_raw_slot_i32(high);
+            if signed{
+                assert(low==0x8000_0000u64&&high==0x7fff_ffffu64);
+            }else{assert(low==0u64&&high==0xffff_ffffu64);}
+            assert(bound_normalized(width,low)==low&&bound_normalized(width,high)==high);
+        },
+        BoundWidth::W64=>{},
+    }
+}
+pub proof fn lemma_bound_compare_order(width:BoundWidth,op:u8,l:u64,r:u64)
+    requires admitted_bound_offset(op),
+    ensures source_bound_compare(width,op,l,r)==Some(w::bool_i32(bound_relation(op,decoded_order(width,bound_signed(op),l),decoded_order(width,bound_signed(op),r)))),
+{
+    match width{
+        BoundWidth::W32=>{match op{2=>{},3=>{},4=>{},5=>{},6=>{},7=>{},8=>{},9=>{},_=>{assert(false);}}},
+        BoundWidth::W64=>{match op{2=>{},3=>{},4=>{},5=>{},6=>{},7=>{},8=>{},9=>{},_=>{assert(false);}}},
+    }
+}
+pub proof fn lemma_bound_decision(width:BoundWidth,op:u8,n:u64)
+    requires admitted_bound_offset(op),
+    ensures model_bound_right(width,op,n)==semantic_bound_right(width,op,n),
+{
+    lemma_bound_endpoint_bits(width,op);
+    lemma_bound_range_extrema(width,bound_signed(op),n);
+}
+pub proof fn lemma_bound_right_sound(width:BoundWidth,op:u8,n:u64,other:u64)
+    requires admitted_bound_offset(op),
+    ensures match model_bound_right(width,op,n){
+        Some(c)=>source_bound_compare(width,op,other,n)==Some(c)&&(c==0u32||c==1u32),
+        None=>true,
+    },
+{
+    let s=bound_signed(op);
+    lemma_bound_decision(width,op,n);
+    lemma_bound_range_extrema(width,s,n);
+    lemma_bound_range_extrema(width,s,other);
+    lemma_bound_compare_order(width,op,other,n);
+    match op{2|3=>{},4|5=>{},6|7=>{},8|9=>{},_=>{assert(false);}}
+}
+// A declined bound rule is not claimed to exclude other optimizer rules.
+// For this comparison with the literal fixed, concrete source endpoints
+// suffice to show that the result is not universally constant.
+pub proof fn lemma_bound_right_decline_witness(width:BoundWidth,op:u8,n:u64)
+    requires admitted_bound_offset(op),model_bound_right(width,op,n)==None,
+    ensures
+        source_bound_compare(width,op,semantic_min_bits(width,bound_signed(op)),n)
+            !=source_bound_compare(width,op,semantic_max_bits(width,bound_signed(op)),n),
+{
+    let s=bound_signed(op);let low=semantic_min_bits(width,s);let high=semantic_max_bits(width,s);
+    lemma_bound_decision(width,op,n);
+    lemma_bound_range_extrema(width,s,n);
+    lemma_bound_endpoint_values(width,s);
+    lemma_bound_compare_order(width,op,low,n);
+    lemma_bound_compare_order(width,op,high,n);
+    match op{
+        2|3=>{
+            assert(decoded_order(width,s,n)>semantic_order_min(width,s));
+            assert(source_bound_compare(width,op,low,n)==Some(1u32)&&source_bound_compare(width,op,high,n)==Some(0u32));
+        },
+        4|5=>{
+            assert(decoded_order(width,s,n)<semantic_order_max(width,s));
+            assert(source_bound_compare(width,op,low,n)==Some(0u32)&&source_bound_compare(width,op,high,n)==Some(1u32));
+        },
+        6|7=>{
+            assert(decoded_order(width,s,n)<semantic_order_max(width,s));
+            assert(source_bound_compare(width,op,low,n)==Some(1u32)&&source_bound_compare(width,op,high,n)==Some(0u32));
+        },
+        8|9=>{
+            assert(decoded_order(width,s,n)>semantic_order_min(width,s));
+            assert(source_bound_compare(width,op,low,n)==Some(0u32)&&source_bound_compare(width,op,high,n)==Some(1u32));
+        },
+        _=>{assert(false);},
+    }
+}
+pub proof fn lemma_bound_mirror(width:BoundWidth,op:u8,l:u64,r:u64)
+    requires admitted_bound_offset(op),
+    ensures admitted_bound_offset(semantic_bound_mirror(op)),
+        bound_signed(semantic_bound_mirror(op))==bound_signed(op),
+        semantic_bound_mirror(semantic_bound_mirror(op))==op,
+        source_bound_compare(width,op,l,r)==source_bound_compare(width,semantic_bound_mirror(op),r,l),
+{
+    let mirrored=semantic_bound_mirror(op);
+    match op{2=>{},3=>{},4=>{},5=>{},6=>{},7=>{},8=>{},9=>{},_=>{assert(false);}}
+    assert(admitted_bound_offset(mirrored)&&bound_signed(mirrored)==bound_signed(op));
+    assert(semantic_bound_mirror(mirrored)==op);
+    lemma_bound_compare_order(width,op,l,r);
+    lemma_bound_compare_order(width,mirrored,r,l);
+}
+pub proof fn lemma_bound_left_sound(width:BoundWidth,op:u8,n:u64,other:u64)
+    requires admitted_bound_offset(op),
+    ensures match model_bound_left(width,op,n){
+        Some(c)=>source_bound_compare(width,op,n,other)==Some(c)&&(c==0u32||c==1u32),
+        None=>true,
+    },
+{
+    lemma_bound_mirror(width,op,n,other);
+    lemma_bound_right_sound(width,semantic_bound_mirror(op),n,other);
+}
+pub proof fn lemma_bound_left_decline_witness(width:BoundWidth,op:u8,n:u64)
+    requires admitted_bound_offset(op),model_bound_left(width,op,n)==None,
+    ensures
+        source_bound_compare(width,op,n,semantic_min_bits(width,bound_signed(op)))
+            !=source_bound_compare(width,op,n,semantic_max_bits(width,bound_signed(op))),
+{
+    let s=bound_signed(op);let low=semantic_min_bits(width,s);let high=semantic_max_bits(width,s);
+    lemma_bound_mirror(width,op,n,low);
+    lemma_bound_mirror(width,op,n,high);
+    lemma_bound_right_decline_witness(width,semantic_bound_mirror(op),n);
+}
+}

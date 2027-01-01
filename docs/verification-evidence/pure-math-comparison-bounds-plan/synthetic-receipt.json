@@ -1,0 +1,24 @@
+{
+  "status": "actual_source_only_memory_mock",
+  "accepted_proof_results": 0,
+  "accepted_synthetic_cases": 3,
+  "diagnostic_controls": 14,
+  "guard_accepts": 1,
+  "guard_refusals": 12,
+  "ordinary_invocations": 0,
+  "rejected_adverse_controls": 27,
+  "solver_invocations": 0,
+  "version_exact_accepts": 1,
+  "version_exact_refusals": 8,
+  "actual_solver": false,
+  "actual_ordinary": false,
+  "gate_guard_diagnostic_unchanged": true,
+  "virtual_preflight": {
+    "actual_ordinary": false,
+    "actual_solver": false,
+    "actual_source_writes": false,
+    "exact_real_dependency_and_provenance_bytes": true,
+    "preflight_virtual_accepts": 1,
+    "preflight_virtual_refusals": 12
+  }
+}
