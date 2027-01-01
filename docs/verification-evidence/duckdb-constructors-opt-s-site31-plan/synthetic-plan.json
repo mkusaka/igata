@@ -1,0 +1,26 @@
+{
+  "qualified_tiny_materials": {
+    "accepted": 9,
+    "refused": 34,
+    "identity_accepted": 2,
+    "identity_refused": 19,
+    "trap_variants": 27,
+    "actual_invokes": 0,
+    "actual_giant": false
+  },
+  "qualified_tiny_guard": {
+    "accepted": 3,
+    "refused": 10,
+    "actual_commands": 0
+  },
+  "focused": {
+    "controls": 22,
+    "budget_accepts": 3,
+    "budget_refusals": 8,
+    "actual_native": 0,
+    "actual_giant": 0,
+    "source_only": true,
+    "overlay_sha256": "36cedc1afdf59281f862b503ff1704c780dce0a9818c49a92fbfe10db06a7d77",
+    "helper_sha256": "4a3d31e60e8843815bb01da846239ec006a2546c5f30fddc1ed654b20af59419"
+  }
+}

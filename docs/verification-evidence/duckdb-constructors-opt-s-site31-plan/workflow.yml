@@ -1,0 +1,117 @@
+name: DuckDB focused constructor site31 Result discriminator
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/duckdb-constructors-opt-s-site31.yml']
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-constructors-opt-s-site31-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  constructors-opt-s:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONOPTIMIZE: '0'
+    steps:
+      - name: Record monotonic whole-job budget before checkout
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import json,os,time
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'duckdb-site31-giant-clock.json'
+          with p.open('x') as f:json.dump({'schema':1,'monotonic_start':time.monotonic()},f);f.write('\n')
+          PY
+      - name: Checkout the isolated verification driver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout exact successful representative compiler and oracle source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          ref: a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+      - name: Validate exact preflight receipt and fail-closed profile/artifact checks
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/verification-evidence/duckdb-constructors-opt-s-observed-plan
+          observer=docs/verification-evidence/duckdb-execute-observer-wiring
+          (cd "$material" && sha256sum -c materials.sha256)
+          test "$(sha256sum "$observer/materials.sha256" | cut -d' ' -f1)" = ead5cb04c9fe250a54b43c6dbe111ceb3b14982d2451d9a1d1174c708553906c
+          (cd "$observer" && sha256sum -c materials.sha256)
+          test "$(sha256sum docs/verification-evidence/duckdb-observed-tiny-actual-success.json | cut -d' ' -f1)" = a0113684b136ee5b2d2a842768dd08a59ba5769cef4d907990b60959f6c02616
+          python3 -B scripts/workloads/test-duckdb-constructors-opt-s.py
+          python3 -B "$observer/test_wiring.py" "$GITHUB_WORKSPACE/source/scripts/workloads/duckdb-constructor-check.py" scripts/workloads/duckdb-constructors-opt-s.py
+          localized=docs/verification-evidence/duckdb-constructors-opt-s-localized-plan
+          (cd "$localized" && sha256sum -c materials.sha256)
+          python3 -B "$localized/preflight.py" "$GITHUB_WORKSPACE/source"
+          focused=docs/verification-evidence/duckdb-constructors-opt-s-site31-plan
+          (cd "$focused" && printf '%s  %s\n' '0bcc61b0ab6cef07c5a7edc89eb14160082beade8774a095ca00571e10939dea' material-core.json | sha256sum --check)
+          (cd "$focused" && python3 -B -c 'import json,hashlib,pathlib,sys; m=json.loads(pathlib.Path("material-core.json").read_text()); (__debug__ and all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and pathlib.Path(p).is_file() and not pathlib.Path(p).is_symlink() and pathlib.Path(p).resolve()==pathlib.Path(p).absolute() and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())) or sys.exit("reviewed_core_identity_or_debug_disabled")')
+          python3 -B "$focused/preflight.py" "$GITHUB_WORKSPACE/source"
+      - name: Prepare the identical compiler toolchain and official pinned input
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+          sudo apt-get update -qq
+          sudo apt-get install -y mold binutils time
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          rustc -Vv | grep -F 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
+          rustc -Vv | grep -F 'host: x86_64-unknown-linux-gnu'
+          mold --version | grep -F 'mold 2.30.0'
+          test "$(node --version)" = v22.23.5
+          cargo fetch --locked
+          curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$RUNNER_TEMP/duckdb-opt-s-input-1.32.0.tgz"
+      - name: Guarded fresh compiler, original and both same-helper tiny gates, and one focused site31 attempt
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-constructors-opt-s-site31-plan/driver.py \
+            --source-root "$GITHUB_WORKSPACE/source" \
+            --igata-bin "$GITHUB_WORKSPACE/source/target/release/igata" \
+            --archive "$RUNNER_TEMP/duckdb-opt-s-input-1.32.0.tgz" \
+            --work "$RUNNER_TEMP/duckdb-constructors-opt-s-site31" \
+            --clock-file "$RUNNER_TEMP/duckdb-site31-giant-clock.json"
+      - name: Check bounded structured evidence only (no executable or raw log)
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYTHON'
+          import json,os,pathlib,stat
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'duckdb-constructors-opt-s-site31'/'public'
+          if not root.exists():raise SystemExit(0)
+          assert root.is_dir() and not root.is_symlink()
+          p=root/'receipt.json'
+          assert {x.name for x in root.iterdir()}=={'receipt.json'} and p.is_file() and not p.is_symlink()
+          assert p.resolve().is_relative_to(root.resolve()) and stat.S_ISREG(p.stat().st_mode)
+          assert 0 < p.stat().st_size <= 256*1024
+          obj=json.loads(p.read_text())
+          assert obj['candidate_adopted'] is False and obj['status'] in ('unaccepted','actual_opt_s_giant_constructors_passed')
+          assert obj['source_revision'] in (None,'a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5')
+          if 'official_result_return' in obj:assert obj['official_result_return']['internal_cause_known'] is False
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('allowed=true\n')
+          PYTHON
+      - name: Preserve bounded structured localization evidence
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duckdb-constructors-opt-s-site31-receipts
+          path: ${{ runner.temp }}/duckdb-constructors-opt-s-site31/public/receipt.json
+          if-no-files-found: error
+          retention-days: 7

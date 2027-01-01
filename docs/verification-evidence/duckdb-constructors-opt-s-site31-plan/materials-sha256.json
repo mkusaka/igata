@@ -1,0 +1,15 @@
+{
+  "companion_probe.py": "3fa83e320fda149c9c3ae54d68c4e0f2a2af46e15c6f97a0c415adaaec50af52",
+  "derive_focused_driver.py": "adc5a15fbf0b951af5a430b29976d4cc172acc794eca0ea2d622ca2e92ff1481",
+  "driver.py": "766045c81aea4b40373e0b5a76f5279fe13210a7d535cc28c61337ee6257573b",
+  "material-core.json": "0bcc61b0ab6cef07c5a7edc89eb14160082beade8774a095ca00571e10939dea",
+  "preflight.py": "58ee78668a8bb00e5fd7da004d2ed784a9af48266d18771d51ef4ed971b78ac9",
+  "README.md": "c0300bde57982162747ec428a2368ca7625b24a458b9a4dbacdce5e456ae6896",
+  "site31_budget.py": "aefdedda0a8bc14b06d9cf78b9f66ed762a1a7ee61e076ee363e27f64166b958",
+  "site31_overlay.py": "67a147453c2a96be2de1e58bc215ba1df994fcb0480f35abc989662710b4839d",
+  "site31_return_gate.py": "d151e220e2a77683b2b2d88d81ed9e0677513fc3863e4abd76514982773ac7f4",
+  "source-pins.json": "8a4147d8f0a9a798af0bc7d28de7740df9e0db75a76296c315ae6ff69bf22b06",
+  "synthetic_focused.py": "2d7c17e0b96e8b5a7e5fe98c091f3458be0d08e5d6100225ee4283f451fa6d61",
+  "synthetic-plan.json": "69066a9314ed6782f6cea8415da530ceb71e8ef87f12168b56722e673bd951de",
+  "workflow.yml": "6978c047e239f542a2c43173e8b450df0525b0f0b1d065a36c0d8f0b18b0c65f"
+}

@@ -1,0 +1,866 @@
+{
+  "schema": 1,
+  "status": "tiny_result_qualification_pass",
+  "head": "db1296b3bb27b808f980a56de2acb0011697b29215af862040e82cbbbb733fc5",
+  "provider": {
+    "run_id": 53079599667,
+    "job_id": 164365915606,
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+      {
+        "number": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Set up job"
+      },
+      {
+        "number": 2,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Checkout exact new verification control"
+      },
+      {
+        "number": 3,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Checkout unchanged historical compiler and tiny oracle"
+      },
+      {
+        "number": 4,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Hard exact material and synthetic preflight before compiler"
+      },
+      {
+        "number": 5,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Guarded exact pinned tiny toolchain and locked fetch"
+      },
+      {
+        "number": 6,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Original tiny eight, exact same-helper four, and three selected Result controls"
+      },
+      {
+        "number": 7,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Check bounded structured receipt inventory"
+      },
+      {
+        "number": 8,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Preserve only bounded structured qualification receipt"
+      },
+      {
+        "number": 15,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Post Checkout unchanged historical compiler and tiny oracle"
+      },
+      {
+        "number": 16,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Post Checkout exact new verification control"
+      },
+      {
+        "number": 17,
+        "status": "completed",
+        "conclusion": "success",
+        "name": "Complete job"
+      }
+    ]
+  },
+  "decoded_job_log_bytes": 52044,
+  "decoded_job_log_sha256": "173c31cb950887ab687142ae9e2cc7c7f61a4fee760d7419dbfeeefc2c7dc1e2",
+  "compact_records": [
+    {
+      "tag": "IGATA_SITE31_PREFLIGHT",
+      "object": {
+        "actual_giant": false,
+        "actual_invokes": 0,
+        "checks": [
+          {
+            "exit": 0,
+            "name": "original-profile",
+            "stderr_sha256": "4c979c0d06f0e9e2109df48cae7f69ac5d403754045b4cfe404fe744e7390b47",
+            "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "exit": 0,
+            "name": "original-wiring",
+            "stderr_sha256": "aa7eae964b3011687dd304ddab99effb538990081eac430c111f89d4b6f59304",
+            "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "exit": 0,
+            "name": "old-tiny",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_sha256": "5e74448edcc811b7355978c53416f3c60d0f73c0ba443111e4a1bf0f72f18fda"
+          },
+          {
+            "exit": 0,
+            "name": "site31-materials",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_sha256": "b83ec82d0cc5a7a5e11407f9db3a2e5233c08f76feccb7e9af66731e5aa60524"
+          },
+          {
+            "exit": 0,
+            "name": "site31-guard",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_sha256": "2258329c060263f45d072a073a1177bab4d932c3a22bf22102da336957257225"
+          }
+        ],
+        "guard": {
+          "compiler_cap": 268435456,
+          "minimum_free": 94483292160,
+          "minimum_ram": 15538642944,
+          "oom_final": {
+            "dev": 32,
+            "events": {
+              "oom": 0,
+              "oom_group_kill": 0,
+              "oom_kill": 0
+            },
+            "ino": 6723,
+            "system": 0
+          },
+          "oom_initial": {
+            "dev": 32,
+            "events": {
+              "oom": 0,
+              "oom_group_kill": 0,
+              "oom_kill": 0
+            },
+            "ino": 6723,
+            "system": 0
+          },
+          "peak_growth": 45056,
+          "peak_owned": 50159616,
+          "tiny_target_cap": 134217728,
+          "whole_deadline_seconds": 1200
+        },
+        "guard_accepted": 3,
+        "guard_refused": 10,
+        "identity_accepted": 2,
+        "identity_refused": 19,
+        "manifest_sha256": "c3ee6fb3fbb86f7ba09d80fb5cc8acc5b16d9efe14d11ef75ee6f21057accaa4",
+        "site31_accepted": 9,
+        "site31_refused": 34,
+        "status": "hard_preflight_pass"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "apt-index",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 8192
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "apt-tools",
+        "stderr_sha256": "3b419c69ff321ee6851fa5489a2bb0c9a2ef093815a709dbd05391f89767267f",
+        "stdout_sha256": "eb374587a83c7f6bde2ce3127db628d9c92a4ae2165188cefde7779f25ec4507",
+        "watched_bytes_final": 32768
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "rust-install",
+        "stderr_sha256": "7246bddb1f971b9a36b507cbe439082e4042edf1a40855d00c30631b11d363d4",
+        "stdout_sha256": "d13894ba5ea0cdb338a43295a77b1a193f106c71e77c041894de20c0ef848a94",
+        "watched_bytes_final": 53248
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "rust-default",
+        "stderr_sha256": "772f2d30271ab5b852f9bb4f1d746a4d0fa3f5963ad7a728426e5c7f3f887a58",
+        "stdout_sha256": "14efa17bcb6371e5c5d12748f45fa217199aac9abdd3ad7e917541d6f83d8bbc",
+        "watched_bytes_final": 73728
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "rust-version",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "fe42589528a60ccc76afa988855ba06100ffea2da4b0ca92661d100f42268b1d",
+        "watched_bytes_final": 90112
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "mold-version",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "811373fb597f19997363f3b536a000ed2d8c26abe92b9db6c41784363ced31db",
+        "watched_bytes_final": 106496
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "node-version",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "17e666b140e321b57eec7d7066da9f774ad2457620dc275d6386b5224ab416ac",
+        "watched_bytes_final": 122880
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "cargo-fetch",
+        "stderr_sha256": "0afc11ac76ba35f14d4ca5bd38ca4af34a9a154910a0107672a39af100ea3777",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 139264
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_SETUP",
+      "object": {
+        "guard": {
+          "compiler_cap": 268435456,
+          "minimum_free": 93948342272,
+          "minimum_ram": 14747525120,
+          "oom_final": {
+            "dev": 32,
+            "events": {
+              "oom": 0,
+              "oom_group_kill": 0,
+              "oom_kill": 0
+            },
+            "ino": 6723,
+            "system": 0
+          },
+          "oom_initial": {
+            "dev": 32,
+            "events": {
+              "oom": 0,
+              "oom_group_kill": 0,
+              "oom_kill": 0
+            },
+            "ino": 6723,
+            "system": 0
+          },
+          "peak_growth": 534994944,
+          "peak_owned": 756441088,
+          "tiny_target_cap": 134217728,
+          "whole_deadline_seconds": 1200
+        },
+        "status": "setup_pass",
+        "steps": 8
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_ORIGINAL",
+      "object": {
+        "cases": 8,
+        "compiler_sha256": "447db18d294684adba91e24f84f47fbf5d507151cbdbc8ae311a427bf9da91b4",
+        "private_final_receipt_sha256": "fecacec8b0911a85f7ed62c32d294d9bade1a49b2f65f0fe6382147d6e3456da",
+        "status": "original_eight_pass"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "generate",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 241664
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "lock",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 278528
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "metadata",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "fc55e7d2ddd6caee185d3b191f147673ba6032e5f8fd3d60a97d90e008232ebe",
+        "watched_bytes_final": 278528
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "build",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "aab1376816e5a7724e1099b786776abb6ec31c0146e0d56687822f1fed1dedf9",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "list",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "d347f0311d73c42e99daea0d2431961376397ef7d7a91615877f487e434e63b9",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "staged_positive",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_positive",
+        "exit": 0,
+        "failure": null,
+        "last_phase": 8,
+        "marker_sha256": "2f63f9a95e2bab3f71ae47ae3070c0ecd532c2a0a5cef7d87bc0541b156d6e5e",
+        "marker_status": "complete",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_count",
+        "stderr_sha256": "daa20b09c58ca1fe0d12eea00781151272ba6b34ce92f30c4aad6a7a9ab8e53f",
+        "stdout_sha256": "bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_wrong_count",
+        "exit": 101,
+        "failure": {
+          "count_actual": 4,
+          "count_expected": 3,
+          "occurrence": 1,
+          "original_line": 118,
+          "phase": "after_snapshot",
+          "site": 32,
+          "site_name": "host_counts",
+          "sum_actual": null,
+          "sum_expected": null
+        },
+        "last_phase": 8,
+        "marker_sha256": "c751dddcd01af0e24e3a0e6391fbc1370d2d244d7bcd00c5e9e7d90123c0543d",
+        "marker_status": "first_failure",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "stderr_sha256": "daa20b09c58ca1fe0d12eea00781151272ba6b34ce92f30c4aad6a7a9ab8e53f",
+        "stdout_sha256": "bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_null",
+        "stderr_sha256": "652c793c7925a6c2ee2183c3e3c34c8b770f5d0f81b3f0ef5784e0d292de291b",
+        "stdout_sha256": "a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_wrong_null",
+        "exit": 101,
+        "failure": {
+          "count_actual": null,
+          "count_expected": null,
+          "occurrence": 1,
+          "original_line": 93,
+          "phase": "slot_install",
+          "site": 23,
+          "site_name": "slot_null",
+          "sum_actual": null,
+          "sum_expected": null
+        },
+        "last_phase": 4,
+        "marker_sha256": "3509af3ac708cda0c5bf84718426f731550534f4f6e2d231ba8c88f2be63ac0f",
+        "marker_status": "first_failure",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stderr_sha256": "652c793c7925a6c2ee2183c3e3c34c8b770f5d0f81b3f0ef5784e0d292de291b",
+        "stdout_sha256": "a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839"
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_STEP",
+      "object": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_reloc",
+        "stderr_sha256": "06f39ea95840d7d91b6edb9680206f4070da0857036cbba9807f64696852f95c",
+        "stdout_sha256": "284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee",
+        "watched_bytes_final": 6021120
+      }
+    },
+    {
+      "tag": "IGATA_DUCKDB_GIANT_DIAG_TINY_CASE",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "case": "staged_wrong_reloc",
+        "exit": 101,
+        "failure": {
+          "count_actual": null,
+          "count_expected": null,
+          "occurrence": 1,
+          "original_line": 106,
+          "phase": "before_snapshot",
+          "site": 25,
+          "site_name": "relocation_invoke",
+          "sum_actual": null,
+          "sum_expected": null
+        },
+        "last_phase": 6,
+        "marker_sha256": "77d3460ba283ee980fdf9491d9b2aa97df12ad307657a93f0a828b50097ceeeb",
+        "marker_status": "first_failure",
+        "site_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stderr_sha256": "06f39ea95840d7d91b6edb9680206f4070da0857036cbba9807f64696852f95c",
+        "stdout_sha256": "284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_SAME_HELPER",
+      "object": {
+        "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+        "intended_mutants": 3,
+        "original_cases": 8,
+        "positive": 1,
+        "source_sha256": "a7eaae50994dc3f44b4c1003e0072203c8f053bb2a45ca56630e3f07075a0b00",
+        "status": "actual_same_helper_tiny_parity_pass"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "companion-generate",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 241664
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "companion-lock",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 253952
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "companion-metadata",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "28e476eeb526408f21b6bf2b1eec0066abaff9321980f3919c33ca7eb531c3b7",
+        "watched_bytes_final": 253952
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "companion-build",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "53bcbf5535f1051ea583e66d7dd7e4a803ae7d7c2944be25118e54670f2bb5ef",
+        "watched_bytes_final": 5566464
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_BUILD_IDENTITY",
+      "object": {
+        "binary_bytes": 1659352,
+        "binary_sha256": "3acc18ad08e8d8463c7178a8346f788e195a8af786436620c756c8a1ee6afc06",
+        "cargo_build_jsonl_sha256": "c1ea5825287d220b1fde28831c2afa5f9a0b4aab9fdd07416a628d60ca012d51",
+        "historical_build_receipt_sha256": "42283b07bbd49d1872a4400a2170bb910a500730028d84317f721de84da5ff6e",
+        "status": "companion_build_identity_pass"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "companion-list",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "f44676f65b8465f27f2ce6bcdd0057aab95d8290dee9992a1b7f3213cbbb4c77",
+        "watched_bytes_final": 5566464
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "site31_bulk_empty",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "4e3c0ab8695ffd0bbc15fa2c4b3a610140e456d16d7745d05b704d88374b25e1",
+        "watched_bytes_final": 5566464
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_RESULT",
+      "object": {
+        "binary_sha256": "3acc18ad08e8d8463c7178a8346f788e195a8af786436620c756c8a1ee6afc06",
+        "case": "site31_bulk_empty",
+        "exit": 0,
+        "intended_false_empty_result_assertion": false,
+        "marker": {
+          "count": 0,
+          "event": "returned_ok",
+          "marker_bytes": 167,
+          "marker_sha256": "94f56bcb5dc2c5acf796662e56df721c7ea49f7ef7b91db7c4815f43b58f8e61",
+          "marker_status": "returned",
+          "returned_observed": true,
+          "variant": null
+        },
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 142,
+        "stdout_sha256": "4e3c0ab8695ffd0bbc15fa2c4b3a610140e456d16d7745d05b704d88374b25e1"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 101,
+        "guard_clear": true,
+        "stage": "site31_pair_nonempty",
+        "stderr_sha256": "ec4edf2fa23c38aa877d43d6df62ec6f5e0a128b3785bde3976801678c13a81e",
+        "stdout_sha256": "5583c46c7d18bb201d416bfbfda73e63ebd842da000db72a5b07723d8570aa3b",
+        "watched_bytes_final": 5566464
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_RESULT",
+      "object": {
+        "binary_sha256": "3acc18ad08e8d8463c7178a8346f788e195a8af786436620c756c8a1ee6afc06",
+        "case": "site31_pair_nonempty",
+        "exit": 101,
+        "intended_false_empty_result_assertion": true,
+        "marker": {
+          "count": 2,
+          "event": "returned_ok",
+          "marker_bytes": 167,
+          "marker_sha256": "d828aae3843f8b4253acfd892f3a2a3a18c729d9b8ede34ffcc43f51f56a005b",
+          "marker_status": "returned",
+          "returned_observed": true,
+          "variant": null
+        },
+        "stderr_bytes": 260,
+        "stderr_sha256": "ec4edf2fa23c38aa877d43d6df62ec6f5e0a128b3785bde3976801678c13a81e",
+        "stdout_bytes": 200,
+        "stdout_sha256": "5583c46c7d18bb201d416bfbfda73e63ebd842da000db72a5b07723d8570aa3b"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_STEP",
+      "object": {
+        "exit": 101,
+        "guard_clear": true,
+        "stage": "site31_indirect_err",
+        "stderr_sha256": "f85097a3270d069d3077b5c58305a16ab6f5195679fd6e2659dd41d1d15cd871",
+        "stdout_sha256": "aa2d94e035028f623b23563dbd53c12504fd837b082e633964cc621effb85067",
+        "watched_bytes_final": 5566464
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_RESULT",
+      "object": {
+        "binary_sha256": "3acc18ad08e8d8463c7178a8346f788e195a8af786436620c756c8a1ee6afc06",
+        "case": "site31_indirect_err",
+        "exit": 101,
+        "intended_false_empty_result_assertion": true,
+        "marker": {
+          "count": null,
+          "event": "returned_err",
+          "marker_bytes": 189,
+          "marker_sha256": "a5204cc4cc50c028682b44d8e55d153289f2ae4b5e8fcba329a07aff416a597f",
+          "marker_status": "returned",
+          "returned_observed": true,
+          "variant": "UninitializedElement"
+        },
+        "stderr_bytes": 266,
+        "stderr_sha256": "f85097a3270d069d3077b5c58305a16ab6f5195679fd6e2659dd41d1d15cd871",
+        "stdout_bytes": 198,
+        "stdout_sha256": "aa2d94e035028f623b23563dbd53c12504fd837b082e633964cc621effb85067"
+      }
+    },
+    {
+      "tag": "IGATA_SITE31_COMPLETE",
+      "object": {
+        "actual_giant": false,
+        "companion_binary_sha256": "3acc18ad08e8d8463c7178a8346f788e195a8af786436620c756c8a1ee6afc06",
+        "companion_cases": 3,
+        "compiler_sha256": "447db18d294684adba91e24f84f47fbf5d507151cbdbc8ae311a427bf9da91b4",
+        "generated_sha256": "4bb2fde07e1dd1ca9643cd68cb0b0b3a9982741e772b8dc7ca206b00bc25b777",
+        "generated_tree_sha256": "9427fc8a33e76fcba11e28d1c9191cf5fcd1c0e21455ec43108804d47760fa59",
+        "giant_cause_known": false,
+        "guard": {
+          "compiler_cap": 268435456,
+          "minimum_free": 93772808192,
+          "minimum_ram": 14633689088,
+          "oom_final": {
+            "dev": 32,
+            "events": {
+              "oom": 0,
+              "oom_group_kill": 0,
+              "oom_kill": 0
+            },
+            "ino": 6723,
+            "system": 0
+          },
+          "oom_initial": {
+            "dev": 32,
+            "events": {
+              "oom": 0,
+              "oom_group_kill": 0,
+              "oom_kill": 0
+            },
+            "ino": 6723,
+            "system": 0
+          },
+          "peak_growth": 710529024,
+          "peak_owned": 940314624,
+          "tiny_target_cap": 134217728,
+          "whole_deadline_seconds": 1200
+        },
+        "helper_sha256": "4a3d31e60e8843815bb01da846239ec006a2546c5f30fddc1ed654b20af59419",
+        "intended_false_empty_result_controls": 2,
+        "inventory": {
+          "count": 3,
+          "stdout_sha256": "f44676f65b8465f27f2ce6bcdd0057aab95d8290dee9992a1b7f3213cbbb4c77"
+        },
+        "manifest_sha256": "c3ee6fb3fbb86f7ba09d80fb5cc8acc5b16d9efe14d11ef75ee6f21057accaa4",
+        "ordinary_positive": 1,
+        "original_cases": 8,
+        "plain_sha256": "a5cec8b3db76012958aa74b7346273948fd8957d5c83e39c162d0f66ac2d72e7",
+        "production_changed": false,
+        "receipt_sha256": "587ecb3c9393d552908def6c515dfcf4b0682bdf4f2299a800f8059eb2d28908",
+        "same_helper": {
+          "binary_sha256": "d6ae79febc8e48084c5d69f4d26e2002b7b49014e4789166274533f871be2a3b",
+          "source_sha256": "a7eaae50994dc3f44b4c1003e0072203c8f053bb2a45ca56630e3f07075a0b00"
+        },
+        "same_helper_intended_mutants": 3,
+        "same_helper_positive": 1,
+        "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+        "status": "tiny_result_qualification_pass"
+      }
+    }
+  ],
+  "scope": "Selected ordinary same-helper Result reporter qualification only. Original eight and same-helper one positive/three intended false controls pass; corrected fresh companion one positive and two deliberate original empty-result assertion controls observe only bounded cardinality/Trap variant. No giant actual input, build, launch, cause or production change; no raw child logs or artifact payload retrieved.",
+  "prior_unaccepted_run": 53077915658,
+  "production_changed": false,
+  "giant_cause_known": false
+}
