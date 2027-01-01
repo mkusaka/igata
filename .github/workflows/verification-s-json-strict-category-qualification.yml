@@ -1,0 +1,32 @@
+name: S strict JSON diagnostic-only format qualification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verification-s-json-strict-category-qualification.yml']
+permissions:
+  contents: read
+concurrency:
+  group: verification-s-json-strict-category-qualification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualification:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONOPTIMIZE: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check exact reviewed materials before any qualification code
+        run: |
+          cd docs/verification-evidence/s-json-strict-category-qualification-plan
+          printf '%s  %s\n' '7e1e6f2b3aa9ceb8daec3639dfffa0605ef06c394d7bb9f4c9fe464401998ae8' material-core.json | sha256sum --check
+          python3 -I -S -B -c 'import json,hashlib,pathlib,sys; m=json.loads(pathlib.Path("material-core.json").read_text()); (__debug__ and all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and pathlib.Path(p).is_file() and not pathlib.Path(p).is_symlink() and pathlib.Path(p).resolve()==pathlib.Path(p).absolute() and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())) or sys.exit("reviewed_core_identity_or_debug_disabled")'
+      - name: Hard preflight and exact diagnostic-only format qualification
+        run: >-
+          python3 -I -S -B docs/verification-evidence/s-json-strict-category-qualification-plan/run.py
+          "$RUNNER_TEMP/s-json-strict-category-qualification-scratch"
