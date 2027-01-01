@@ -61,6 +61,83 @@ fn preview2_explicit_insecure_seed_is_independent_of_random() {
 }
 
 #[test]
+fn preview2_monotonic_clock_preserves_the_full_scalar_abi() {
+    let scratch = Scratch::new("monotonic-clock-input");
+    let input = scratch.0.join("clock.wat");
+    std::fs::write(
+        &input,
+        r#"(component
+          (import "wasi:clocks/monotonic-clock@0.2.3" (instance $clock
+            (export "now" (func (result u64)))
+            (export "resolution" (func (result u64)))))
+          (alias export $clock "now" (func $now))
+          (alias export $clock "resolution" (func $resolution))
+          (core func $now (canon lower (func $now)))
+          (core func $resolution (canon lower (func $resolution)))
+          (core instance $env
+            (export "now" (func $now))
+            (export "resolution" (func $resolution)))
+          (core module $guest
+            (import "env" "now" (func $now (result i64)))
+            (import "env" "resolution" (func $resolution (result i64)))
+            (func (export "sample") (result i64) call $now)
+            (func (export "precision") (result i64) call $resolution))
+          (core instance $g (instantiate $guest (with "env" (instance $env))))
+          (func (export "sample") (result u64) (canon lift (core func $g "sample")))
+          (func (export "precision") (result u64) (canon lift (core func $g "precision"))))"#,
+    )
+    .unwrap();
+    run_input(
+        "monotonic-clock-abi",
+        &input,
+        r#"
+        use igata_guest::{component::Preview2, ComponentValue as V, Instance, Limits, Trap};
+        use std::cell::Cell;
+
+        thread_local! {
+            static SAMPLE: Cell<u64> = const { Cell::new(0) };
+            static CALLS: Cell<usize> = const { Cell::new(0) };
+        }
+
+        fn main() {
+            // Both operations require an explicit clock. No real clock is
+            // consulted; separate fresh instances avoid post-trap recovery.
+            for name in ["sample", "precision"] {
+                let mut vm = Instance::new(Preview2::default(), Limits::default()).unwrap();
+                assert_eq!(vm.invoke_component(name, &[]), Err(Trap::UnknownImport));
+            }
+
+            let mut host = Preview2::default();
+            host.clock = Some(|wall| {
+                assert!(!wall, "monotonic clock requested the wall clock");
+                CALLS.set(CALLS.get() + 1);
+                SAMPLE.get()
+            });
+            CALLS.set(0);
+            let mut vm = Instance::new(host, Limits::default()).unwrap();
+            assert_eq!(CALLS.get(), 0, "initialization sampled the host");
+            assert_eq!(vm.invoke_component("precision", &[]), Ok(Some(V::Unsigned(1))));
+            assert_eq!(CALLS.get(), 0, "resolution sampled the host");
+            // The mock supplies a non-decreasing sequence, including equal
+            // readings and both signs of the raw i64 ABI carrier.
+            let readings = [
+                0, 1, 1, u32::MAX as u64, 1u64 << 32,
+                (1u64 << 63) - 1, 1u64 << 63, u64::MAX, u64::MAX,
+            ];
+            for (index, value) in readings.into_iter().enumerate() {
+                SAMPLE.set(value);
+                assert_eq!(vm.invoke_component("sample", &[]), Ok(Some(V::Unsigned(value))));
+                assert_eq!(CALLS.get(), index + 1, "now must sample exactly once");
+                assert_eq!(vm.invoke_component("precision", &[]), Ok(Some(V::Unsigned(1))));
+                assert_eq!(CALLS.get(), index + 1, "resolution sampled the host");
+            }
+            assert_eq!(CALLS.get(), 9);
+        }
+        "#,
+    );
+}
+
+#[test]
 fn preview2_wall_clock_writes_the_guest_datetime_record() {
     let scratch = Scratch::new("wall-clock-input");
     let input = scratch.0.join("clock.wat");

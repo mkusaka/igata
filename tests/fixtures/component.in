@@ -143,6 +143,18 @@ fn main() {
         Err(Trap::InvalidArguments)
     );
     let mut wasi = Preview2::default();
+    // The built-in host exposes byte streams, not terminal resources.
+    for (interface, getter) in [
+        ("wasi:cli/terminal-stdin@0.2.3", "get-terminal-stdin"),
+        ("wasi:cli/terminal-stdout@0.2.3", "get-terminal-stdout"),
+        ("wasi:cli/terminal-stderr@0.2.3", "get-terminal-stderr"),
+    ] {
+        assert_eq!(
+            wasi.canonical(interface, getter, &[]),
+            Ok(Some(V::Case(0, None))),
+            "{getter} should return the absent option"
+        );
+    }
     assert_eq!(
         wasi.canonical("wasi:random/random@0.2.1", "get-random-u64", &[]),
         Err(Trap::UnknownImport)

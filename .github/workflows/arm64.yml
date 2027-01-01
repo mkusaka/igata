@@ -41,7 +41,7 @@ jobs:
       - name: Check native toolchain
         shell: bash
         run: |
-          rustup default stable
+          rustup default 1.101.0
           rustc -Vv
           rustc --print cfg | grep -Fx 'target_arch="aarch64"'
           rustc --print cfg | grep -Fx 'target_feature="neon"'

@@ -288,4 +288,55 @@ fn main() {
         }
     }
     assert_eq!(checked, 311 * 64);
+
+    // Give every lane every ordered pair of unsigned boundary digits.
+    // Use fresh memory-independent input vectors and bytes-based packing,
+    // separate from the generic randomized test and the emitter's packing.
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let mut sat_checked = 0;
+    for w in [32usize, 64] {
+        let lane_bytes = w / 8;
+        let lanes = 128 / w;
+        let limit = (1u128 << w) - 1;
+        let mid = 1u128 << (w - 1);
+        let edges = [0, 1, mid - 1, mid, limit - 1, limit];
+        // Off-grid background digits uniquely identify the selected lane.
+        // Mix ordinary, overflowing-add and underflowing-sub neighbors.
+        let background = [(2, limit - 2), (limit - 3, 5), (7, 3), (mid + 3, mid - 4)];
+        for selected in 0..lanes {
+            for &a in &edges {
+                for &b in &edges {
+                    let mut lhs = [0u8; 16];
+                    let mut rhs = [0u8; 16];
+                    let mut sum = [0u8; 16];
+                    let mut difference = [0u8; 16];
+                    for i in 0..lanes {
+                        let (x, y) = if i == selected {
+                            (a, b)
+                        } else {
+                            background[(i + selected) % background.len()]
+                        };
+                        let start = lane_bytes * i;
+                        let range = start..start + lane_bytes;
+                        lhs[range.clone()].copy_from_slice(&x.to_le_bytes()[..lane_bytes]);
+                        rhs[range.clone()].copy_from_slice(&y.to_le_bytes()[..lane_bytes]);
+                        // Both digits fit in u64; their mathematical sum
+                        // therefore fits in u128 without wrapping.
+                        let plus = (x + y).min(limit);
+                        let minus = if x >= y { x - y } else { 0 };
+                        sum[range.clone()].copy_from_slice(&plus.to_le_bytes()[..lane_bytes]);
+                        difference[range].copy_from_slice(&minus.to_le_bytes()[..lane_bytes]);
+                    }
+                    let args = [u128::from_le_bytes(lhs), u128::from_le_bytes(rhs)];
+                    for (op, expected) in [("add_sat_u",sum), ("sub_sat_u",difference)] {
+                        let name = format!("i{w}.{op}");
+                        assert_eq!(vm.invoke128(&name, &args), Ok(vec![u128::from_le_bytes(expected)]),
+                            "{name} lane={selected} a={a} b={b}");
+                        sat_checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(sat_checked, 432);
 }

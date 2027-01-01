@@ -1,6 +1,9 @@
 //! A native Rust WASI 0.2 command. The host must pass only the requested inputs.
 fn main() {
-    use std::io::Read;
+    use std::io::{IsTerminal, Read};
+    assert!(!std::io::stdin().is_terminal(), "unexpected terminal stdin");
+    assert!(!std::io::stdout().is_terminal(), "unexpected terminal stdout");
+    assert!(!std::io::stderr().is_terminal(), "unexpected terminal stderr");
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).unwrap();
     assert_eq!(std::fs::read_to_string("/guest/note").unwrap(), "snapshot");
