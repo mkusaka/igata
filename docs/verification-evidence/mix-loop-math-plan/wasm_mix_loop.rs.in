@@ -1,0 +1,376 @@
+//! Proof-only model for the public tests/fixtures/mix.wat export "mix".
+//! The listed structured loop is manually resolved to the explicit CFG below.
+//! No claim about the actual decoder/emitter, native execution, or charging.
+//! The full return theorem admits nonzero unsigned i32 bit patterns n > 0;
+//! n == 0 wraps on its first round. Store is arbitrary model context.
+//! All evaluation bounds are source model steps, not resource fuel.
+use vstd::prelude::*;
+#[path = "wasm_semantics.rs"]
+pub mod wasm_semantics;
+use wasm_semantics::*;
+
+verus! {
+
+pub open spec fn mix_label() -> Label {
+    Label { target: 0, base: 0, types: Seq::empty() }
+}
+
+pub open spec fn mix_function() -> Function {
+    Function {
+        local_types: seq![ValueType::I32, ValueType::I32],
+        results: seq![ValueType::I32],
+        code: seq![
+            Instr::LocalGet(0),
+            Instr::I32Const(7u32),
+            Instr::I32Rotl,
+            Instr::LocalGet(1),
+            Instr::I32Xor,
+            Instr::I32Const(16777619u32),
+            Instr::I32Mul,
+            Instr::LocalSet(0),
+            Instr::LocalGet(1),
+            Instr::I32Const(1u32),
+            Instr::I32Sub,
+            Instr::ExtraControl(ExtraControlOp::LocalTee(1)),
+            Instr::BrIf(mix_label()),
+            Instr::LocalGet(0),
+            Instr::End,
+        ],
+    }
+}
+
+pub open spec fn mix_frame(pc: nat, seed: u32, remaining: u32,
+    stack: Seq<Value>, store: Store) -> Frame
+{
+    Frame { pc, locals: seq![Value::I32(seed), Value::I32(remaining)], stack, store }
+}
+
+pub open spec fn mix_head(seed: u32, remaining: u32, store: Store) -> Frame {
+    mix_frame(0, seed, remaining, Seq::empty(), store)
+}
+
+pub open spec fn mix_exit(seed: u32, store: Store) -> Frame {
+    mix_frame(13, seed, 0u32, Seq::empty(), store)
+}
+
+pub open spec fn mix_round(seed: u32, remaining: u32) -> u32 {
+    i32_mul(i32_rotl(seed, 7u32) ^ remaining, 16777619u32)
+}
+
+pub open spec fn mix_one_round_frame(seed: u32, remaining: u32, store: Store) -> Frame {
+    let next_seed = mix_round(seed, remaining);
+    let next_remaining = i32_sub(remaining, 1u32);
+    if next_remaining == 0u32 {
+        mix_exit(next_seed, store)
+    } else {
+        mix_head(next_seed, next_remaining, store)
+    }
+}
+
+// This is a total recurrence in the number of rounds, even when the raw
+// counter wraps. The execution correspondence below requires 0 <= k <= n
+// and n > 0, so all those rounds use the positive old counter.
+#[verifier::opaque]
+pub open spec fn mix_seed_after(seed: u32, n: u32, k: u32) -> u32
+    decreases k
+{
+    if k == 0u32 {
+        seed
+    } else {
+        mix_seed_after(mix_round(seed, n), i32_sub(n, 1u32), ((k as int) - 1) as u32)
+    }
+}
+
+pub open spec fn mix_boundary(seed: u32, n: u32, k: u32, store: Store) -> Frame {
+    let next_seed = mix_seed_after(seed, n, k);
+    let remaining = i32_sub(n, k);
+    if k == n && k > 0u32 {
+        mix_exit(next_seed, store)
+    } else {
+        mix_head(next_seed, remaining, store)
+    }
+}
+
+pub proof fn lemma_mix_counter_nonwrap(n: u32, k: u32)
+    requires k <= n,
+    ensures i32_sub(n, k) as int == (n as int) - (k as int),
+{
+    assert(0 <= (n as int) - (k as int) < 4294967296);
+    assert(((n as int) - (k as int)) % 4294967296 == (n as int) - (k as int));
+}
+
+proof fn lemma_mix_rotate(seed: u32, remaining: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_head(seed, remaining, store), 3)
+        == Transition::Next(mix_frame(3, seed, remaining,
+            seq![Value::I32(i32_rotl(seed, 7u32))], store)),
+{
+    let f = mix_function();
+    let s0 = mix_head(seed, remaining, store);
+    let s1 = Frame { pc: 1, stack: seq![Value::I32(seed)], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![Value::I32(seed), Value::I32(7u32)], ..s1 };
+    let s3 = mix_frame(3, seed, remaining, seq![Value::I32(i32_rotl(seed, 7u32))], store);
+    assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(Value::I32(7u32)) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack.subrange(0, 0).push(Value::I32(i32_rotl(seed, 7u32))) =~= s3.stack);
+    assert(i32_numeric_result(Instr::I32Rotl, seed, 7u32)
+        == I32NumericResult::Value(i32_rotl(seed, 7u32)));
+    assert(wasm_step(f, s2) == Transition::Next(s3));
+    assert(eval_steps(f, s3, 0) == Transition::Next(s3));
+    assert(eval_steps(f, s2, 1) == eval_steps(f, s3, 0));
+    assert(eval_steps(f, s1, 2) == eval_steps(f, s2, 1));
+    assert(eval_steps(f, s0, 3) == eval_steps(f, s1, 2));
+}
+
+proof fn lemma_mix_xor_mul(seed: u32, remaining: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_frame(3, seed, remaining,
+        seq![Value::I32(i32_rotl(seed, 7u32))], store), 4)
+        == Transition::Next(mix_frame(7, seed, remaining,
+            seq![Value::I32(mix_round(seed, remaining))], store)),
+{
+    let f = mix_function();
+    let rotated = i32_rotl(seed, 7u32);
+    let x = rotated ^ remaining;
+    let next_seed = mix_round(seed, remaining);
+    let s3 = mix_frame(3, seed, remaining, seq![Value::I32(rotated)], store);
+    let s4 = Frame { pc: 4, stack: seq![Value::I32(rotated), Value::I32(remaining)], ..s3 };
+    let s5 = Frame { pc: 5, stack: seq![Value::I32(x)], ..s4 };
+    let s6 = Frame { pc: 6, stack: seq![Value::I32(x), Value::I32(16777619u32)], ..s5 };
+    let s7 = mix_frame(7, seed, remaining, seq![Value::I32(next_seed)], store);
+    assert(s3.stack.push(s3.locals[1]) =~= s4.stack);
+    assert(wasm_step(f, s3) == Transition::Next(s4));
+    assert(s4.stack.subrange(0, 0).push(Value::I32(x)) =~= s5.stack);
+    assert(i32_numeric_result(Instr::I32Xor, rotated, remaining) == I32NumericResult::Value(x));
+    assert(wasm_step(f, s4) == Transition::Next(s5));
+    assert(s5.stack.push(Value::I32(16777619u32)) =~= s6.stack);
+    assert(wasm_step(f, s5) == Transition::Next(s6));
+    assert(s6.stack.subrange(0, 0).push(Value::I32(next_seed)) =~= s7.stack);
+    assert(i32_numeric_result(Instr::I32Mul, x, 16777619u32) == I32NumericResult::Value(next_seed));
+    assert(wasm_step(f, s6) == Transition::Next(s7));
+    assert(eval_steps(f, s7, 0) == Transition::Next(s7));
+    assert(eval_steps(f, s6, 1) == eval_steps(f, s7, 0));
+    assert(eval_steps(f, s5, 2) == eval_steps(f, s6, 1));
+    assert(eval_steps(f, s4, 3) == eval_steps(f, s5, 2));
+    assert(eval_steps(f, s3, 4) == eval_steps(f, s4, 3));
+}
+
+proof fn lemma_mix_commit_seed(seed: u32, remaining: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_frame(7, seed, remaining,
+        seq![Value::I32(mix_round(seed, remaining))], store), 1)
+        == Transition::Next(mix_frame(8, mix_round(seed, remaining), remaining,
+            Seq::empty(), store)),
+{
+    let f = mix_function();
+    let v = Value::I32(mix_round(seed, remaining));
+    let s7 = mix_frame(7, seed, remaining, seq![v], store);
+    let s8 = mix_frame(8, mix_round(seed, remaining), remaining, Seq::empty(), store);
+    lemma_local_set_typed(f, s7, 0, v);
+    assert(s7.locals.update(0, v) =~= s8.locals);
+    assert(s7.stack.subrange(0, 0) =~= s8.stack);
+    assert(wasm_step(f, s7) == Transition::Next(s8));
+    assert(eval_steps(f, s8, 0) == Transition::Next(s8));
+    assert(eval_steps(f, s7, 1) == eval_steps(f, s8, 0));
+}
+
+proof fn lemma_mix_subtract(seed: u32, remaining: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_frame(8, seed, remaining, Seq::empty(), store), 3)
+        == Transition::Next(mix_frame(11, seed, remaining,
+            seq![Value::I32(i32_sub(remaining, 1u32))], store)),
+{
+    let f = mix_function();
+    let next_remaining = i32_sub(remaining, 1u32);
+    let s8 = mix_frame(8, seed, remaining, Seq::empty(), store);
+    let s9 = Frame { pc: 9, stack: seq![Value::I32(remaining)], ..s8 };
+    let s10 = Frame { pc: 10, stack: seq![Value::I32(remaining), Value::I32(1u32)], ..s9 };
+    let s11 = mix_frame(11, seed, remaining, seq![Value::I32(next_remaining)], store);
+    assert(s8.stack.push(s8.locals[1]) =~= s9.stack);
+    assert(wasm_step(f, s8) == Transition::Next(s9));
+    assert(s9.stack.push(Value::I32(1u32)) =~= s10.stack);
+    assert(wasm_step(f, s9) == Transition::Next(s10));
+    assert(s10.stack.subrange(0, 0).push(Value::I32(next_remaining)) =~= s11.stack);
+    assert(i32_numeric_result(Instr::I32Sub, remaining, 1u32) == I32NumericResult::Value(next_remaining));
+    assert(wasm_step(f, s10) == Transition::Next(s11));
+    assert(eval_steps(f, s11, 0) == Transition::Next(s11));
+    assert(eval_steps(f, s10, 1) == eval_steps(f, s11, 0));
+    assert(eval_steps(f, s9, 2) == eval_steps(f, s10, 1));
+    assert(eval_steps(f, s8, 3) == eval_steps(f, s9, 2));
+}
+
+proof fn lemma_mix_tee_branch(seed: u32, remaining: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_frame(11, seed, remaining,
+        seq![Value::I32(i32_sub(remaining, 1u32))], store), 2)
+        == Transition::Next(if i32_sub(remaining, 1u32) == 0u32 {
+            mix_exit(seed, store)
+        } else { mix_head(seed, i32_sub(remaining, 1u32), store) }),
+{
+    let f = mix_function();
+    let next_remaining = i32_sub(remaining, 1u32);
+    let v = Value::I32(next_remaining);
+    let s11 = mix_frame(11, seed, remaining, seq![v], store);
+    let s12 = mix_frame(12, seed, next_remaining, seq![v], store);
+    assert(s11.stack.last() == v);
+    lemma_local_tee_transition(f, s11, 1);
+    assert(s11.locals.update(1, v) =~= s12.locals);
+    assert(wasm_step(f, s11) == Transition::Next(s12));
+    let popped = Frame { stack: Seq::empty(), ..s12 };
+    assert(s12.stack.subrange(0, 0) =~= popped.stack);
+    let next = if next_remaining == 0u32 { mix_exit(seed, store) }
+        else { mix_head(seed, next_remaining, store) };
+    if next_remaining == 0u32 {
+        assert(next == mix_exit(seed, store));
+        assert(wasm_step(f, s12) == Transition::Next(next));
+    } else {
+        let label = mix_label();
+        assert(typed_values(popped.stack, label.types));
+        lemma_branch_transfer(popped, label, f.code.len());
+        assert(popped.stack.subrange(0, 0) + popped.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+        assert(next == mix_head(seed, next_remaining, store));
+        assert(wasm_step(f, s12) == Transition::Next(next));
+    }
+    assert(wasm_step(f, s12) == Transition::Next(next));
+    assert(eval_steps(f, next, 0) == Transition::Next(next));
+    assert(eval_steps(f, s12, 1) == eval_steps(f, next, 0));
+    assert(eval_steps(f, s11, 2) == eval_steps(f, s12, 1));
+}
+
+pub proof fn lemma_mix_round(seed: u32, remaining: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_head(seed, remaining, store), 13)
+        == Transition::Next(mix_one_round_frame(seed, remaining, store)),
+{
+    let f = mix_function();
+    let head = mix_head(seed, remaining, store);
+    let next_seed = mix_round(seed, remaining);
+    lemma_mix_rotate(seed, remaining, store);
+    lemma_mix_xor_mul(seed, remaining, store);
+    lemma_eval_concat(f, head, 3, 4);
+    lemma_mix_commit_seed(seed, remaining, store);
+    lemma_eval_concat(f, head, 7, 1);
+    lemma_mix_subtract(next_seed, remaining, store);
+    lemma_eval_concat(f, head, 8, 3);
+    lemma_mix_tee_branch(next_seed, remaining, store);
+    lemma_eval_concat(f, head, 11, 2);
+}
+
+pub proof fn lemma_mix_exit(seed: u32, store: Store)
+    ensures eval_steps(mix_function(), mix_exit(seed, store), 2)
+        == Transition::Return(seq![Value::I32(seed)], store),
+{
+    let f = mix_function();
+    let s13 = mix_exit(seed, store);
+    let s14 = Frame { pc: 14, stack: seq![Value::I32(seed)], ..s13 };
+    assert(s13.stack.push(s13.locals[0]) =~= s14.stack);
+    assert(wasm_step(f, s13) == Transition::Next(s14));
+    assert(typed_values(s14.stack, f.results));
+    assert(wasm_step(f, s14) == Transition::Return(seq![Value::I32(seed)], store));
+    assert(eval_steps(f, s14, 1) == Transition::Return(seq![Value::I32(seed)], store));
+    assert(eval_steps(f, s13, 2) == eval_steps(f, s14, 1));
+}
+
+proof fn lemma_mix_seed_step(seed: u32, n: u32, k: u32)
+    requires k > 0u32,
+    ensures mix_seed_after(seed, n, k)
+        == mix_seed_after(mix_round(seed, n), i32_sub(n, 1u32), ((k as int) - 1) as u32),
+{
+    reveal(mix_seed_after);
+}
+
+pub proof fn lemma_mix_seed_one(seed: u32, n: u32)
+    ensures mix_seed_after(seed, n, 1u32) == mix_round(seed, n),
+{
+    lemma_mix_seed_step(seed, n, 1u32);
+    reveal(mix_seed_after);
+}
+
+// The boundary theorem establishes exact locals, empty operand stack,
+// unchanged arbitrary Store, and the normalized CFG PC at each round.
+// For n > 0, remaining = n - k in mathematical integers, and only the
+// final completed round leaves the loop. No machine fuel is modeled.
+pub proof fn lemma_mix_prefix(seed: u32, n: u32, k: u32, store: Store)
+    requires n > 0u32, k <= n,
+    ensures eval_steps(mix_function(), mix_head(seed, n, store), 13 * (k as nat))
+        == Transition::Next(mix_boundary(seed, n, k, store)),
+        mix_boundary(seed, n, k, store).locals
+            == seq![Value::I32(mix_seed_after(seed, n, k)), Value::I32(i32_sub(n, k))],
+        i32_sub(n, k) as int == (n as int) - (k as int),
+        mix_boundary(seed, n, k, store).pc == (if k == n { 13 as nat } else { 0 as nat }),
+        mix_boundary(seed, n, k, store).stack == Seq::<Value>::empty(),
+        mix_boundary(seed, n, k, store).store == store,
+    decreases k,
+{
+    lemma_mix_counter_nonwrap(n, k);
+    if k == 0u32 {
+        reveal(mix_seed_after);
+        assert(i32_sub(n, 0u32) == n);
+        assert(mix_boundary(seed, n, k, store) == mix_head(seed, n, store));
+    } else {
+        let next_seed = mix_round(seed, n);
+        let next_remaining = i32_sub(n, 1u32);
+        let next_k = ((k as int) - 1) as u32;
+        lemma_mix_counter_nonwrap(n, 1u32);
+        assert(next_remaining as int == (n as int) - 1);
+        assert(next_k as int == (k as int) - 1);
+        assert(next_k < k && next_k <= next_remaining);
+        lemma_mix_round(seed, n, store);
+        if n == 1u32 {
+            assert(k == 1u32 && next_remaining == 0u32);
+            assert(i32_sub(n, k) == 0u32);
+            lemma_mix_seed_one(seed, n);
+            assert(mix_boundary(seed, n, k, store) == mix_exit(next_seed, store));
+        } else {
+            assert(next_remaining > 0u32);
+            lemma_mix_prefix(next_seed, next_remaining, next_k, store);
+            lemma_mix_counter_nonwrap(next_remaining, next_k);
+            assert(i32_sub(n, k) == i32_sub(next_remaining, next_k));
+            lemma_mix_seed_step(seed, n, k);
+            assert(mix_seed_after(seed, n, k)
+                == mix_seed_after(next_seed, next_remaining, next_k));
+            assert((k == n) == (next_k == next_remaining));
+            assert(k != n || next_k > 0u32);
+            assert(mix_boundary(seed, n, k, store)
+                == mix_boundary(next_seed, next_remaining, next_k, store));
+            assert(13 * (k as nat) == 13 + 13 * (next_k as nat));
+            lemma_eval_concat(mix_function(), mix_head(seed, n, store), 13, 13 * (next_k as nat));
+        }
+    }
+    if k == n {
+        assert(i32_sub(n, k) == 0u32 && k > 0u32);
+    }
+}
+
+// n == 0 is deliberately outside this theorem. Its first loop body is
+// not skipped, and a full modular-cycle result is not proved here.
+pub proof fn lemma_mix_result(seed: u32, n: u32, store: Store)
+    requires n > 0u32,
+    ensures eval_steps(mix_function(), mix_head(seed, n, store), 13 * (n as nat) + 2)
+        == Transition::Return(seq![Value::I32(mix_seed_after(seed, n, n))], store),
+{
+    let result = mix_seed_after(seed, n, n);
+    lemma_mix_prefix(seed, n, n, store);
+    assert(mix_boundary(seed, n, n, store) == mix_exit(result, store));
+    lemma_mix_exit(result, store);
+    lemma_eval_concat(mix_function(), mix_head(seed, n, store), 13 * (n as nat), 2);
+}
+
+pub proof fn lemma_mix_small_witness()
+    ensures mix_round(0u32, 0u32) == 0u32,
+        mix_round(0u32, 1u32) == 16777619u32,
+        mix_round(0u32, 2u32) == 33555238u32,
+        mix_round(1u32, 1u32) == 2164312851u32,
+        mix_seed_after(0u32, 1u32, 1u32) == 16777619u32,
+        mix_seed_after(1u32, 1u32, 1u32) == 2164312851u32,
+        i32_sub(0u32, 1u32) == 4294967295u32,
+{
+    assert(i32_rotl(0u32, 7u32) == 0u32);
+    assert(i32_rotl(1u32, 7u32) == 128u32);
+    assert((128u32 ^ 1u32) == 129u32);
+    assert(i32_mul(0u32, 16777619u32) == 0u32);
+    assert(i32_mul(1u32, 16777619u32) == 16777619u32);
+    assert(i32_mul(2u32, 16777619u32) == 33555238u32);
+    assert(i32_mul(129u32, 16777619u32) == 2164312851u32);
+    assert(i32_sub(0u32, 1u32) == 4294967295u32);
+    lemma_mix_seed_one(0u32, 1u32);
+    lemma_mix_seed_one(1u32, 1u32);
+}
+
+} // verus!

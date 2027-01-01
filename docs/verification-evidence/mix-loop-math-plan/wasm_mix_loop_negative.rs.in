@@ -1,0 +1,94 @@
+//! Exact false postconditions for the mix source-model boundary.
+//! All controls have concrete valid states and no added assumptions.
+use vstd::prelude::*;
+mod wasm_mix_loop;
+use wasm_mix_loop::*;
+use wasm_mix_loop::wasm_semantics::*;
+
+verus! {
+
+pub open spec fn witness_store() -> Store {
+    Store { memories: seq![seq![7u8]],
+        globals: seq![Global { value: Value::I32(9u32), mutable: true }] }
+}
+
+proof fn incorrect_mix_uses_decremented_counter()
+    ensures eval_steps(mix_function(), mix_head(0u32, 1u32, witness_store()), 15)
+        == Transition::Return(seq![Value::I32(0u32)], witness_store()),
+{
+    lemma_mix_small_witness();
+    lemma_mix_result(0u32, 1u32, witness_store());
+}
+
+proof fn incorrect_mix_rotates_six()
+    ensures eval_steps(mix_function(), mix_head(1u32, 1u32, witness_store()), 15)
+        == Transition::Return(seq![Value::I32(1090545235u32)], witness_store()),
+{
+    lemma_mix_small_witness();
+    lemma_mix_result(1u32, 1u32, witness_store());
+}
+
+proof fn incorrect_mix_omits_multiplier()
+    ensures eval_steps(mix_function(), mix_head(0u32, 1u32, witness_store()), 15)
+        == Transition::Return(seq![Value::I32(1u32)], witness_store()),
+{
+    lemma_mix_small_witness();
+    lemma_mix_result(0u32, 1u32, witness_store());
+}
+
+proof fn incorrect_mix_backedge_pc()
+    ensures eval_steps(mix_function(), mix_head(0u32, 2u32, witness_store()), 13)
+        == Transition::Next(mix_frame(1, 33555238u32, 1u32, Seq::empty(), witness_store())),
+{
+    lemma_mix_small_witness();
+    lemma_mix_counter_nonwrap(2u32, 1u32);
+    lemma_mix_round(0u32, 2u32, witness_store());
+}
+
+proof fn incorrect_mix_tee_keeps_old_counter()
+    ensures eval_steps(mix_function(), mix_head(0u32, 2u32, witness_store()), 13)
+        == Transition::Next(mix_head(33555238u32, 2u32, witness_store())),
+{
+    lemma_mix_small_witness();
+    lemma_mix_counter_nonwrap(2u32, 1u32);
+    lemma_mix_round(0u32, 2u32, witness_store());
+}
+
+proof fn incorrect_mix_bound_returns_before_end()
+    ensures eval_steps(mix_function(), mix_head(0u32, 1u32, witness_store()), 13)
+        == Transition::Return(seq![Value::I32(16777619u32)], witness_store()),
+{
+    lemma_mix_small_witness();
+    lemma_mix_counter_nonwrap(1u32, 1u32);
+    lemma_mix_round(0u32, 1u32, witness_store());
+}
+
+proof fn incorrect_mix_zero_counter_skips_body()
+    ensures eval_steps(mix_function(), mix_head(0u32, 0u32, witness_store()), 13)
+        == Transition::Return(seq![Value::I32(0u32)], witness_store()),
+{
+    // Only a one-round observation at n == 0, not a full-run theorem.
+    lemma_mix_small_witness();
+    lemma_mix_round(0u32, 0u32, witness_store());
+}
+
+proof fn incorrect_mix_changes_memory()
+    ensures eval_steps(mix_function(), mix_head(0u32, 1u32, witness_store()), 15)
+        == Transition::Return(seq![Value::I32(16777619u32)],
+            Store { memories: seq![seq![8u8]], ..witness_store() }),
+{
+    lemma_mix_small_witness();
+    lemma_mix_result(0u32, 1u32, witness_store());
+}
+
+proof fn incorrect_mix_changes_global()
+    ensures eval_steps(mix_function(), mix_head(0u32, 1u32, witness_store()), 15)
+        == Transition::Return(seq![Value::I32(16777619u32)],
+            Store { globals: seq![Global { value: Value::I32(10u32), mutable: true }],
+                ..witness_store() }),
+{
+    lemma_mix_small_witness();
+    lemma_mix_result(0u32, 1u32, witness_store());
+}
+
+} // verus!

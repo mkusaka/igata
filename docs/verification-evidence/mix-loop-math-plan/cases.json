@@ -1,0 +1,76 @@
+[
+  {
+    "id": "mix-loop",
+    "positive_name": "wasm_mix_loop.rs",
+    "negative_name": "wasm_mix_loop_negative.rs",
+    "positive_sha256": "a377980f696f065bf371520656a377e8fbdb977cd76fbca15709ec63648dfa63",
+    "negative_sha256": "8dfda3d5f767b5f81b48d6af503c8087d3b075db067c22bd907a84383dba080d",
+    "positive_bytes": 16677,
+    "negative_bytes": 3390,
+    "positive_exact": 175,
+    "positive_minimum": 175,
+    "negative_expected": [
+      {
+        "function": "incorrect_mix_uses_decremented_counter",
+        "line": 16,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_rotates_six",
+        "line": 24,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_omits_multiplier",
+        "line": 32,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_backedge_pc",
+        "line": 40,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_tee_keeps_old_counter",
+        "line": 49,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_bound_returns_before_end",
+        "line": 58,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_zero_counter_skips_body",
+        "line": 67,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_changes_memory",
+        "line": 76,
+        "column": 13
+      },
+      {
+        "function": "incorrect_mix_changes_global",
+        "line": 85,
+        "column": 13
+      }
+    ],
+    "dependencies": [
+      {
+        "path": "verification/wasm_semantics.rs",
+        "bytes": 171353,
+        "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+      }
+    ],
+    "source_anchors": [
+      {
+        "path": "tests/fixtures/mix.wat",
+        "bytes": 431,
+        "sha256": "9524beaa0e3887174ade563d3ee73fe9c2e728b75e838dc95d745f7080c60098"
+      }
+    ],
+    "known_note_templates": [],
+    "scope": "Independent explicitly resolved Mix CFG, post-tested unsigned nonzero counter prefix and result, full abstract Store preservation, 13*n+2 source model steps only. Zero counter first round wrap, not full theorem. No actual decoder, compiler/emitter, native runtime, validation, fuel or performance claim."
+  }
+]

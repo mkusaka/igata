@@ -913,6 +913,55 @@ previous group configuration may need separate cancellation; do not count
 a canceled run as a successful test.
 
 
+
+### Completed partitioned ordinary CI
+
+At `5b46fb981948ccc70f4c977492e6a9b0cbb7ac8d6f757acfb82278f0c52d00b7`,
+[ordinary CI run 53105301486](https://github.com/mkusaka/igata/actions/runs/53105301486)
+completed successfully with all eleven jobs successful. The three parallel
+45-minute verification jobs preserved all sixteen former acceptance commands,
+with the original setup repeated and one explicit fresh default locked debug
+compiler build before the post-spec commands. The full unchanged spec script
+ran without a directory/prefix override; its full-scope and identity-recheck
+steps succeeded. The exact job records are:
+
+| Ordinary job | Provider job ID |
+| --- | ---: |
+| verify-core (ten core commands) | [164447041019](https://github.com/mkusaka/igata/actions/runs/53105301486/job/164447041019) |
+| verify-spec (full unfiltered spec command) | [164447040880](https://github.com/mkusaka/igata/actions/runs/53105301486/job/164447040880) |
+| verify-post (fresh debug compiler and five original post-spec commands) | [164447040896](https://github.com/mkusaka/igata/actions/runs/53105301486/job/164447040896) |
+| verify (aggregate) | [164459063207](https://github.com/mkusaka/igata/actions/runs/53105301486/job/164459063207) |
+| workloads | 164447040647 |
+| upstream | 164447040946 |
+| portability | 164447040899 |
+| binding-abi | 164447040947 |
+| large (inference) | 164447040808 |
+| large (cpython) | 164447040909 |
+| large (graphviz) | 164447040920 |
+
+All three child identity-record and identity-recheck steps succeeded. The
+aggregate's actual step 3 (all three job results and observed source/toolchain
+identities) succeeded; only its conditional cancellation-rejection steps were
+skipped, as expected for a non-canceled successful run. This is a bounded
+observed identity check, not a proof of complete system/image identity. The
+previous [CI run 53092779423](https://github.com/mkusaka/igata/actions/runs/53092779423)
+and its one verify-only rerun (jobs 164408010207 and 164423607004) were both
+canceled during the spec step after the preceding sixteen steps succeeded;
+the five subsequent checks were skipped and the cause was not established.
+The initial partition [run 53104482581](https://github.com/mkusaka/igata/actions/runs/53104482581)
+at `50fbd066` failed before creating any jobs. The invalid cancellation
+status-function placement was corrected in the workflow only; the exact old
+provider diagnostic was not recovered. Neither historical failure is erased.
+
+Provider job/step metadata and exact tracked workflow, not raw job logs,
+establish this ordinary acceptance at the recorded revision. No individual
+test totals are inferred. The optional large-workload generation measurement
+was skipped. The ordinary
+balanced performance-command step succeeded; no new numerical performance
+target, general platform/workload acceptance, formal proof, or branch
+protection configuration claim follows from this run. Same-ref workflow
+concurrency, the original commands, and other jobs remain unchanged.
+
 ## Lua diagnostic phase attribution (not official timing)
 
 The [separate instrumented phase experiment](performance-data/b35701a0/generation-phase/metadata.json)
