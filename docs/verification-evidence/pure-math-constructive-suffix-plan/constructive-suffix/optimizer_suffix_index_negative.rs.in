@@ -1,0 +1,35 @@
+//! Deliberately false properties for the constructive suffix cut.
+#[path="optimizer_suffix_index.rs"]
+mod optimizer_suffix_index;
+use vstd::prelude::*;
+use optimizer_suffix_index::*;
+use optimizer_suffix_index::optimizer_pending::*;
+verus! {
+proof fn incorrect_suffix_below_base_admitted()
+    ensures pending_destination(concrete_suffix(),1),
+{lemma_concrete_suffix();lemma_constructive_suffix_index(concrete_suffix(),4,1);}
+proof fn incorrect_suffix_base()
+    ensures suffix_base(concrete_suffix(),4)==1,
+{lemma_concrete_suffix();}
+proof fn incorrect_suffix_index()
+    ensures suffix_index(concrete_suffix(),4,3)==0,
+{lemma_concrete_suffix();lemma_constructive_suffix_index(concrete_suffix(),4,3);}
+proof fn incorrect_suffix_pop_keeps_top()
+    ensures pending_destination(pending_prefix(concrete_suffix()),3),
+{lemma_concrete_suffix();lemma_suffix_pop_removed_top(concrete_suffix(),4);}
+proof fn incorrect_suffix_push_old_member_shift()
+    ensures suffix_index(concrete_suffix().push(Pending{dst:4,term:literal_term(8)}),5,2)==suffix_index(concrete_suffix(),4,2)+1,
+{lemma_concrete_suffix();lemma_suffix_push_old_index(concrete_suffix(),4,literal_term(8),2);}
+proof fn incorrect_suffix_push_new_top_absent()
+    ensures !pending_destination(concrete_suffix().push(Pending{dst:4,term:literal_term(8)}),4),
+{lemma_concrete_suffix();lemma_suffix_push_added_top(concrete_suffix(),4,literal_term(8));}
+proof fn incorrect_empty_suffix_member()
+    ensures pending_destination(Seq::<Pending>::empty(),0),
+{assert(pending_suffix_shape(Seq::<Pending>::empty(),0));lemma_constructive_suffix_index(Seq::<Pending>::empty(),0,0);}
+proof fn incorrect_suffix_duplicate_destination()
+    ensures concrete_suffix()[0].dst==concrete_suffix()[1].dst,
+{lemma_concrete_suffix();lemma_constructive_suffix_index(concrete_suffix(),4,2);}
+proof fn incorrect_suffix_pop_old_member_lost()
+    ensures !pending_destination(pending_prefix(concrete_suffix()),2),
+{lemma_concrete_suffix();lemma_constructive_suffix_index(concrete_suffix(),4,2);lemma_suffix_pop_old_index(concrete_suffix(),4,2);}
+}

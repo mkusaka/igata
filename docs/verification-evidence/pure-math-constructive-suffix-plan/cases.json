@@ -1,0 +1,81 @@
+[
+  {
+    "id": "constructive-suffix",
+    "positive_name": "optimizer_suffix_index.rs",
+    "negative_name": "optimizer_suffix_index_negative.rs",
+    "positive_sha256": "860ea83978b759d5af5451ccf9634248fb44e7596702d13d5b4c9f319658178b",
+    "negative_sha256": "c81782979b7ca02475cdb16cfb284997e25389449d58ecc6167881f2b9674832",
+    "positive_bytes": 5451,
+    "negative_bytes": 2074,
+    "positive_exact": 23,
+    "positive_minimum": 23,
+    "negative_expected": [
+      {
+        "function": "incorrect_suffix_below_base_admitted",
+        "line": 9,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_base",
+        "line": 12,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_index",
+        "line": 15,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_pop_keeps_top",
+        "line": 18,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_push_old_member_shift",
+        "line": 21,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_push_new_top_absent",
+        "line": 24,
+        "column": 13
+      },
+      {
+        "function": "incorrect_empty_suffix_member",
+        "line": 27,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_duplicate_destination",
+        "line": 30,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_pop_old_member_lost",
+        "line": 33,
+        "column": 13
+      }
+    ],
+    "dependencies": [
+      {
+        "path": "verification/optimizer_pending.rs",
+        "bytes": 23204,
+        "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+      }
+    ],
+    "source_anchors": [
+      {
+        "path": "verification/optimizer_state.rs",
+        "bytes": 11111,
+        "sha256": "dc293166aad4c907f1097354f81c9e42ca4e121e0d69f018bfd8d1e1fb89e49f"
+      },
+      {
+        "path": "src/lower/expressions.rs",
+        "bytes": 12829,
+        "sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+      }
+    ],
+    "known_note_templates": [],
+    "scope": "Mathematical constructive destination membership, unique index, preserved base and old prefix index under pop/push, removed/new highest and empty edges under exact imported contiguous suffix invariant. No native/compiler actual caller; no historical source changes, no claim of repairing prior rejected event proof or diagnostic gate."
+  }
+]

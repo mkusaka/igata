@@ -1,0 +1,128 @@
+//! Constructive membership/index theorem for the existing contiguous pending suffix.
+//! The exact verified optimizer_pending model is imported once. Its suffix
+//! invariant is a conjunct of optimizer_state::state_sound; no actual caller,
+//! native Value rendering, full event execution, or change to old proofs.
+#[path="optimizer_pending.rs"]
+pub mod optimizer_pending;
+use vstd::prelude::*;
+use optimizer_pending::*;
+verus! {
+pub open spec fn suffix_base(p:Seq<Pending>,h:nat)->int{
+    h as int-p.len() as int
+}
+pub open spec fn suffix_index(p:Seq<Pending>,h:nat,d:nat)->int{
+    d as int-suffix_base(p,h)
+}
+pub open spec fn suffix_range(p:Seq<Pending>,h:nat,d:nat)->bool{
+    suffix_base(p,h)<=(d as int)&&d<h
+}
+pub proof fn lemma_constructive_suffix_index(p:Seq<Pending>,h:nat,d:nat)
+    requires pending_suffix_shape(p,h),
+    ensures pending_destination(p,d)==suffix_range(p,h,d),
+        suffix_range(p,h,d)==>0<=suffix_index(p,h,d)<p.len()&&p[suffix_index(p,h,d)].dst==d,
+        forall |i:int| 0<=i<p.len()&&#[trigger] p[i].dst==d ==> i==suffix_index(p,h,d),
+{
+    let base=suffix_base(p,h);let j=suffix_index(p,h,d);
+    assert(p.len()<=h);
+    assert(0<=base);
+    if suffix_range(p,h,d){
+        assert(0<=j<p.len());
+        assert(p[j].dst==(base+j) as nat);
+        assert(0<=base+j);
+        assert(p[j].dst as int==base+j);
+        assert(p[j].dst==d);
+        assert(pending_destination(p,d));
+    }else{
+        assert forall |i:int| 0<=i<p.len() implies #[trigger] p[i].dst!=d by {
+            assert(0<=base+i);
+            assert(p[i].dst==(base+i) as nat);
+            assert(p[i].dst as int==base+i);
+            assert(base<=(p[i].dst as int)&&(p[i].dst as int)<(h as int));
+        }
+        assert(!pending_destination(p,d));
+    }
+    assert forall |i:int| 0<=i<p.len()&&#[trigger] p[i].dst==d implies i==j by {
+        assert(0<=base+i);
+        assert(p[i].dst==(base+i) as nat);
+        assert(p[i].dst as int==base+i);
+    }
+}
+pub proof fn lemma_suffix_pop_old_index(p:Seq<Pending>,h:nat,d:nat)
+    requires pending_suffix_shape(p,h),p.len()>0,d+1<h,
+    ensures suffix_base(pending_prefix(p),(h-1) as nat)==suffix_base(p,h),
+        suffix_index(pending_prefix(p),(h-1) as nat,d)==suffix_index(p,h,d),
+        pending_destination(pending_prefix(p),d)==pending_destination(p,d),
+        pending_destination(p,d)==>0<=suffix_index(p,h,d)<pending_prefix(p).len()
+            &&pending_prefix(p)[suffix_index(p,h,d)]==p[suffix_index(p,h,d)],
+{
+    lemma_suffix_pop(p,h);
+    let q=pending_prefix(p);let after=(h-1) as nat;let j=suffix_index(p,h,d);
+    assert(q.len()==p.len()-1);
+    assert(suffix_base(q,after)==suffix_base(p,h));
+    lemma_constructive_suffix_index(p,h,d);
+    lemma_constructive_suffix_index(q,after,d);
+    assert(suffix_range(q,after,d)==suffix_range(p,h,d));
+    if pending_destination(p,d){
+        assert(0<=j<q.len());
+        assert(q[j]==p[j]);
+    }
+}
+pub proof fn lemma_suffix_pop_removed_top(p:Seq<Pending>,h:nat)
+    requires pending_suffix_shape(p,h),p.len()>0,
+    ensures h>0,suffix_index(p,h,(h-1) as nat)==p.len()-1,
+        pending_destination(p,(h-1) as nat),
+        !pending_destination(pending_prefix(p),(h-1) as nat),
+{
+    lemma_suffix_pop(p,h);
+    let d=(h-1) as nat;
+    lemma_constructive_suffix_index(p,h,d);
+    lemma_constructive_suffix_index(pending_prefix(p),d,d);
+    assert(suffix_range(p,h,d));
+    assert(!suffix_range(pending_prefix(p),d,d));
+}
+pub proof fn lemma_suffix_push_old_index(p:Seq<Pending>,h:nat,t:PureTerm,d:nat)
+    requires pending_suffix_shape(p,h),d<h,
+    ensures suffix_base(p.push(Pending{dst:h,term:t}),h+1)==suffix_base(p,h),
+        suffix_index(p.push(Pending{dst:h,term:t}),h+1,d)==suffix_index(p,h,d),
+        pending_destination(p.push(Pending{dst:h,term:t}),d)==pending_destination(p,d),
+        pending_destination(p,d)==>0<=suffix_index(p,h,d)<p.len()
+            &&p.push(Pending{dst:h,term:t})[suffix_index(p,h,d)]==p[suffix_index(p,h,d)],
+{
+    lemma_suffix_push(p,h,t);
+    let q=p.push(Pending{dst:h,term:t});let j=suffix_index(p,h,d);
+    assert(q.len()==p.len()+1);
+    assert(suffix_base(q,h+1)==suffix_base(p,h));
+    lemma_constructive_suffix_index(p,h,d);
+    lemma_constructive_suffix_index(q,h+1,d);
+    assert(suffix_range(q,h+1,d)==suffix_range(p,h,d));
+    if pending_destination(p,d){
+        assert(0<=j<p.len());
+        assert(q[j]==p[j]);
+    }
+}
+pub proof fn lemma_suffix_push_added_top(p:Seq<Pending>,h:nat,t:PureTerm)
+    requires pending_suffix_shape(p,h),
+    ensures !pending_destination(p,h),pending_destination(p.push(Pending{dst:h,term:t}),h),
+        suffix_index(p.push(Pending{dst:h,term:t}),h+1,h)==p.len(),
+{
+    let q=p.push(Pending{dst:h,term:t});
+    lemma_suffix_push(p,h,t);
+    lemma_constructive_suffix_index(p,h,h);
+    lemma_constructive_suffix_index(q,h+1,h);
+    assert(!suffix_range(p,h,h));
+    assert(suffix_range(q,h+1,h));
+}
+pub open spec fn concrete_suffix()->Seq<Pending>{
+    seq![Pending{dst:2,term:literal_term(7)},Pending{dst:3,term:literal_term(9)}]
+}
+pub proof fn lemma_concrete_suffix()
+    ensures pending_suffix_shape(concrete_suffix(),4),
+        concrete_suffix().len()==2,concrete_suffix()[0].dst==2,concrete_suffix()[1].dst==3,
+{
+    let p=concrete_suffix();
+    assert(p.len()==2&&p[0].dst==2&&p[1].dst==3);
+    assert forall |i:int| 0<=i<p.len() implies #[trigger] p[i].dst==((4int)-(p.len() as int)+i) as nat by {
+        if i==0{}else{assert(i==1);}
+    }
+}
+}

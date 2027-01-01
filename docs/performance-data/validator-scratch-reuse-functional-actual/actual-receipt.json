@@ -1,0 +1,324 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_accepted_isolated_scratch_reuse_functional",
+  "scope": "candidate functional only; no performance, whole native proof, production adoption or current arbitrary compiler claim",
+  "head": "236fb3e45246825eb41ede8116ffbb45777a87cada6ff02a9956b79a5e7fbf00",
+  "run_id": 53062021882,
+  "job_id": 164309061483,
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53062021882",
+  "job_conclusion": "success",
+  "baseline": "d38426748a5aca9b803a33f67c43f4a69715475bc9bcc1f3e3b4de8ee2eeec47",
+  "baseline_tree": "f871963d1f40235447937e9eb86e4fe2af401ab1756ae8018fc18df30ba781b6",
+  "production_candidate_tree": "0ce90a708e66102c549e0c21c52574678ee5b8526dc0967f30985818fd80be45",
+  "test_candidate_tree": "4516af107469248c6783b0a35fb137711d0ea959396129367e935b7c9ac99f27",
+  "material_manifest": {
+    "bytes": 899,
+    "sha256": "537062a4cdc28535eb313f962456ab4cb3f191619d64cb32efc93720e667eb1e"
+  },
+  "hosted_synthetic": {
+    "actual_compiler_or_tests": false,
+    "actual_process_signaled": false,
+    "inventory_race_mock_accepts": 1,
+    "inventory_race_mock_refusals": 2,
+    "mock_cli": 104,
+    "mock_rejected_controls": 19,
+    "mock_selected_tests": 13,
+    "quiescence_mock_accepts": 3,
+    "quiescence_mock_refusals": 1,
+    "resource_accepts": 1,
+    "resource_refusals": 6,
+    "source_patch_actual_write": false,
+    "source_patch_mock_accepts": 1,
+    "source_patch_mock_refusals": 6
+  },
+  "official_terminal_compact": {
+    "cli": {
+      "first": 36,
+      "negative": 32,
+      "repeat": 36,
+      "tested_cli": 104
+    },
+    "compiler_sha256": {
+      "A": "a19afdee1f1a764d0c93ff900334c846ad27b5bc6896ea9103b5b0cd5fd51e89",
+      "B": "f9463d5f5857afd4b9ac17a8085f0ee60527e20b7f17ab622c2b7271b81abfc4"
+    },
+    "guard": {
+      "minimum_free_bytes": 89634086912,
+      "minimum_ram_bytes": 14992023552,
+      "oom_final": [
+        0,
+        0,
+        0,
+        31,
+        6632
+      ],
+      "oom_initial": [
+        0,
+        0,
+        0,
+        31,
+        6632
+      ],
+      "peak_filesystem_growth_bytes": 1368236032,
+      "peak_owned_bytes": 1368129536,
+      "target_peak_bytes": {
+        "A": 163446784,
+        "B": 163332096,
+        "tests": 359628800
+      }
+    },
+    "receipt_sha256": "99c4428243dfa574b391b4edc904363861ddf0290a6a611257247ab7ffad16ef",
+    "status": "verified_isolated_scratch_reuse_functional",
+    "tests": {
+      "groups": 6,
+      "selected_tests": 13
+    }
+  },
+  "independent_replay": {
+    "status": "independent_compact_receipt_replay",
+    "matrix": 104,
+    "stage_count": 139,
+    "all_arms_first_repeat_parity": true,
+    "exact_mtime_and_hash_rollback": true,
+    "negative_serial_compact_digest_parity": {
+      "invalid_unused": {
+        "bytes": 49,
+        "sha": "da726b524418e4f9f465ae93cbe6088585bd158e4d6d2e36af707ccfda770270"
+      },
+      "invalid_dual": {
+        "bytes": 65,
+        "sha": "aa0e0912e4da3f9cf2110c4d2c5fca2f7af09fc536515b69f740fb1380ef3759"
+      },
+      "relaxed": {
+        "bytes": 65,
+        "sha": "2494879e1c2bccd51d4ad583170e51ff7d31f78253a3b9dac1d358b098c8a5bf"
+      },
+      "invalid_relaxed": {
+        "bytes": 71,
+        "sha": "89f05ead5722dfe5e4438e70a103c93ad9f94175abd2d8882b5a1e11efd52cdb"
+      }
+    },
+    "cross_job_groups": [
+      {
+        "scope": [
+          "regular",
+          "full",
+          1,
+          false,
+          "A"
+        ],
+        "jobs": [
+          0,
+          1,
+          2,
+          4,
+          9
+        ],
+        "tree_hashes": [
+          "23c79e4f245d55271c41b47b0cc3a7acc48dcd0606b10c2886ceb73b91452be1"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "full",
+          1,
+          false,
+          "B"
+        ],
+        "jobs": [
+          0,
+          1,
+          2,
+          4,
+          9
+        ],
+        "tree_hashes": [
+          "23c79e4f245d55271c41b47b0cc3a7acc48dcd0606b10c2886ceb73b91452be1"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "filtered",
+          1,
+          false,
+          "A"
+        ],
+        "jobs": [
+          0,
+          1,
+          2,
+          4,
+          9
+        ],
+        "tree_hashes": [
+          "39988c59c9636cae1685d872254231a87bd4a1171fd5d2e903a1ff64bd79a756"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "filtered",
+          1,
+          false,
+          "B"
+        ],
+        "jobs": [
+          0,
+          1,
+          2,
+          4,
+          9
+        ],
+        "tree_hashes": [
+          "39988c59c9636cae1685d872254231a87bd4a1171fd5d2e903a1ff64bd79a756"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "full",
+          2,
+          false,
+          "A"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "d931fc9d3e25600a04ccbbf41fb69d821bcd29d34a4b81c52eb80b2cb293f8d0"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "full",
+          2,
+          false,
+          "B"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "d931fc9d3e25600a04ccbbf41fb69d821bcd29d34a4b81c52eb80b2cb293f8d0"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "filtered",
+          2,
+          false,
+          "A"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "25810209bbcadc6c2c32593e0bc1dc29eec91a6ac6f58e22a986c7203d9a8875"
+        ]
+      },
+      {
+        "scope": [
+          "regular",
+          "filtered",
+          2,
+          false,
+          "B"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "25810209bbcadc6c2c32593e0bc1dc29eec91a6ac6f58e22a986c7203d9a8875"
+        ]
+      },
+      {
+        "scope": [
+          "relaxed",
+          "full",
+          2,
+          true,
+          "A"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "24e096b26ea3603487c9a9e5e9e2c337ac38c21cd64881ce375ab3bf74bd560a"
+        ]
+      },
+      {
+        "scope": [
+          "relaxed",
+          "full",
+          2,
+          true,
+          "B"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "24e096b26ea3603487c9a9e5e9e2c337ac38c21cd64881ce375ab3bf74bd560a"
+        ]
+      },
+      {
+        "scope": [
+          "relaxed",
+          "filtered",
+          2,
+          true,
+          "A"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "5d76e15f2e33a88fd18b890955038fbc04318110b6e94ddc6be33ef4a78e61d7"
+        ]
+      },
+      {
+        "scope": [
+          "relaxed",
+          "filtered",
+          2,
+          true,
+          "B"
+        ],
+        "jobs": [
+          1,
+          4
+        ],
+        "tree_hashes": [
+          "5d76e15f2e33a88fd18b890955038fbc04318110b6e94ddc6be33ef4a78e61d7"
+        ]
+      }
+    ],
+    "all_cross_job_groups_identical": true,
+    "cross_job_secondary_observation_only": true
+  },
+  "artifact_metadata": [
+    {
+      "id": 18370008866,
+      "name": "validator-scratch-functional-evidence",
+      "digest": "sha256:0e4823f8f959b7c08122fc467de64c0eff0c01ab694327e4dd677e0a900642a1",
+      "size_in_bytes": 7764,
+      "expired": false
+    }
+  ],
+  "artifact_content_retrieved": false,
+  "raw_compiler_or_test_logs_retrieved": false,
+  "negative_oracle": "Runner independently checks expected semantic error category and nonzero offset, compares exact full stderr against A jobs=1 baseline serial. Independent compact replay matches raw digest/size parity; it does not inspect raw diagnostic text or prove absolute Wasm validation oracle.",
+  "tests": "Six strictly named harness groups, total13 (four new selected plus nine existing). Candidate only; includes two-worker rendezvous, shared/nondefault local reset and fresh/reused state/error. Native execution only selected ordinary tests, not arbitrary runtime.",
+  "secondary": "Read-only compact first-tree digest comparison across jobs within each arm; all 12 groups identical. Additional observation, not preregistered acceptance."
+}

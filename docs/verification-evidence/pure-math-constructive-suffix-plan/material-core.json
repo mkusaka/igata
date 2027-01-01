@@ -1,0 +1,13 @@
+{
+  "README.md": "8493a425786c8ec8933e34e6b115e4d379baf7490bce2317bce2a36121cbcc91",
+  "cases.json": "2ceee31919d00fa2afd18ed95f4a6c45c72794dc62810b95393263d43681e936",
+  "constructive-suffix/optimizer_suffix_index.rs.in": "860ea83978b759d5af5451ccf9634248fb44e7596702d13d5b4c9f319658178b",
+  "constructive-suffix/optimizer_suffix_index_negative.rs.in": "c81782979b7ca02475cdb16cfb284997e25389449d58ecc6167881f2b9674832",
+  "failed_diagnostic.py": "942587b4946fb6647accf4b99b33f96295006a9e637ec39e6807427b20cbe268",
+  "gate.py": "d0e8e38265d71f61abc0380afffc73d35349c636c937f1b499feaaac3c39d3d5",
+  "guard.py": "bb3d7437464fdd3e7128904c3590c5b89e56c509ff27acdca65f031460ef7698",
+  "run.py": "a1584f41310ddb4ad1cddcf97332ad329a29a675f5e3ad027cebba3e8ba25efa",
+  "source-review.json": "c5a84366ea3c7119a959927aa8124f447a0eebb6b3031bbc939c53cd18a12c5d",
+  "synthetic-receipt.json": "1f28ff0da4c2e8dd15d28fc86885167c9205e110fd6b107c00014cb846935b1b",
+  "synthetic.py": "4517eb4a73e5f90717d8d13d3c20efae5920a84d8f96804f2129daa65b233a18"
+}

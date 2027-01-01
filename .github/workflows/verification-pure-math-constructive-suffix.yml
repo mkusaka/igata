@@ -1,0 +1,48 @@
+name: Bounded constructive pending-suffix mathematical proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verification-pure-math-constructive-suffix.yml']
+permissions:
+  contents: read
+concurrency:
+  group: verification-pure-math-constructive-suffix-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  proofs:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 236fb3e45246825eb41ede8116ffbb45777a87cada6ff02a9956b79a5e7fbf00
+          path: pinned-base
+          persist-credentials: false
+      - name: Check exact reviewed core bytes before executing the runner
+        run: |
+          cd docs/verification-evidence/pure-math-constructive-suffix-plan
+          printf '%s  %s\n' 'aa8eb6d3a1a7ee8a193d6d66714af58fa93d422ee146b5d93569d61960ed1f9f' material-core.json | sha256sum --check
+          python3 -B -c 'import json,hashlib,pathlib; m=json.loads(pathlib.Path("material-core.json").read_text()); assert all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())'
+      - name: Verify only the one new pinned mathematical candidate
+        run: >-
+          python3 -B docs/verification-evidence/pure-math-constructive-suffix-plan/run.py
+          --base pinned-base
+          --scratch "$RUNNER_TEMP/pure-math-constructive-suffix-scratch"
+          --out "$RUNNER_TEMP/pure-math-constructive-suffix-evidence"
+      - name: Preserve bounded exact accepted raw and structured rejection receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pure-math-constructive-suffix-evidence
+          path: |
+            ${{ runner.temp }}/pure-math-constructive-suffix-evidence/*.json
+            ${{ runner.temp }}/pure-math-constructive-suffix-evidence/*.log
+          if-no-files-found: error
+          retention-days: 7

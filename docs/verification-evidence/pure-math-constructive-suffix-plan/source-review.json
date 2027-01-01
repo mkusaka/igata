@@ -1,0 +1,102 @@
+{
+  "status": "source_only_independent_review_no_solver",
+  "baseline": "236fb3e45246825eb41ede8116ffbb45777a87cada6ff02a9956b79a5e7fbf00",
+  "baseline_tree": "4b6855ed6183847e950ec868f01d3b9717ab51e75f3f645dfacd8416293ef2be",
+  "candidate": "constructive_pending_suffix_index",
+  "exact_files": [
+    {
+      "path": "verification/optimizer_suffix_index.rs",
+      "bytes": 5451,
+      "sha256": "860ea83978b759d5af5451ccf9634248fb44e7596702d13d5b4c9f319658178b"
+    },
+    {
+      "path": "verification/optimizer_suffix_index_negative.rs",
+      "sha256": "c81782979b7ca02475cdb16cfb284997e25389449d58ecc6167881f2b9674832",
+      "bytes": 2074
+    }
+  ],
+  "historical_imported_count": 17,
+  "historical_import_receipt": "verification/optimizer_pending_prefix_evidence.json",
+  "source_derived": {
+    "proof_functions": 6,
+    "recursive_spec_additions": 0,
+    "total_prospective": 23,
+    "exact_negative_spans": [
+      {
+        "function": "incorrect_suffix_below_base_admitted",
+        "line": 9,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_base",
+        "line": 12,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_index",
+        "line": 15,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_pop_keeps_top",
+        "line": 18,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_push_old_member_shift",
+        "line": 21,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_push_new_top_absent",
+        "line": 24,
+        "column": 13
+      },
+      {
+        "function": "incorrect_empty_suffix_member",
+        "line": 27,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_duplicate_destination",
+        "line": 30,
+        "column": 13
+      },
+      {
+        "function": "incorrect_suffix_pop_old_member_lost",
+        "line": 33,
+        "column": 13
+      }
+    ]
+  },
+  "dependencies": [
+    {
+      "path": "verification/optimizer_pending.rs",
+      "bytes": 23204,
+      "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+    }
+  ],
+  "source_anchors": [
+    {
+      "path": "verification/optimizer_state.rs",
+      "bytes": 11111,
+      "sha256": "dc293166aad4c907f1097354f81c9e42ca4e121e0d69f018bfd8d1e1fb89e49f"
+    },
+    {
+      "path": "src/lower/expressions.rs",
+      "bytes": 12829,
+      "sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+    }
+  ],
+  "scope": "Mathematical constructive destination membership, unique index, preserved base and old prefix index under pop/push, removed/new highest and empty edges under exact imported contiguous suffix invariant. No native/compiler actual caller; no historical source changes, no claim of repairing prior rejected event proof or diagnostic gate.",
+  "source_review": "Positive six new proof functions; nine concrete intended false postconditions. Only imported proof module optimizer_pending, genuinely sufficient for this shape-only theorem. optimizer_state state_sound uses this exact suffix invariant; its proof source is provenance not compiled dependency. No actual positive/negative ran.",
+  "unchanged_strict_components": [
+    "guard.py",
+    "gate.py",
+    "failed_diagnostic.py",
+    "synthetic.py"
+  ],
+  "prior_rejected_event_not_rerun": true,
+  "historical_files_unmodified": true,
+  "actual_unknown": true
+}
