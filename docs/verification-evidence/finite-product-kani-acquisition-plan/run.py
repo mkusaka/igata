@@ -164,22 +164,38 @@ class Phase:
             signal.signal(signal.SIGALRM,self.old)
         return False
 
-def file_sha(f,expected,check):
+def file_sha(f,expected,check,python_diag=None):
+    if python_diag is not None:
+        python_diag["operation"]="seek"
     f.seek(0)
     total=0
+    if python_diag is not None:
+        python_diag["operation"]="hash_init"
     dig=hashlib.sha256()
     while True:
+        if python_diag is not None:
+            python_diag["operation"]="guard"
         check()
+        if python_diag is not None:
+            python_diag["operation"]="read"
         b=f.read(min(65536,expected-total+1))
         if not b:
             break
         total+=len(b)
         if total>expected:
             fail("archive_readback_size")
+        if python_diag is not None:
+            python_diag["operation"]="hash_update"
         dig.update(b)
+    if python_diag is not None:
+        python_diag["operation"]="guard"
     check()
+    if python_diag is not None:
+        python_diag["operation"]="readback"
     if total!=expected:
         fail("archive_readback_size")
+    if python_diag is not None:
+        python_diag["operation"]="hash_finalize"
     return dig.hexdigest()
 
 def archive_identity(path, st, trans):
@@ -202,46 +218,88 @@ def inspect_archive(path,inv,trans,check):
             fail("archive_readback_identity")
         return r
 
-def actual_tool_observation(check):
+PYTHON_SLOTS=("python","http_client","ssl","_ssl","hashlib","_hashlib","zlib")
+PYTHON_OPERATIONS=("import","platform","attribute","resolve","prefix_attribute","prefix_resolve","guard","containment","stat","bound","open","seek","hash_init","read","hash_update","readback","hash_finalize","fstat","close","recheck","record","digest")
+
+def python_mark(diag,slot,operation):
+    diag["slot"]=slot
+    diag["operation"]=operation
+
+def python_file(diag,slot,owner,attribute):
+    python_mark(diag,slot,"attribute")
+    try:
+        value=getattr(owner,attribute)
+    except AttributeError as exc:
+        if type(exc) is AttributeError:
+            fail("python_identity_attribute_absent")
+        raise
+    if value is None or (type(value) is str and not value):
+        fail("python_identity_attribute_absent")
+    diag["operation"]="resolve"
+    return Path(value).resolve(strict=True)
+
+def actual_tool_observation(check,python_diag):
     # Scoped observation of the active stdlib interpreter binary and selected
     # module implementation bytes, not full OS/SSL/Rust toolchain authenticity.
+    python_mark(python_diag,"http_client","import")
     import http.client
+    python_mark(python_diag,"ssl","import")
     import ssl
+    python_mark(python_diag,"zlib","import")
     import zlib
+    python_mark(python_diag,"_ssl","import")
     import _ssl
+    python_mark(python_diag,"_hashlib","import")
     import _hashlib
+    python_mark(python_diag,"hashlib","import")
     import hashlib
+    python_mark(python_diag,None,"platform")
     if sys.implementation.name!="cpython" or sys.platform!="linux":
         fail("python_platform")
     modules={
-        "python":Path(sys.executable).resolve(strict=True),
-        "http_client":Path(http.client.__file__).resolve(strict=True),
-        "ssl":Path(ssl.__file__).resolve(strict=True),
-        "_ssl":Path(_ssl.__file__).resolve(strict=True),
-        "hashlib":Path(hashlib.__file__).resolve(strict=True),
-        "_hashlib":Path(_hashlib.__file__).resolve(strict=True),
-        "zlib":Path(zlib.__file__).resolve(strict=True),
+        "python":python_file(python_diag,"python",sys,"executable"),
+        "http_client":python_file(python_diag,"http_client",http.client,"__file__"),
+        "ssl":python_file(python_diag,"ssl",ssl,"__file__"),
+        "_ssl":python_file(python_diag,"_ssl",_ssl,"__file__"),
+        "hashlib":python_file(python_diag,"hashlib",hashlib,"__file__"),
+        "_hashlib":python_file(python_diag,"_hashlib",_hashlib,"__file__"),
+        "zlib":python_file(python_diag,"zlib",zlib,"__file__"),
     }
-    base=Path(sys.base_prefix).resolve(strict=True)
+    python_mark(python_diag,None,"prefix_attribute")
+    prefix=sys.base_prefix
+    python_diag["operation"]="prefix_resolve"
+    base=Path(prefix).resolve(strict=True)
     entries=[]
     for name,path in sorted(modules.items()):
+        python_mark(python_diag,name,"guard")
         check()
+        python_diag["operation"]="containment"
         if not path.is_relative_to(base):
             fail("python_module_origin")
+        python_diag["operation"]="stat"
         st=path.stat()
+        python_diag["operation"]="bound"
         if not stat.S_ISREG(st.st_mode) or not 0<st.st_size<=64*1024**2:
             fail("python_module_bound")
+        python_diag["operation"]="open"
         with path.open("rb") as f:
-            digest=file_sha(f,st.st_size,check)
+            digest=file_sha(f,st.st_size,check,python_diag)
+            python_diag["operation"]="fstat"
             if identity(os.fstat(f.fileno()))!=identity(st):
                 fail("python_module_identity")
+            python_diag["operation"]="close"
+        python_diag["operation"]="recheck"
         if identity(path.stat())!=identity(st):
             fail("python_module_identity")
+        python_diag["operation"]="record"
         entries.append([name,st.st_size,digest])
-    return {
+    python_mark(python_diag,None,"digest")
+    observed={
         "cpython_version":[sys.version_info.major,sys.version_info.minor,sys.version_info.micro],
         "selected_implementation_digest":h(compact(entries)),
     }
+    python_mark(python_diag,None,None)
+    return observed
 
 def write_receipt(path,data):
     if not 0<len(data)<=8192:
@@ -265,6 +323,7 @@ def main():
     stage="initial"
     substage=None
     guard=None
+    python_diag={"slot":None,"operation":None}
     result=None
     try:
         if len(sys.argv)!=3:
@@ -289,7 +348,7 @@ def main():
         substage="guard_before_tool"
         g.check()
         substage="selected_python_observation"
-        tools=actual_tool_observation(g.check)
+        tools=actual_tool_observation(g.check,python_diag)
         substage="material_after_tool"
         material(core)
         substage="guard_after_tool"
@@ -311,7 +370,7 @@ def main():
             fail("recorded_version_unqualified")
         stage="receipt"
         with Phase(g,inv,120,0) as check:
-            if actual_tool_observation(check)!=tools:
+            if actual_tool_observation(check,python_diag)!=tools:
                 fail("python_tool_drift")
             candidate={
                 "scope":"acquisition_metadata_only",
@@ -331,7 +390,7 @@ def main():
             }
             receipt=write_receipt(scratch/"receipt.json",compact(candidate))
             material(core)
-            if actual_tool_observation(check)!=tools:
+            if actual_tool_observation(check,python_diag)!=tools:
                 fail("python_tool_drift")
             final_resource=g.snapshot()
             check()
@@ -359,6 +418,8 @@ def main():
             reason=exc.args[0]
         print("IGATA_FINITE_ACQ_INCOMPLETE "+compact({
             "status":"acquisition_metadata_incomplete","stage":stage,"substage":substage,"reason":reason,
+            "python_slot":python_diag["slot"] if python_diag["slot"] in PYTHON_SLOTS else None,
+            "python_operation":python_diag["operation"] if python_diag["operation"] in PYTHON_OPERATIONS else None,
             "partial_qualified_fields":result,"proof_credit":0,
             "archive_extracted":False,"kani_executed":False,"toolchain_installed":False,
             "negative_eligible":False,

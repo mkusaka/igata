@@ -47,7 +47,7 @@ jobs:
           if not __debug__ or not sys.flags.isolated or not sys.flags.no_site or not sys.dont_write_bytecode or set(p.name for p in root.iterdir())!=names|{"material-core.json"}:
               sys.exit("material_inventory")
           raw=read("material-core.json",8192)
-          if hashlib.sha256(raw).hexdigest()!="fca12e3b3d0504026b77cf3ac99d330559034bf607697aa88c0c6fb00a0fb64d":
+          if hashlib.sha256(raw).hexdigest()!="d13ef42fffb94414b36599677831702d14304132bf3989b552a3d57e3c36fa1e":
               sys.exit("material_core_identity")
           m=json.loads(raw)
           if type(m) is not dict or set(m)!=names or raw!=(json.dumps(m,sort_keys=True,separators=(",",":"),ensure_ascii=True)+"\n").encode("ascii"):
@@ -59,4 +59,4 @@ jobs:
         shell: bash
         run: >-
           python3 -I -S -B docs/verification-evidence/finite-product-kani-acquisition-plan/run.py
-          "$RUNNER_TEMP/finite-product-kani-acquisition-scratch" fca12e3b3d0504026b77cf3ac99d330559034bf607697aa88c0c6fb00a0fb64d
+          "$RUNNER_TEMP/finite-product-kani-acquisition-scratch" d13ef42fffb94414b36599677831702d14304132bf3989b552a3d57e3c36fa1e
