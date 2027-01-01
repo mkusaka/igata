@@ -1,0 +1,77 @@
+# Tiny-only controlled qualification of the site31 Result reporter.
+name: DuckDB site31 tiny Result qualification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/duckdb-site31-tiny-qualification.yml']
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-site31-tiny-qualification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tiny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout exact new verification control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout unchanged historical compiler and tiny oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: source
+          ref: a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+      - name: Hard exact material and synthetic preflight before compiler
+        working-directory: control
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-site31-tiny-qualification-plan/run.py preflight \
+            --source "$GITHUB_WORKSPACE/source" --root "$RUNNER_TEMP/igata-site31-tiny-owned"
+      - name: Guarded exact pinned tiny toolchain and locked fetch
+        working-directory: control
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-site31-tiny-qualification-plan/run.py setup \
+            --source "$GITHUB_WORKSPACE/source" --root "$RUNNER_TEMP/igata-site31-tiny-owned"
+      - name: Original tiny eight, exact same-helper four, and three selected Result controls
+        working-directory: control
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-site31-tiny-qualification-plan/run.py run \
+            --source "$GITHUB_WORKSPACE/source" --root "$RUNNER_TEMP/igata-site31-tiny-owned"
+      - name: Check bounded structured receipt inventory
+        if: ${{ always() }}
+        id: evidence
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import json,os,stat
+          from pathlib import Path
+          if not __debug__:raise RuntimeError('artifact_inventory_requires_assertions')
+          p=Path(os.environ['RUNNER_TEMP'])/'igata-site31-tiny-owned/public'
+          if not p.is_dir() or p.is_symlink():
+              raise SystemExit(0)
+          allowed={'final-receipt.json','failed-preflight.json','failed-setup.json','failed-run.json'}
+          files=list(p.iterdir())
+          assert 0 < len(files) <= 4 and all(x.name in allowed and stat.S_ISREG(x.lstat().st_mode) and not x.is_symlink() for x in files)
+          assert sum(x.stat().st_size for x in files) <= 1048576
+          for x in files:
+              obj=json.loads(x.read_text());assert obj['actual_giant'] is False
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('allowed=true\n')
+          PY
+      - name: Preserve only bounded structured qualification receipt
+        if: ${{ always() && steps.evidence.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: duckdb-site31-tiny-qualification-receipts
+          path: ${{ runner.temp }}/igata-site31-tiny-owned/public/*.json
+          if-no-files-found: error
+          retention-days: 7
