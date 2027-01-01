@@ -61,6 +61,100 @@ fn preview2_explicit_insecure_seed_is_independent_of_random() {
 }
 
 #[test]
+fn preview2_initial_cwd_is_absent_in_the_guest_abi() {
+    let scratch = Scratch::new("initial-cwd-input");
+    let input = scratch.0.join("initial-cwd.wat");
+    std::fs::write(
+        &input,
+        r#"(component
+          (import "wasi:cli/environment@0.2.3" (instance $env
+            (export "initial-cwd" (func (result (option string))))))
+          (alias export $env "initial-cwd" (func $cwd))
+          (core module $heap
+            (memory (export "mem") 1)
+            ;; An absent option must not allocate a string payload.
+            (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+              unreachable))
+          (core instance $heap (instantiate $heap))
+          (alias core export $heap "mem" (core memory $mem))
+          (alias core export $heap "realloc" (core func $alloc))
+          (core func $get (canon lower (func $cwd) (memory $mem) (realloc $alloc)))
+          (core instance $imports (export "mem" (memory $mem)) (export "get" (func $get)))
+          (core module $guest
+            (import "env" "mem" (memory 1))
+            (import "env" "get" (func $get (param i32)))
+            ;; The memory32 option<string> occupies [16,28): tag at 16,
+            ;; then an aligned pointer/length payload only for the Some arm.
+            (data (i32.const 15) "\a1")
+            (data (i32.const 28) "\b2")
+            (func (export "capture")
+              i32.const 16 i32.const 127 i32.store8
+              i32.const 16 call $get)
+            (func (export "saved") (result i32) i32.const 16)
+            (func (export "tag") (result i32) i32.const 16 i32.load8_u)
+            (func (export "guards") (result i32)
+              i32.const 15 i32.load8_u i32.const 161 i32.eq
+              i32.const 28 i32.load8_u i32.const 178 i32.eq i32.and))
+          (core instance $g (instantiate $guest (with "env" (instance $imports))))
+          (func (export "capture") (canon lift (core func $g "capture")))
+          (func (export "saved") (result (option string))
+            (canon lift (core func $g "saved") (memory $mem)))
+          (func (export "tag") (result u32) (canon lift (core func $g "tag")))
+          (func (export "guards") (result bool) (canon lift (core func $g "guards"))))"#,
+    )
+    .unwrap();
+    run_input(
+        "initial-cwd-abi",
+        &input,
+        r#"
+        use igata_guest::{component::Preview2, ComponentValue as V, Host, Instance, Limits, Trap};
+
+        #[derive(Default)]
+        struct Traced {
+            wasi: Preview2,
+            calls: Vec<(String, String, usize)>,
+        }
+        impl Host for Traced {
+            fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+                Err(Trap::UnknownImport)
+            }
+            fn canonical(&mut self, iface: &str, method: &str, args: &[V]) -> Result<Option<V>, Trap> {
+                self.calls.push((iface.into(), method.into(), args.len()));
+                self.wasi.canonical(iface, method, args)
+            }
+        }
+
+        fn main() {
+            for populated in [false, true] {
+                let mut host = Traced::default();
+                if populated {
+                    host.wasi.args.push("guest".into());
+                    host.wasi.env.push(("PWD".into(), "/guest/not-a-cwd".into()));
+                    host.wasi.mount("cwd-marker", vec![42]).unwrap();
+                }
+                let mut vm = Instance::new(host, Limits::default()).unwrap();
+                assert!(vm.host.calls.is_empty());
+                for _ in 0..2 {
+                    assert_eq!(vm.invoke_component("capture", &[]), Ok(None));
+                    assert_eq!(vm.invoke_component("tag", &[]), Ok(Some(V::Unsigned(0))));
+                    assert_eq!(vm.invoke_component("saved", &[]), Ok(Some(V::Case(0, None))));
+                    assert_eq!(vm.invoke_component("guards", &[]), Ok(Some(V::Bool(true))));
+                }
+                // Do not read or constrain padding or the inactive string arm.
+                assert_eq!(
+                    vm.host.calls,
+                    vec![
+                        ("wasi:cli/environment@0.2.3".to_owned(), "initial-cwd".to_owned(), 0);
+                        2
+                    ]
+                );
+            }
+        }
+        "#,
+    );
+}
+
+#[test]
 fn preview2_monotonic_clock_preserves_the_full_scalar_abi() {
     let scratch = Scratch::new("monotonic-clock-input");
     let input = scratch.0.join("clock.wat");
