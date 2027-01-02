@@ -339,4 +339,66 @@ fn main() {
         }
     }
     assert_eq!(sat_checked, 432);
+
+    // The signed range has two asymmetric extrema. Enumerate every ordered
+    // pair around both extrema and zero, at every lane position.
+    // The oracle starts from mathematical signed digits rather than decoding
+    // the packed vectors or reusing the randomized model above.
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let mut signed_sat_checked = 0;
+    for w in [32usize, 64] {
+        let lane_bytes = w / 8;
+        let lanes = 128 / w;
+        let low = -(1i128 << (w - 1));
+        let high = (1i128 << (w - 1)) - 1;
+        let edges = [low, low + 1, -2, -1, 0, 1, 2, high - 1, high];
+        // Only the selected lane contains edge digits. The neighbors test
+        // negative/positive add overflow and negative/positive sub overflow.
+        let background = [(low + 3, -5), (high - 3, 5), (low + 4, 7), (high - 4, -7)];
+        let clip = |n: i128| {
+            if n < low {
+                low
+            } else if n > high {
+                high
+            } else {
+                n
+            }
+        };
+        for selected in 0..lanes {
+            for &a in &edges {
+                for &b in &edges {
+                    let mut lhs = [0u8; 16];
+                    let mut rhs = [0u8; 16];
+                    let mut sum = [0u8; 16];
+                    let mut difference = [0u8; 16];
+                    for i in 0..lanes {
+                        let (x, y) = if i == selected {
+                            (a, b)
+                        } else {
+                            background[(i + selected) % background.len()]
+                        };
+                        let start = lane_bytes * i;
+                        let range = start..start + lane_bytes;
+                        lhs[range.clone()].copy_from_slice(&x.to_le_bytes()[..lane_bytes]);
+                        rhs[range.clone()].copy_from_slice(&y.to_le_bytes()[..lane_bytes]);
+                        // All mathematical sums and differences of two
+                        // signed i64 digits fit in i128 before clipping.
+                        sum[range.clone()].copy_from_slice(&clip(x + y).to_le_bytes()[..lane_bytes]);
+                        difference[range].copy_from_slice(&clip(x - y).to_le_bytes()[..lane_bytes]);
+                    }
+                    let args = [u128::from_le_bytes(lhs), u128::from_le_bytes(rhs)];
+                    for (op, expected) in [("add_sat_s", sum), ("sub_sat_s", difference)] {
+                        let name = format!("i{w}.{op}");
+                        assert_eq!(
+                            vm.invoke128(&name, &args),
+                            Ok(vec![u128::from_le_bytes(expected)]),
+                            "{name} lane={selected} a={a} b={b}"
+                        );
+                        signed_sat_checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(signed_sat_checked, 972);
 }

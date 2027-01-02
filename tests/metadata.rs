@@ -262,3 +262,42 @@ fn hot_metadata_on_alias_promotes_its_emitted_body() {
     assert!(!cold(&hinted, 0) && cold(&hinted, 2));
     assert_eq!(hinted, dir.source(&wasm, &[1]));
 }
+
+#[test]
+fn inspect_preserves_utf8_names_and_quotes() {
+    let dir = Fixture::new("quoted-names");
+    let mut wasm = wat::parse_str("(module (func) (func) (func))").unwrap();
+    // Standard name-section strings are length-prefixed in UTF-8 bytes,
+    // not Unicode scalar values.
+    let push_name = |out: &mut Vec<u8>, name: &str| {
+        u32_leb(out, name.len());
+        out.extend(name.as_bytes());
+    };
+    let mut module_name = vec![];
+    push_name(&mut module_name, "計算 engine");
+    let mut function_names = vec![];
+    let expected_names = ["café number", "quoted \"name\"", "column\tname"];
+    u32_leb(&mut function_names, expected_names.len());
+    for (index, name) in expected_names.iter().enumerate() {
+        u32_leb(&mut function_names, index);
+        push_name(&mut function_names, name);
+    }
+    let mut names = vec![];
+    for (id, payload) in [(0, module_name), (1, function_names)] {
+        names.push(id);
+        u32_leb(&mut names, payload.len());
+        names.extend(payload);
+    }
+    section(&mut wasm, "name", &names);
+    let log = dir.inspect(&wasm);
+    let lines: Vec<_> = log.lines().filter(|line| line.starts_with("name ")).collect();
+    assert_eq!(
+        lines,
+        [
+            r#"name module "計算 engine""#,
+            r#"name function 0 "café number""#,
+            r#"name function 1 "quoted \"name\"""#,
+            r#"name function 2 "column\tname""#,
+        ]
+    );
+}
