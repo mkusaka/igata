@@ -6,16 +6,30 @@ Igata is experimental. Test each guest against its original implementation befor
 
 ## Try a guest
 
-Install Rust, mold on GNU/Linux, and Node.js for the differential tests. These commands use the local Ohm toolchain. The CI workflow uses upstream Cargo.
+Install Rust via rustup and the native linker prerequisites for your
+platform. On GNU/Linux, install mold before building Igata: the
+repository's Cargo configuration selects it. Node.js is needed for
+the differential tests, not this quickstart.
+
+The ordinary CI selects Rust 1.101.0; the commands below recommend
+that same version, without claiming it is the minimum supported Rust
+version. Installing the toolchain and building the compiler can fetch
+dependencies. The generated crate is built with Cargo offline.
 
 ```sh
-export RUSTUP_TOOLCHAIN=ohm
-cargo build --locked
+rustup toolchain install 1.101.0 --profile minimal
+cargo +1.101.0 build --locked
 target/debug/igata inspect tests/guests/counter.wat
-target/debug/igata run tests/guests/counter.wat count 7
+RUSTUP_TOOLCHAIN=1.101.0 target/debug/igata run tests/guests/counter.wat count 7
 target/debug/igata compile tests/guests/counter.wat -o target/counter
-cargo build --offline --manifest-path target/counter/Cargo.toml
+cargo +1.101.0 build --offline --manifest-path target/counter/Cargo.toml
 ```
+
+The `run` subcommand builds its guest with Cargo, so pass the same
+Rustup toolchain for that command. If you already use the local Ohm
+toolchain, substitute `+ohm` for `+1.101.0` in the Cargo commands
+and `ohm` for the inline `RUSTUP_TOOLCHAIN` value. Neither option
+requires changing your default toolchain.
 
 The run command prints `[7]`. In a Rust application, add the generated directory as a path dependency named `igata-guest`.
 
