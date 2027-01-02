@@ -66,3 +66,31 @@ fn help_aliases_report_the_same_public_usage() {
         assert!(line.ends_with(&suffix), "{line}");
     }
 }
+
+#[test]
+fn invalid_inspection_arguments_return_usage_errors() {
+    let cases: [(&[&str], &str); 4] = [
+        (&["inspect"], "igata: expected module"),
+        (&["reflect"], "igata: expected module"),
+        (
+            &["reflect", "unused.wasm", "--unsupported"],
+            "igata: expected --esm",
+        ),
+        (
+            &["reflect", "unused.wasm", "--esm", "--esm"],
+            "igata: expected --esm",
+        ),
+    ];
+    for (args, expected) in cases {
+        let output = Command::new(env!("CARGO_BIN_EXE_igata"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = std::str::from_utf8(&output.stderr).unwrap();
+        let mut lines = stderr.lines();
+        assert_eq!(lines.next(), Some(expected), "{args:?}");
+        assert_eq!(lines.next(), None, "{args:?}");
+    }
+}
