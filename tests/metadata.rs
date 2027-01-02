@@ -290,7 +290,10 @@ fn inspect_preserves_utf8_names_and_quotes() {
     }
     section(&mut wasm, "name", &names);
     let log = dir.inspect(&wasm);
-    let lines: Vec<_> = log.lines().filter(|line| line.starts_with("name ")).collect();
+    let lines: Vec<_> = log
+        .lines()
+        .filter(|line| line.starts_with("name "))
+        .collect();
     assert_eq!(
         lines,
         [
