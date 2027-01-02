@@ -47,6 +47,12 @@ checks. Malformed optional data is ignored. The
 and hint tests use the binary formats, including custom sections appended
 after the code. The text frontend also accepts raw WAT custom sections.
 
+The following example assumes the optional local Ohm toolchain is already
+available. The [README quickstart](../README.md#try-a-guest) describes the
+ordinary CI's upstream Rust version and prerequisites. The example is
+not a recorded local test result or a requirement to change your default
+toolchain.
+
 ```sh
 cargo +ohm test --locked -j1 --test metadata -- --test-threads=1
 ```
