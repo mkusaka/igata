@@ -48,6 +48,20 @@ fn main() -> Result<(), Trap> {
 }
 ```
 
+## Command help and argument errors
+
+The built executable shows the same help with no arguments, `help`,
+`--help` or `-h`. The shorter `igata` commands below assume it is on
+`PATH`. Help lists optional commands even in a default build:
+a `(requires ...)` annotation identifies a required compiler feature,
+and a listed command is not necessarily enabled in the current build.
+
+`igata inspect INPUT` and `igata reflect INPUT [--esm]` require an input
+argument. For `reflect`, pass `--esm` at most once, after the input.
+A missing input argument or an unsupported or repeated `reflect` flag
+returns exit status 1 and a diagnostic on stderr, with no command output
+on stdout.
+
 ## Build and package a bundled recipe
 
 To build the in-memory SQLite example, install Git, a host C toolchain,
